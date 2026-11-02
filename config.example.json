@@ -14,7 +14,6 @@
   "quota_detail_snapshot": false,
   "quota_detail_retention_days": 90,
   "quota_detail_cache_min": 10,
-  "enhance_enabled": true,
   "enhance_context": {
     "enabled": false,
     "turns": 3,
@@ -23,8 +22,9 @@
     "grants": {}
   },
   "insights_entry_enabled": true,
-  "auto_compact_patch": true,
-  "plugin_auto_update": true,
+  "auto_compact_patch": false,
+  "pending_zip_patch": true,
+  "plugin_auto_update": false,
   "mobile_relay": {
     "enabled": false
   },
