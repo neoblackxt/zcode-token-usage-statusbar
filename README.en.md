@@ -5,7 +5,7 @@
 **Model speed, token usage, context and plan quota — at a glance.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Windows](https://img.shields.io/badge/-Windows-0078D6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTAsMEgxMS4zNzdWMTEuMzcySDBaTTEyLjYyMywwSDI0VjExLjM3MkgxMi42MjNaTTAsMTIuNjIzSDExLjM3N1YyNEgwWm0xMi42MjMsMEgyNFYyNEgxMi42MjMiLz48L3N2Zz4%3D)](https://github.com/ByteRax/zcode-token-usage-statusbar) [![macOS](https://img.shields.io/badge/-macOS-000000?logo=apple&logoColor=white)](https://github.com/ByteRax/zcode-token-usage-statusbar) [![Linux](https://img.shields.io/badge/-Linux-FCC624?logo=linux&logoColor=black)](https://github.com/ByteRax/zcode-token-usage-statusbar)
+[![Windows](https://img.shields.io/badge/-Windows-0078D6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTAsMEgxMS4zNzdWMTEuMzcySDBaTTEyLjYyMywwSDI0VjExLjM3MkgxMi42MjNaTTAsMTIuNjIzSDExLjM3N1YyNEgwWm0xMi42MjMsMEgyNFYyNEgxMi42MjMiLz48L3N2Zz4%3D)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![macOS](https://img.shields.io/badge/-macOS-000000?logo=apple&logoColor=white)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![Linux](https://img.shields.io/badge/-Linux-FCC624?logo=linux&logoColor=black)](https://github.com/neoblackxt/zcode-token-usage-statusbar)
 [![QQ 群](https://img.shields.io/badge/QQ-129554306-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/l43Xj8P7mE) [![微信](https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1-ByteRax-07C160?logo=wechat&logoColor=white)](#-community)
 
 A community toolkit for [ZCode](https://zcode.z.ai) desktop that puts generation speed, token usage, context fill, plan quota and handy helpers right in your interface (marketplace name: **ZCode Token Usage Statusbar**).
@@ -35,7 +35,7 @@ Send this message directly to ZCode to install or update the plugin (if GitHub i
 Please install or update the ZCode plugin zcode-token-usage-statusbar. Follow the three steps below exactly and do not look for another installation method:
 
 1. Add the marketplace and install the plugin with ZCode's own command line. There is no separate zcode command: set the environment variable ELECTRON_RUN_AS_NODE=1, run the ZCode executable, and pass resources/glm/zcode.cjs from the installation directory as its first argument. On macOS the defaults are /Applications/ZCode.app/Contents/MacOS/ZCode and /Applications/ZCode.app/Contents/Resources/glm/zcode.cjs. On Windows ZCode.exe and resources\glm\zcode.cjs sit in the same installation directory; when it is not in the default location, find the running ZCode.exe with (Get-Process ZCode).Path in PowerShell. Run these two commands in that command line, in order:
-   plugins marketplace add "https://github.com/ByteRax/zcode-token-usage-statusbar#plugin-releases" --json
+   plugins marketplace add "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases" --json
    plugins install "zcode-token-usage-statusbar@zusage-marketplace" --scope user --json
    If the first one fails (usually because GitHub is unreachable), retry with the address https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode instead; do not ask me again.
 2. Run python3 "<installPath from the second command's output in step 1>/overlay_install.py" install (fall back in order: zcode-python, python3, python, py -3; on machines without a standalone Python install — e.g. Windows where python3/python are silent Microsoft Store stubs that exit with code 9009 and there is no py launcher — only ZCode's bundled zcode-python entry works, and you should then run zcode-python "<installPath>/overlay_install.py" install instead).
@@ -51,12 +51,12 @@ If any step fails, relay the error as is; do not skip it and do not claim instal
 If the bar is still missing after restarting, run `/zusage-doctor` in a new session for a read-only check-up; to ask ZCode to investigate further, send:
 
 ```text
-Please investigate why the status bar or toolbar chips from https://github.com/ByteRax/zcode-token-usage-statusbar are missing. Check whether the plugin is enabled, installation succeeded, the actual loaded path is correct, and the relevant switches are on. Ask for my confirmation before modifying client files. If a report is needed, prepare redacted reproduction steps and a diagnostic summary, then wait for my approval before submitting to https://github.com/ByteRax/zcode-token-usage-statusbar/issues. Do not upload credentials or complete local logs.
+Please investigate why the status bar or toolbar chips from https://github.com/neoblackxt/zcode-token-usage-statusbar are missing. Check whether the plugin is enabled, installation succeeded, the actual loaded path is correct, and the relevant switches are on. Ask for my confirmation before modifying client files. If a report is needed, prepare redacted reproduction steps and a diagnostic summary, then wait for my approval before submitting to https://github.com/neoblackxt/zcode-token-usage-statusbar/issues. Do not upload credentials or complete local logs.
 ```
 
 ### Mobile remote control page
 
-In the browser you use for remote control, [install the regular userscript](https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js) with a userscript manager such as Tampermonkey. In the desktop status bar, open **⚙ → Maintenance → Mobile remote control** and turn on **Push status bar data to Remote Control**, which is off by default. You can also copy the **Regular userscript URL** there. Then enable ZCode’s built-in **Mobile remote control** and open `https://zcode.z.ai/remote/`.
+In the browser you use for remote control, [install the regular userscript](https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js) with a userscript manager such as Tampermonkey. In the desktop status bar, open **⚙ → Maintenance → Mobile remote control** and turn on **Push status bar data to Remote Control**, which is off by default. You can also copy the **Regular userscript URL** there. Then enable ZCode’s built-in **Mobile remote control** and open `https://zcode.z.ai/remote/`.
 
 The script link points to the asset of the latest official Release and is updated together with desktop plugin releases. Use it with a desktop plugin that supports the same relay protocol. See the corresponding Release notes for availability in official desktop channels. For setup, data boundaries and troubleshooting, see the [mobile remote control page guide (Chinese)](docs/user-guide.md#移动端远程控制页面). Upgrading from an older version: the old script's update URL no longer works — remove the old script in your userscript manager and reinstall it from the link above.
 
@@ -183,16 +183,16 @@ See the [host adapter docs](docs/hosts.md#7-在-workbuddy-客户端里安装可�
 Contributions are welcome: fix bugs, improve documentation, develop extensions or share suggestions. Thanks to everyone contributing code, diagnosing problems, testing versions and supporting the project.
 
 <p align="center">
-  <a href="https://github.com/ByteRax/zcode-token-usage-statusbar">
+  <a href="https://github.com/neoblackxt/zcode-token-usage-statusbar">
     <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox code contributors" width="100%">
   </a>
 </p>
 
 ## Star History
 
-If ZCodeBox is useful to you, consider [starring the repository](https://github.com/ByteRax/zcode-token-usage-statusbar).
+If ZCodeBox is useful to you, consider [starring the repository](https://github.com/neoblackxt/zcode-token-usage-statusbar).
 
-[![Star History Chart](https://api.star-history.com/svg?repos=ByteRax/zcode-token-usage-statusbar&type=Date)](https://www.star-history.com/#ByteRax/zcode-token-usage-statusbar&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=neoblackxt/zcode-token-usage-statusbar&type=Date)](https://www.star-history.com/#neoblackxt/zcode-token-usage-statusbar&Date)
 
 ## License and disclaimer
 
