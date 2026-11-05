@@ -23,7 +23,7 @@
   },
   "insights_entry_enabled": true,
   "auto_compact_patch": false,
-  "pending_zip_patch": true,
+  "pending_zip_patch": false,
   "plugin_auto_update": false,
   "mobile_relay": {
     "enabled": false
