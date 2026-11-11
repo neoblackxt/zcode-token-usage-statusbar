@@ -47,7 +47,7 @@ The script link points to the asset of the latest official Release and is update
 | Executed commands | Python scripts shipped with the plugin; `git` (read-only status queries); `ssh`/`wsl.exe` only for remote usage you configured. |
 | Third-party code | None bundled — plain Python 3.8 stdlib, plain JavaScript (Electron main-process CommonJS). MIT licensed; source at [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar). |
 
-Remote sessions (SSH/WSL) need a matching `zusage.py` deployed manually on each remote host; see the [user guide](https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/docs/user-guide.md) for the full remote, quota-source, and multi-window details.
+Remote sessions (SSH/WSL) need a matching `zusage.py` deployed manually on each remote host; see the [user guide](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/docs/user-guide.md) for the full remote, quota-source, and multi-window details.
 
 ## Turn off or remove
 
@@ -65,9 +65,9 @@ Remote sessions (SSH/WSL) need a matching `zusage.py` deployed manually on each 
 
 ## Configuration
 
-Default runtime config lives in `~/.zcode/zcode-token-usage-statusbar/config.json` — merge only the fields you change. Beyond the switches above it also covers remote targets, quota sources, and display options; see [`config.example.json`](https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/config.example.json) and the [user guide](https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/docs/user-guide.md).
+Default runtime config lives in `~/.zcode/zcode-token-usage-statusbar/config.json` — merge only the fields you change. Beyond the switches above it also covers remote targets, quota sources, and display options; see [`config.example.json`](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/config.example.json) and the [user guide](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/docs/user-guide.md).
 
-**WorkBuddy data source (optional)**: `"host": "workbuddy"` (or `"auto"`) points queries at `~/.workbuddy/workbuddy.db` for session context and credits, and at the matching transcripts `projects/*/*.jsonl` for per-request tokens, cache, thinking, credits and tool calls. If the files live elsewhere use `"hosts": {"workbuddy": {"db_path": "..."}}` or `ZUSAGE_WORKBUDDY_DB`; CLI/MCP can also override per call with `--host workbuddy` / `host: "workbuddy"`. The default stays `zcode`; WorkBuddy has no asar chain, so its status bar is injected over CDP into the input card instead. See [docs/hosts.md](https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/docs/hosts.md).
+**WorkBuddy data source (optional)**: `"host": "workbuddy"` (or `"auto"`) points queries at `~/.workbuddy/workbuddy.db` for session context and credits, and at the matching transcripts `projects/*/*.jsonl` for per-request tokens, cache, thinking, credits and tool calls. If the files live elsewhere use `"hosts": {"workbuddy": {"db_path": "..."}}` or `ZUSAGE_WORKBUDDY_DB`; CLI/MCP can also override per call with `--host workbuddy` / `host: "workbuddy"`. The default stays `zcode`; WorkBuddy has no asar chain, so its status bar is injected over CDP into the input card instead. See [docs/hosts.md](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/docs/hosts.md).
 
 ## Source & license
 
