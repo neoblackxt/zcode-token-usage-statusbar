@@ -1273,10 +1273,11 @@ ZERO_PATCH_NOTICE = (
     ZERO_PATCH_NOTICE_HEAD + "：zcode-token-usage-statusbar 插件当前没有向 ZCode 客户端注入任何代码，"
     "桌面用量状态条与回答末尾的逐问速率行不显示；原生扩展（「上下文洞察」与「上下文组成」面板）、"
     "/usage 与 /context 命令、token_usage MCP 工具照常可用。")
-ZERO_PATCH_CONTEXT = (
-    "【用户可见·运行模式说明】请在下一条最终回复正文的第一行，用 Markdown 引用块原样告知用户"
-    "（这是中性说明，不是故障：不要建议重试安装或重新开启注入，也不要自行退出或重启客户端）：\n> "
-    + ZERO_PATCH_NOTICE + "\n告知之后继续回答用户当前问题。")
+# clean 分叉：上游在此定义 ZERO_PATCH_CONTEXT——指示模型「在下一条最终回复正文第一行用引用块转述」
+# 运行模式说明的 additionalContext 文本，并由 run_hook 在 Zero-Patch 模式下输出（specs/zero-patch-mode.md
+# §4）。那正是分叉最高原则 1、2 禁止的上下文注入与模型转述指令，本仓不定义、不输出；Zero-Patch 的
+# 运行模式只经 /zusage-doctor 的 [INFO] 行与 stderr 日志呈现（下方 doctor）。ZERO_PATCH_NOTICE 仅供
+# doctor 的 INFO 行与体检判读使用。
 NATIVE_TITLES = (("extension", "上下文扩展"), ("mcp", "MCP"), ("commands", "命令"))
 # 视图页面由 extension-main.cjs 的 ctx.views.register 登记为 entry（manifest 的 contributes.views 只有 id）
 NATIVE_VIEW_ENTRIES = ("extension-view-insights.js", "extension-view-context.js")
@@ -1363,40 +1364,9 @@ def native_chain(root=None):
         return {key: (False, "这一项检查没能完成（%s）" % e.__class__.__name__) for key, _title in NATIVE_TITLES}
 
 
-def _native_ready(root=None):
-    return all(ok for ok, _detail in native_chain(root).values())
-
-
-def _zero_patch_hint_due(runtime):
-    """Zero-Patch 一次性运行模式说明该不该发（specs/zero-patch-mode.md §4）：原生链路就绪，且当前
-    插件版本还没提示过。该发时先把版本记进 nudge marker——记不了账就不发（否则每个会话都来
-    一遍）；任何失败都按不发处理，绝不影响 hook。"""
-    try:
-        if not _native_ready():
-            return False
-        version = _plugin_version()
-        if not version:
-            return False
-        marker = nudge_marker(runtime)
-        try:
-            shown = marker.read_text(encoding="utf-8").strip()
-        except OSError:
-            shown = ""
-        return shown != version and write_marker(marker, version)
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _injection_blocked(pi):
-    """本轮自动安装明确无法注入（specs/zero-patch-mode.md §1「无法注入」）：目标只读 / 权限不足，
-    且没有在等客户端退出的待替换安装包——pending 会在完全退出后完成注入，不属于 Zero-Patch。
-    判定失败按「不成立」处理。"""
-    try:
-        if pi.ASAR is None or pi.pending_operation() == "install":
-            return False
-        return not pi.target_writable()
-    except Exception:  # noqa: BLE001
-        return False
+# clean 分叉：上游在此有 _native_ready / _zero_patch_hint_due / _injection_blocked 三个函数，只服务于
+# run_hook 在 Zero-Patch 模式下的一次性 additionalContext 提示（写 nudge marker 记账）。提示本身
+# 按分叉最高原则 1、2 裁掉后它们无调用者，一并移除；native_chain 保留给 doctor 的 [INFO] 行。
 
 
 LAST_DIAG = None   # 最近一次 run_hook 的兼容性诊断；session-start.py 读走记入 plugin-session-start.json

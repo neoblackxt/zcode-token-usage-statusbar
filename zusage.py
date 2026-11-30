@@ -481,7 +481,6 @@ def overlay_entrypoint():
     return Path(__file__).parent / "wb-overlay.cjs"
 
 
-
 def _ts(ms):
     return datetime.fromtimestamp(ms / 1000) if ms else None
 
@@ -561,13 +560,6 @@ _SPEED_DAYS_MAX_MODELS = 8        # 日桶 msl 每模型条目上限（超出 ca
 _SPEED_DAYS_TK_DAYS = 90          # v457：日桶 tk 每模型 token 只带最近 N 个本地日（spec §8 帧体积预算）
 _DAYS_CACHE = {}                  # speed_days 缓存：与轮表 _SPEED_CACHE 同款独立缓存（不挤 _AGG_CACHE）
 _DAYS_WM = {}                     # speed_days 缓存的 model_usage 水位（同款续用语义）
-# v305 速度轮表增量维护状态：轮对象保留（原始键形态，出帧前副本化）+ 增量代次。
-# 保留上限 8000 > _SPEED_HISTORY_MAX_TURNS=6000：防止正常轮转把仍会被复用的轮挤出保留集。
-_SPEED_TURNS_KEEP = {}
-_SPEED_DELTA_STATE = {}
-_SPEED_KEEP_MAX_TURNS = 8000
-_SCAN_DELTA_STATE = {}   # v305 scan 增量消费状态（代次）+ 上次全量结果的 dict 形态
-_SCAN_ROWS_KEEP = {}
 
 
 _AGG_TTL_MS = 2000   # 聚合短缓存：今日合计/会话池是慢变量，2s 陈旧无感；泵 1.5s 拉一次省约一半全表聚合
@@ -614,128 +606,6 @@ class _WmFn:
 
     def __call__(self):
         return self.fn()
-
-
-# ---------- v305 增量维护基座：rowid 水位 + 运行中行监视 + 代次账本 ----------
-# 大库（GB 级）流式期间每帧全量聚合是 serve 常驻进程的 CPU 大头：扫描/今日三键/速度轮表/
-# 项目聚合的 fn 内部改为「增量应用」。基座按库身份维护一份共享状态：
-#   wm     —— 已应用到哪个 rowid（PK 范围扫 rowid > wm 只触新行，毫秒级）；
-#   watch  —— 交付时未 completed 的行（宿主若先插运行行、完成时 UPDATE 状态，rowid 不动，
-#             水位看不见翻转；按 rowid PK 回查监视行即可当帧捕获，监视行为空时零开销）；
-#   log    —— 代次账本 [(gen, new_rows, flip_rows)]，各消费方自记已应用代次，只补差额，
-#             允许同一帧内多个消费方先后取用同一批行而不重复计数。
-# 正确性契约与既有水位缓存一致（specs/perf-lag-reduction.md §8）：宿主完成请求才一次性
-# INSERT 时 watch 恒空、增量零陈旧；先插运行行再 UPDATE 完成的形态下，翻转经 watch 当帧
-# 可见。兜底与 _wm_alive 同款：状态超过 _WM_MAX_AGE_MS 未整建、或 max(rowid) 收缩
-# （行被删除/VACUUM 重排）时置 need_full，消费方整体重建自愈。
-_MU_STATE = {}
-_MU_LOG_MAX = 32
-_MU_DELTA_COLS = ("rowid, session_id, turn_id, query_source, status, completed_at,"
-                  " started_at, first_token_at, duration_ms, time_to_first_token_ms,"
-                  " input_tokens, output_tokens, reasoning_tokens, cache_read_input_tokens,"
-                  " cache_creation_input_tokens, computed_total_tokens, tool_call_count,"
-                  " retry_count, provider_id, model_id")
-
-
-def _mu_advance(con):
-    """推进共享增量状态，返回 (dbkey, gen, seeded)。seeded=True 表示本轮发生过
-    首见/兜底整建/状态作废——所有消费方必须整体重建（账本以空代次起点重新记账）。
-    任何异常（含最小桩连接形态）都降级为整体重建，与 _usage_watermark 的宽容契约
-    同款：增量是优化，不是必需。"""
-    try:
-        return _mu_advance_inner(con)
-    except Exception:
-        return None, 0, True
-
-
-def _mu_advance_inner(con):
-    dbkey = _db_cache_key(con)
-    if dbkey is None:
-        return None, 0, True
-    now = time.monotonic()
-    st = _MU_STATE.get(dbkey)
-    if st is None:
-        st = _MU_STATE[dbkey] = {"wm": None, "built": now, "gen": 0, "log": [], "watch": {}}
-    if st["wm"] is None or now - st["built"] > _WM_MAX_AGE_MS / 1000.0:
-        # 首见 / 兜底整建：拉起水位、账本清零，消费方各自整体重建（本轮不产行）
-        try:
-            st["wm"] = con.execute("select max(rowid) from model_usage").fetchone()[0] or 0
-        except sqlite3.Error:
-            st["wm"] = None
-            return dbkey, st["gen"], True
-        st["built"] = now
-        st["gen"] += 1
-        st["log"] = [(st["gen"], [], [])]
-        st["watch"] = {}
-        return dbkey, st["gen"], True
-    try:
-        rows = con.execute(
-            f"select {_MU_DELTA_COLS} from model_usage where rowid > ? order by rowid",
-            (st["wm"],)).fetchall()
-        cur_max = con.execute("select max(rowid) from model_usage").fetchone()[0] or 0
-    except sqlite3.Error:
-        st["wm"] = None   # 查询异常：状态作废，消费方整体重建
-        return dbkey, st["gen"], True
-    if cur_max < st["wm"]:
-        # 行删除导致的 rowid 收缩：增量不可靠，触发整体重建
-        st["wm"] = None
-        return dbkey, st["gen"], True
-    flips = []
-    if st["watch"]:
-        ids = list(st["watch"])
-        for i in range(0, len(ids), 128):
-            part = ids[i:i + 128]
-            qm = ",".join("?" * len(part))
-            try:
-                for r in con.execute(
-                        f"select {_MU_DELTA_COLS} from model_usage where rowid in ({qm})", part):
-                    if r["completed_at"]:
-                        flips.append(r)
-                        st["watch"].pop(r["rowid"], None)
-                    else:
-                        st["watch"][r["rowid"]] = (r["session_id"], r["turn_id"])
-            except sqlite3.Error:
-                st["wm"] = None
-                return dbkey, st["gen"], True
-    new = []
-    for r in rows:
-        if r["completed_at"]:
-            new.append(r)
-        else:
-            st["watch"][r["rowid"]] = (r["session_id"], r["turn_id"])
-    if len(st["watch"]) > 256:   # 崩溃残留的未完成行不无限累积：按 rowid 保留最近一批
-        for rid in sorted(st["watch"])[:-256]:
-            st["watch"].pop(rid, None)
-    if rows or flips:
-        st["wm"] = rows[-1]["rowid"] if rows else st["wm"]
-        st["gen"] += 1
-        st["log"].append((st["gen"], new, flips))
-        del st["log"][:-_MU_LOG_MAX]
-    return dbkey, st["gen"], False
-
-
-def _mu_take(con, consumer):
-    """消费方领取自上次应用以来的全部新行/翻转行。返回 (need_full, new, flip)：
-    need_full=True 表示必须整体重建（首见/兜底/收缩/落后超过账本容量）；
-    dbkey 为 None（内存库/桩连接）时同样整体重建，走原有全量路径。"""
-    dbkey, gen, seeded = _mu_advance(con)
-    if dbkey is None:
-        return True, [], []
-    state = consumer.get(dbkey)
-    if state is None or seeded:
-        consumer[dbkey] = gen
-        return True, [], []
-    if gen == state:
-        return False, [], []
-    entries = [e for e in _MU_STATE[dbkey]["log"] if e[0] > state]
-    if not entries or entries[0][0] != state + 1:
-        # 账本断代（消费方落后太多）：整体重建自愈
-        consumer[dbkey] = gen
-        return True, [], []
-    new = [r for _, n, _ in entries for r in n]
-    flip = [r for _, _, f in entries for r in f]
-    consumer[dbkey] = gen
-    return False, new, flip
 
 
 def _cached_agg(key, fn):
@@ -894,6 +764,26 @@ _SESS_WM = {}
 _INCR_STATES = {}
 _INCR_REBUILD_MS = 5 * 60 * 1000
 _INCR_MAX_STATES = 4
+
+
+def _flip_window_base(con, max_rowid):
+    """fork：翻转检测窗口的起点（最后一张不会再变的行的 rowid）。请求完成是 UPDATE
+    （rowid 不动），已在库里的 running 行之后会翻转，所以起点不能取 max(rowid)，要从尾部
+    向前跳过尚不是终态的行。running 行短命，尾部这样的行通常只有个位数，固定回看 64 行
+    足够；超过或探测失败则取 0（整表进窗口，最保守）。只在建态与水位推进时各调用一次，
+    都不在「未变化 sync」的往返预算内。"""
+    try:
+        rows = con.execute(
+            "select rowid, status from model_usage where rowid <= ? order by rowid desc limit 64",
+            (max_rowid,)).fetchall()
+    except sqlite3.Error:
+        return 0
+    base = max_rowid
+    for rowid, status in rows:
+        if status in ("completed", "cancelled", "error"):
+            break
+        base = rowid - 1
+    return base
 _INCR_DELTA_COLS = (
     "rowid, id, session_id, turn_id, model_id, provider_id, status, query_source, "
     "input_tokens, output_tokens, reasoning_tokens, cache_read_input_tokens, "
@@ -905,6 +795,7 @@ _INCR_DELTA_COLS = (
 class _IncrState:
     __slots__ = (
         "dbkey", "built_at", "last_rowid", "last_rowid_id", "row_count",
+        "flip_base_rowid", "flip_done", "_flip_seen",   # fork：翻转检测——窗口起点 / 基线 / 本次采样（见 _flip_settle）
         "today_start_ms", "today_end_ms", "today_date", "covers", "ready",
         "scan_map", "provfbk",
         "today_agg", "today_rate_out", "today_rate_ms", "today_per_model",
@@ -923,6 +814,9 @@ class _IncrState:
         self.last_rowid = last_rowid
         self.last_rowid_id = last_rowid_id
         self.row_count = row_count
+        self.flip_base_rowid = last_rowid      # fork：保守值；_incr_get 构造后按尾部 running 行回看并记基线
+        self.flip_done = -1                    # fork：占位；_incr_get 构造后立刻以真实采样覆盖
+        self._flip_seen = 0
         self.today_start_ms = today_start_ms
         self.today_end_ms = today_end_ms
         self.today_date = today_date
@@ -957,21 +851,25 @@ class _IncrState:
         anchor_rowid 缺省取建态锚点（max(rowid) 自身）；sync 路径传 last_rowid——旧实现
         先在 max(rowid) 处查锚点又在 sync 里重查 last_rowid 锚点，两次往返白花。删除检测
         依赖 count(*)（覆盖索引全扫，必要成本保留）。"""
+        # fork：第四个标量是翻转检测——窗口内已离开 running 的行数。并入同一条语句，不增加往返
+        # （未变化 sync 的语句条数有契约测试锁定）。窗口见 _flip_window_base。
+        flip = "(select count(*) from model_usage where rowid > ? and status != 'running')"
         if anchor_rowid is None:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage
-                             where rowid = (select max(rowid) from model_usage))""").fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = (select max(rowid) from model_usage)),"
+                " " + flip, (self.flip_base_rowid,)).fetchone()
         else:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage where rowid = ?)""",
-                (anchor_rowid,)).fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = ?), " + flip,
+                (anchor_rowid, self.flip_base_rowid)).fetchone()
         max_rid = (row[0] or 0) if row else 0
         cnt = (row[1] or 0) if row else 0
         rid_id = row[2] if row else None
+        self._flip_seen = (row[3] or 0) if row else 0
         return max_rid, cnt, rid_id
 
     def sync(self, con):
@@ -995,7 +893,7 @@ class _IncrState:
                 return False
             if self.last_rowid > 0 and (anchor_id is None or anchor_id != self.last_rowid_id):
                 return False
-            return True
+            return self._flip_settle()
 
         # max_rid > self.last_rowid: 校验旧水位锚点并拉取增量行
         if self.last_rowid > 0 and (anchor_id is None or anchor_id != self.last_rowid_id):
@@ -1020,8 +918,39 @@ class _IncrState:
             if "speed_days" in self.ready:
                 self._apply_speed_days(delta)
             self.last_rowid_id = delta[-1][1]
+        if max_rid != self.last_rowid:
+            # fork：水位推进——新行已经 delta 路径计入各数据面；翻转窗口按新水位重定、
+            # 基线按新窗口重采（不比对：旧基线与旧窗口绑定，跨窗口不可比）。
+            self.flip_base_rowid = _flip_window_base(con, max_rid)
+            self.flip_done = self._flip_count(con, max_rid)
         self.last_rowid = max_rid
         self.row_count = cnt
+        return True
+
+    def _flip_count(self, con, max_rid):
+        """fork：翻转窗口 (flip_base_rowid, max_rid] 内已离开 running 的行数。未变化 sync 不调它
+        （已并入 _probe 的合并语句，不增加往返）；建态与水位推进两条冷路径用它采基线。
+        探测失败返回 -1：与任何真实计数都不同，下次未变化 sync 的比对必判失效（宁可重建，
+        不让翻转行滞留）。"""
+        try:
+            return con.execute(
+                "select count(*) from model_usage where rowid > ? and rowid <= ? and status != 'running'",
+                (self.flip_base_rowid, max_rid)).fetchone()[0]
+        except sqlite3.Error:
+            return -1
+
+    def _flip_settle(self):
+        """fork：未变化 sync 的翻转检测。上游的失效清单不含 UPDATE——请求完成时宿主把 running 行
+        改成 completed（或 cancelled/error），rowid、count(*)、锚点 id 三者都不变，上面的水位判定
+        会放行。翻转窗口内「已离开 running」的行数（_probe 并入的第四个标量）相对基线变了
+        即判定失效，由 _incr_get 走既有的全量重建路径（不做局部修正：各数据面的累加器不支持
+        回退，重建是上游对 DELETE 等场景的同款处理）。还没有任何数据面就绪时没有需要修正的
+        状态，只对齐基线（各数据面随后首次构建时读的是当前库）。"""
+        if not self.ready:
+            self.flip_done = self._flip_seen
+            return True
+        if self._flip_seen != self.flip_done:
+            return False
         return True
 
     # ---- 1. scan ----
@@ -1817,6 +1746,8 @@ def _incr_get(con):
             _epoch_ms(day), _epoch_ms(day + timedelta(days=1)), day.date(),
             _provider_first_token_covers(con),
         )
+        st.flip_base_rowid = _flip_window_base(con, max_rid)   # fork：已在库的 running 行之后会翻转，起点回看
+        st.flip_done = st._flip_count(con, max_rid)            # fork：建立即记基线——建态到首次 sync 之间的翻转不得漏检
         if len(_INCR_STATES) > _INCR_MAX_STATES:
             _INCR_STATES.clear()
         _INCR_STATES[dbkey] = st
@@ -1861,9 +1792,9 @@ def _proj_untouched(con, full):
     都改变全局聚合，探测按单项目成员集放行会错误续用（保持上游「仅水位变化帧
     重算」语义）。"""
     pwd = _PROJ_PWD.get(full)
-    if pwd is None or len(full[1]) != 3:
+    if pwd is None or len(full[1]) != 2:
         return False
-    project_id, pkey, _with = full[1]
+    project_id, pkey = full[1]
     try:
         ids = _project_member_ids(con, project_id, pkey)
         for i in range(0, len(ids), 500):
@@ -1884,35 +1815,16 @@ def _proj_untouched(con, full):
 def _scan_session_ids(con):
     """全库 session_id → max(completed_at) 一次分组扫描（731MB 库 ~55ms）。
     最新会话与 recent 池原先各自独立做同样的全表 group by（3 次 118ms），
-    合并为一次扫描并挂 2s TTL。
-    v305 增量维护：TTL 过期且水位已变时不再整表重扫——按 rowid 只取新完成行，
-    合并进上次结果（session_id → max 值单调不降，取 max 即可）。翻转（先插运行
-    行后 UPDATE 完成）经运行中行监视当帧并入；账本断代/首见退回全量扫描。"""
+    合并为一次扫描并挂 2s TTL。"""
     def run():
         st = _incr_get(con)
         if st is not None:
             return st.get_scan(con)
         # coalesce：崩溃残留的未完成行 completed_at 为 NULL，全会话皆 NULL 时
         # max() 返回 NULL，下游 max()/sorted() 比较会 TypeError 击穿整帧快照。
-        need_full, new, flip = _mu_take(con, _SCAN_DELTA_STATE)
-        if not need_full:
-            prev = _SCAN_ROWS_KEEP.get("v")
-            if prev is not None:
-                if not (new or flip):
-                    return prev
-                merged = dict(prev)
-                for r in new + flip:
-                    s, c = r["session_id"], r["completed_at"] or 0
-                    if merged.get(s, 0) < c:
-                        merged[s] = c
-                rows = [(s, c) for s, c in merged.items()]
-                _SCAN_ROWS_KEEP["v"] = dict(merged)
-                return rows
-        rows = con.execute(
+        return con.execute(
             """select session_id, max(coalesce(completed_at, 0)) as m
                from model_usage group by session_id""").fetchall()
-        _SCAN_ROWS_KEEP["v"] = {r[0]: r[1] for r in rows}
-        return rows
     return _cached_agg("scan", _WmFn(run, con))
 
 
@@ -2066,10 +1978,10 @@ def _project_usage(con, sid, with_models=False):
             dur_pos_n += r[15] or 0
             ttft_pos_sum += r[16] or 0
             ttft_pos_n += r[17] or 0
-            tr = _turn_rate_sql(
-                con,
-                "status='completed' and (query_source is null or query_source='main_turn')"
-                f" and session_id in ({qm})", part, covers, proj_per_model)
+            tr = _turn_rate(con.execute(
+                f"""select output_tokens, first_token_at, completed_at, started_at, reasoning_tokens, model_id, provider_id
+                    from model_usage where status='completed' and (query_source is null or query_source='main_turn')
+                    and session_id in ({qm})""", part).fetchall(), covers, proj_per_model)
             rated_acc += tr["rated_output"]
             gen_acc += tr["gen_ms"]
             # v202：模型分组查询从 with_models 分支提为恒跑（费用与模型明细同源一条 SQL），
@@ -2635,121 +2547,6 @@ def _today_usage(con, start_ms, end_ms):
            from model_usage where status='completed' and completed_at between ? and ?""",
         (start_ms, end_ms),
     ).fetchone()
-
-
-# v305 今日窗口行集增量状态：dbkey → {"day": start_ms, "rows": {rowid: row}}。
-# 今日行 completed_at 落定后不再变（不再离开窗口），增量只做并入；跨天（day 键变）
-# 或账本断代时整体重取。三派生消费（16 列今日元组/均速/模型费用明细）共享同一行集。
-_TODAY_STATE = {}
-_TODAY_DELTA_STATE = {}
-
-
-def _today_rows(con, start_ms, end_ms):
-    """v305：今日完成行集（增量维护）。水位已变时按代次账本并入新行/翻转行，
-    不再整扫（今日窗口 ~90ms 扫描 × 泵频次是活跃期固定开销）。行集形状与增量
-    账本同源（_MU_DELTA_COLS）。任何桩形态/查询异常按空集降级（消费端口径同
-    v301「最小桩连接按 0 降级」契约，整帧不拖垮）。"""
-    try:
-        need_full, new, flip = _mu_take(con, _TODAY_DELTA_STATE)
-        dbkey = _db_cache_key(con)
-    except Exception:
-        return []
-    st = _TODAY_STATE.get(dbkey) if dbkey is not None else None
-    if st is not None and st["day"] != start_ms:
-        st = None
-    if need_full or st is None:
-        try:
-            rows = {r["rowid"]: r for r in con.execute(
-                f"""select {_MU_DELTA_COLS} from model_usage
-                    where status='completed' and completed_at between ? and ?""",
-                (start_ms, end_ms))}
-        except Exception:
-            rows = {}
-        if dbkey is not None:
-            _TODAY_STATE[dbkey] = {"day": start_ms, "rows": rows}
-        return list(rows.values())
-    for r in new + flip:
-        c = r["completed_at"]
-        if c is not None and start_ms <= c < end_ms and (r["status"] or "") == "completed":
-            st["rows"][r["rowid"]] = r
-    return list(st["rows"].values())
-
-
-def _today_tuple16(rows):
-    """v305：_today_usage 的行集聚合版——16 列口径逐列对齐 SQL（count/Σcoalesce/
-    min/max 忽略 NULL、COUNT(DISTINCT) 不计 NULL、>0 样本过滤的均值仅 main_turn）。"""
-    n = len(rows)
-    sums = [0] * 8   # input output cache_read total duration reasoning retry cache_write
-    for r in rows:
-        sums[0] += r["input_tokens"] or 0
-        sums[1] += r["output_tokens"] or 0
-        sums[2] += r["cache_read_input_tokens"] or 0
-        sums[3] += r["computed_total_tokens"] or 0
-        sums[4] += r["duration_ms"] or 0
-        sums[5] += r["reasoning_tokens"] or 0
-        sums[6] += r["retry_count"] or 0
-        sums[7] += r["cache_creation_input_tokens"] or 0
-    started = [r["started_at"] for r in rows if r["started_at"] is not None]
-    ended = [r["completed_at"] for r in rows if r["completed_at"] is not None]
-    turns = {r["turn_id"] for r in rows if r["turn_id"] is not None}
-    dur_v = [r["duration_ms"] for r in rows
-             if (r["duration_ms"] or 0) > 0
-             and (r["query_source"] is None or r["query_source"] == "main_turn")]
-    ttft_v = [r["time_to_first_token_ms"] for r in rows
-              if (r["time_to_first_token_ms"] or 0) > 0
-              and (r["query_source"] is None or r["query_source"] == "main_turn")]
-    sids = {r["session_id"] for r in rows}
-    tools = sum(r["tool_call_count"] or 0 for r in rows)
-    avg = lambda v: (sum(v) / len(v)) if v else None
-    return (n, sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], sums[6], sums[7],
-            min(started) if started else None, max(ended) if ended else None,
-            len(turns), avg(dur_v), avg(ttft_v), len(sids), tools)
-
-
-def _today_detail_rows(rows, per_model=None):
-    """v305：_scope_models_cost("completed_at between ...") 的行集版——今日模型明细
-    与预估费用从增量行集直接分组计价，不再按窗口整扫。口径与 _scope_models_cost
-    一致（含失败时 models/cost 双省略）；v375 per_model 可选——挂模型行 avg_tps
-    （平均速度列，_attach_model_tps 同效）。"""
-    if _pricing is None:
-        return {"cost": None, "models": []}
-    groups = {}
-    model_names = {}
-    raw_groups = []
-    for r in rows:
-        raw_m = r["model_id"] or ""
-        m_key = raw_m.lower()
-        model_names[m_key] = _canon_model_name(model_names.get(m_key), raw_m)
-        g = groups.setdefault((m_key, r["provider_id"] or ""),
-                              [0, 0, 0, 0, 0, 0, 0])
-        g[0] += 1
-        g[1] += r["computed_total_tokens"] or 0
-        g[2] += r["input_tokens"] or 0
-        g[3] += r["output_tokens"] or 0
-        g[4] += r["cache_read_input_tokens"] or 0
-        g[5] += r["cache_creation_input_tokens"] or 0
-    models_acc = {}
-    for (m_key, prov), g in groups.items():
-        raw_m = model_names[m_key]
-        raw_groups.append((raw_m, prov, g[2], g[3], g[4], g[5]))
-        a = models_acc.setdefault(m_key, [0, 0])
-        a[0] += g[0]
-        a[1] += g[1]
-    try:
-        canon = [(model_names[(m or "").lower()], prov, inp, out, cr, cw)
-                 for m, prov, inp, out, cr, cw in raw_groups]
-        cost, per = _pricing.merge_model_costs(canon)
-        prov_of = {}
-        for model, prov, *_ in canon:
-            prov_of.setdefault(model, prov)
-        models = [{"model": model_names[k], "requests": v[0], "total": v[1],
-                   "cost_usd": per.get(model_names[k], 0.0),
-                   "rates": _model_rates(model_names[k], prov_of.get(model_names[k], "")).get("rates")}
-                  for k, v in models_acc.items()]
-        models.sort(key=lambda m: -m["total"])
-    except Exception:
-        return {"cost": None, "models": []}
-    return {"cost": cost, "models": _attach_model_tps(models, per_model)}
 
 
 def daily_usage(con, days):
@@ -3673,56 +3470,6 @@ def _turn_rate(rows, covers=frozenset(), per_model=None):
             "rated_output": output, "unrated_output": unrated, "gen_ms": duration}
 
 
-def _rated_case_sql(covers, p=""):
-    """v305：构建 (win, rated) 两段 SQL 表达式——_row_gen_ms 口径的 CASE 下推形式。
-    p 为列名前缀（join 查询用 "m."）；win 出现处需按次数补 covers 参数（各调用方
-    以 {p}completed_at - {p}started_at 字面量计数）。"""
-    cov = ",".join("?" * len(covers))
-    win = (f"case when (coalesce({p}reasoning_tokens,0) > 0"
-           f" or instr(lower(coalesce({p}model_id,'')), 'claude') > 0)"
-           f" and {p}started_at > 0 and {p}completed_at > {p}started_at"
-           + (f" and ({p}provider_id is null or {p}provider_id not in ({cov}))" if covers else "")
-           + f" then {p}completed_at - {p}started_at else {p}completed_at - {p}first_token_at end")
-    rated = (f"{p}status='completed' and coalesce({p}output_tokens,0) > 0 and {p}first_token_at > 0"
-             f" and {p}completed_at > {p}first_token_at and {win} >= {_TPS_MIN_GEN_MS}"
-             f" and {win} < {_TPS_MAX_GEN_MS}")
-    return win, rated
-
-
-def _turn_rate_sql(con, where, args, covers=frozenset(), per_model=None):
-    """v305：_turn_rate 的 SQL 聚合版（v375 per_model 可选——同口径按模型累加
-    {rated_output, gen_ms}，与 _turn_rate 第三参逐值等价，供模型明细「平均速度」列）——大库每帧把全会话/全项目/今日的行整段捞回
-    Python 逐行算窗是 serve 的 CPU 大头之一；窗口判定（_row_gen_ms 口径）下推成
-    CASE 表达式在库内一次求和，行不再过 Python。口径逐条对齐 _row_gen_ms：
-    first_token_at 缺失/为 0/非正窗口不可信；含思考段或 Claude 系默认窗口前移到
-    started_at（provider 在 covers 时保持首字起算）；有效性带 [_TPS_MIN_GEN_MS,
-    _TPS_MAX_GEN_MS)。异常照原样上抛（调用方原有的 sqlite3.Error 捕获口径不变）。
-    covers 参数按 win 在 SQL 中的出现次数自动补齐（以窗口表达式特征串计数，改写
-    查询体不需要手工同步参数个数）。"""
-    win, rated = _rated_case_sql(covers)
-    q = (f"select coalesce(sum(rout),0), coalesce(sum(rgen),0), coalesce(sum(uout),0) from ("
-         f"select case when {rated} then coalesce(output_tokens,0) else 0 end as rout,"
-         f" case when {rated} then {win} else 0 end as rgen,"
-         f" case when status='completed' and coalesce(({rated}) = 1, 0) = 0 then coalesce(output_tokens,0) else 0 end as uout"
-         f" from model_usage where {where})")
-    # sqlite 按文本顺序绑定：SELECT 内 CASE 的 covers ? 在 WHERE 的 args ? 之前
-    cargs = list(covers) * q.count("completed_at - started_at") + list(args)
-    r = con.execute(q, cargs).fetchone()
-    out, gen, unr = r[0] or 0, r[1] or 0, r[2] or 0
-    if per_model is not None:
-        gq = (f"select lower(coalesce(model_id,'')) as mk,"
-              f" coalesce(sum(case when {rated} then coalesce(output_tokens,0) else 0 end),0),"
-              f" coalesce(sum(case when {rated} then {win} else 0 end),0)"
-              f" from model_usage where {where} group by mk")
-        gargs = list(covers) * gq.count("completed_at - started_at") + list(args)
-        for mk, o, ms in con.execute(gq, gargs):
-            acc = per_model.setdefault(mk, [0, 0])
-            acc[0] += o or 0
-            acc[1] += ms or 0
-    return {"tps": round(out / (gen / 1000), 1) if gen else 0,
-            "rated_output": out, "unrated_output": unr, "gen_ms": gen}
-
-
 def _rated_tps(tokens, gen_ms):
     """加权平均 t/s：Σ有效 output ÷ Σ有效生成窗口；窗口为 0（无有效样本）时返回 0。"""
     return round(tokens / (gen_ms / 1000), 1) if gen_ms else 0
@@ -3740,7 +3487,7 @@ def _attach_model_tps(models, per_model):
     return models
 
 
-def _speed_turns(con, session_ids, covers, prev_turns=None, delta=None):
+def _speed_turns(con, session_ids, covers):
     """v253：按会话集合取真实已完成 main_turn 轮，按轮完成时间升序。
 
     每行 = 一次用户提问对应的完整模型轮（turn_id 分组；NULL turn_id 的旧行按会话各自
@@ -3759,10 +3506,7 @@ def _speed_turns(con, session_ids, covers, prev_turns=None, delta=None):
     的 token 时携带——缺席即「恰一个入列模型且其 token 恰等于轮的 i+o」，渲染端直接
     取轮级合计（单模型轮占多数，省帧体积）。
     刻意不存 v（单点 t/s）：渲染端所有柱/桶/均值一律按 Σout÷Σms 重算，杜绝算术平均。
-    返回 (turns, session_rows)：session_rows 供顶部名称表一次性取会话名/项目归属。
-    v305 增量维护：prev_turns+delta 给定时只重算受新行/翻转行影响的轮，其余轮对象
-    原样复用（引用相等）；需要整体重算时两者都传 None。delta 之外的查询面与全量
-    路径同款（窗口发现限最近 N 轮 + NULL 轮防御上限），确保两种路径收敛到同一结果。"""
+    返回 (turns, session_rows)：session_rows 供顶部名称表一次性取会话名/项目归属。"""
     if not session_ids:
         return [], {}
     ids = list(session_ids)
@@ -3774,36 +3518,17 @@ def _speed_turns(con, session_ids, covers, prev_turns=None, delta=None):
              and completed_at is not null
            group by session_id, turn_id order by ct desc limit ?""",
         (_SPEED_HISTORY_MAX_TURNS,))]
-    if delta is not None:
-        # 翻转行的 completed_at 是 NULL→值的转变：窗口发现看不见它。把它所属的轮
-        # 并入受影响轮集（窗口限内且命中 wanted 才算），保证增量路径不漏轮。
-        if delta:
-            wanted_ids = set(ids)
-            seen = {(w[0], w[1]) for w in windows}
-            for r in delta:
-                pair = (r["session_id"], r["turn_id"])
-                if pair not in seen and r["session_id"] in wanted_ids \
-                        and (r["query_source"] is None or r["query_source"] == "main_turn"):
-                    windows.append(pair + (r["completed_at"],))
-                    seen.add(pair)
-            windows.sort(key=lambda w: -(w[2] or 0))
-            windows = windows[:_SPEED_HISTORY_MAX_TURNS]
-        dirty = {(r["session_id"], r["turn_id"]) for r in delta}
-        # 受影响轮全量重算，其余轮 ct 未变则原对象复用（流式帧的常态路径）
-        prev_by_pair = {(t["s"], None if t.get("k") is None else t["k"]): t for t in (prev_turns or [])}
-        stale_pairs = set()
-        for pair, t in prev_by_pair.items():
-            if pair in windows and pair not in dirty:
-                stale_pairs.add(pair)
-    else:
-        prev_by_pair, stale_pairs = {}, set()
+    wanted = set(ids)
+    windows = [w for w in windows if w[0] in wanted]
+    if not windows:
+        return [], {}
     groups, null_pairs = {}, []
     for sid, tid, _ in windows:
         if tid is None:
             null_pairs.append(sid)
         groups.setdefault(sid, {})[tid] = []
     for sid, tids in groups.items():
-        real = [t for t in tids if t is not None and (sid, t) not in stale_pairs]
+        real = [t for t in tids if t is not None]
         for i in range(0, len(real), 400):
             part = real[i:i + 400]
             qm = ",".join("?" * len(part))
@@ -3842,15 +3567,6 @@ def _speed_turns(con, session_ids, covers, prev_turns=None, delta=None):
         for tid, rows in by_tid.items():
             if not rows:
                 continue
-            pair = (sid, tid)
-            if delta is not None and pair in prev_by_pair and pair not in dirty \
-                    and prev_by_pair[pair].get("t") == max((r["completed_at"] or 0) for r in rows):
-                pt = prev_by_pair[pair]
-                keep = {k2: v for k2, v in pt.items() if k2 != "k"}
-                if tid is not None:
-                    keep["k"] = tid   # 维护键随拷贝传递：保留对象仍可被下一帧复用
-                out.append(keep)     # 浅拷贝复用：出帧侧会就地改写 s/t/tn（差分编码）
-                continue
             valid_out = valid_ms = tin = tout = 0
             models, cost_groups = {}, {}
             t0 = None
@@ -3886,8 +3602,6 @@ def _speed_turns(con, session_ids, covers, prev_turns=None, delta=None):
             t = {"s": sid, "t": t1, "b": t0 or t1,
                  "out": valid_out, "ms": valid_ms,
                  "i": tin, "o": tout, "n": len(rows)}
-            if tid is not None:
-                t["k"] = tid   # v305 增量维护键（不进帧：序列化前剔除）
             ml = sorted(models.items(), key=lambda kv: -kv[1]["out"])
             top = [(k, v) for k, v in ml if v["out"] > 0][:8]
             # 预索引条目末位带 provider_id：_speed_history 以 (model, provider) 二元组建
@@ -3923,31 +3637,13 @@ def _speed_history(con, sid=""):
     同一帧快照会推给所有窗口/分栏，所以这里不做 pane 级过滤：渲染端按本 pane 可信
     sid + pids 项目表自行判定「会话/项目/全部」范围（多窗互不串数据）。sid 仅作诊断。
     全库是「全部」范围的必然要求；远端身份下渲染端禁用「全部」并明示降级，不借本地
-    冒充远端历史。本地与远端不跨库拼接：远端旧版无本字段时整块不渲染。
-    v305 增量维护：常驻进程内按库身份保留最近一份轮表，model_usage 有新完成行时
-    只重算受影响的轮（未受影响的轮对象引用原样复用），无新行时整表复用——大库
-    流式期间不再每帧全量捞行重算。轮对象带维护键 k（turn_id），出帧前剔除，
-    stdout 契约与全量路径字节一致；账本断代/超过保留代数时退回全量重建。"""
+    冒充远端历史。本地与远端不跨库拼接：远端旧版无本字段时整块不渲染。"""
     covers = _provider_first_token_covers(con)
     try:
         all_ids = [r[0] for r in con.execute("select id from session")]
     except sqlite3.Error:
         all_ids = []
-    need_full, new_rows, flip_rows = _mu_take(con, _SPEED_DELTA_STATE)
-    if need_full:
-        turns, srows = _speed_turns(con, all_ids, covers)
-    else:
-        delta = new_rows + flip_rows
-        if not delta:
-            turns, srows = _speed_turns(
-                con, all_ids, covers, prev_turns=_SPEED_TURNS_KEEP.get("t"), delta=[])
-        else:
-            turns, srows = _speed_turns(
-                con, all_ids, covers, prev_turns=_SPEED_TURNS_KEEP.get("t"), delta=delta)
-        if len(turns) > _SPEED_KEEP_MAX_TURNS:
-            turns = turns[-_SPEED_KEEP_MAX_TURNS:]
-    # 存副本：出帧编码段会就地改写 s/t/msl（差分编码/索引化），共享同一 dict 会污染保留集
-    _SPEED_TURNS_KEEP["t"] = [{**t} for t in turns]
+    turns, srows = _speed_turns(con, all_ids, covers)
     try:
         window_n = con.execute(
             """select count(*) from (select session_id, turn_id from model_usage
@@ -3997,7 +3693,6 @@ def _speed_history(con, sid=""):
         cur = t["t"]
         t["t"] = cur - prev
         prev = cur
-        t.pop("k", None)   # v305 维护键只进保留结构，不出帧（stdout 契约不变）
     return {
         "source": "local",               # 数据源边界：远端身份下渲染端禁用「全部」
         "sids": sids,                    # 会话 id 索引表
@@ -4368,15 +4063,15 @@ def _session_snapshot(con, sid, cfg):
     # （_turn_rate 同款口径：_row_gen_ms 窗口 + 200ms–1h 有效段过滤，无效段不进分母；
     # 子代理与辅助 query_source 行不计）。状态栏完成态主数字（平均为主，
     # 最近一段退到 tooltip）；与子代理 rate_avg 同构。
-    # 规则 13：全会话聚合按 (库身份, sid) 缓存；v305 融合——缓存内改走 _turn_rate_sql
-    # （口径 CASE 下推单扫，行不再过 Python；_turn_rate_sql ≡ _turn_rate 逐值等价已由
-    # tests/test_incremental_perf 锁定），缓存契约与上游 _cached_session 一致；
-    # v375 起缓存值为 {tps, per_model}（模型明细「平均速度」列同源复用，零新增扫描）。
+    # 规则 13：全会话 fetchall + 逐行窗口运算，长会话每帧数万次——按 (库身份, sid) 缓存。
     def _sess_rate():
         per_model = {}
-        tr = _turn_rate_sql(
-            con, "session_id=? and (query_source is null or query_source='main_turn')",
-            (sid,), covers, per_model)
+        tr = _turn_rate(con.execute(
+            """select output_tokens, first_token_at, completed_at, started_at, reasoning_tokens, model_id, provider_id
+               from model_usage where session_id=? and status='completed'
+                 and (query_source is null or query_source='main_turn')""",
+            (sid,),
+        ).fetchall(), covers, per_model)
         return {"tps": tr["tps"], "per_model": per_model}
     sess_rate = _cached_session(con, sid, "avg_tps", _sess_rate)
     sess_avg = sess_rate["tps"]
@@ -4492,50 +4187,45 @@ def _session_snapshot(con, sid, cfg):
     sub_sid_model_gen = {}
     # v304 子代理级耗时/轮数聚合（子代理面板四行 KPI 第三行）：按子会话累加
     # duration/ttft 分量（avg 口径同 v300 会话：>0 样本过滤）与 Σduration（总耗时，
-    # 全部 completed 行）+ distinct turn_id（请求轮数，轮=turn_id 分组）。
-    # v305：整段下推 SQL 按子会话分组一次求和（行不再过 Python；速度分量走
-    # _rated_case_sql 与 _row_gen_ms 同口径）；NULL turn_id 在 SQL COUNT(DISTINCT)
-    # 中不计，用 max 标记补回（Python 集合形态把 None 也算一个元素）。
+    # 全部 completed 行）+ distinct turn_id（请求轮数，轮=turn_id 分组）。全部在既有
+    # sub_gen 扫描内顺带完成，零额外查询；旧快照缺字段消费端按 >0 门控降级。
     sub_timing = {}
     if sub_rows:
-        win_m, rated_m = _rated_case_sql(covers, "m.")
-        q = (f"""select m.session_id,
-         sum(case when {rated_m} then coalesce(m.output_tokens,0) else 0 end),
-         sum(case when {rated_m} then {win_m} else 0 end),
-         coalesce(sum(m.duration_ms),0),
-         coalesce(sum(case when m.duration_ms > 0 then m.duration_ms end),0),
-         coalesce(sum(case when m.duration_ms > 0 then 1 else 0 end),0),
-         coalesce(sum(case when m.time_to_first_token_ms > 0 then m.time_to_first_token_ms end),0),
-         coalesce(sum(case when m.time_to_first_token_ms > 0 then 1 else 0 end),0),
-         count(distinct m.turn_id) + max(case when m.turn_id is null then 1 else 0 end)
-   from model_usage m join session s2 on m.session_id = s2.id
-   where m.query_source in ('subagent','workflow_child') and s2.parent_id=? and m.status='completed'
-   group by m.session_id""")
-        for r in con.execute(q, tuple(covers) * q.count("m.completed_at - m.started_at") + (sid,)):
-            sub_gen[r[0]] = [r[1] or 0, r[2] or 0]
-            sub_timing[r[0]] = [r[3] or 0, r[4] or 0, r[5] or 0,
-                                r[6] or 0, r[7] or 0, r[8] or 0]
-        # v375 模型速度分解（v305 融合：追加一条 (sid, 模型) 分组 SQL，速度三字典同源；
-        # sub_gen/sub_timing 维持上面的 sid 粒度 SQL——timing 的 distinct 不可跨粒度相加）
-        gq = (f"""select m.session_id, lower(coalesce(m.model_id,'')) as mk,
-         coalesce(sum(case when {rated_m} then coalesce(m.output_tokens,0) else 0 end),0),
-         coalesce(sum(case when {rated_m} then {win_m} else 0 end),0)
-   from model_usage m join session s2 on m.session_id = s2.id
-   where m.query_source in ('subagent','workflow_child') and s2.parent_id=? and m.status='completed'
-   group by m.session_id, mk""")
-        for r in con.execute(gq, tuple(covers) * gq.count("m.completed_at - m.started_at") + (sid,)):
-            skey, mkey, o, ms = r[0], r[1], r[2] or 0, r[3] or 0
-            sm = sub_model_gen.setdefault(mkey, [0, 0])
-            sm[0] += o
-            sm[1] += ms
-            ssm = sub_sid_model_gen.setdefault((skey, mkey), [0, 0])
-            ssm[0] += o
-            ssm[1] += ms
+        for r in con.execute(
+            """select m.session_id, m.output_tokens, m.first_token_at, m.completed_at,
+                      m.started_at, m.reasoning_tokens, m.model_id, m.provider_id,
+                      m.duration_ms, m.time_to_first_token_ms, m.turn_id
+               from model_usage m join session s2 on m.session_id = s2.id
+               where m.query_source in ('subagent','workflow_child') and s2.parent_id=? and m.status='completed'""",
+            (sid,),
+        ):
+            g = sub_gen.setdefault(r["session_id"], [0, 0])
+            tokens = r["output_tokens"] or 0
+            gen_ms = _row_gen_ms(r, covers)
+            if tokens > 0 and gen_ms and _TPS_MIN_GEN_MS <= gen_ms < _TPS_MAX_GEN_MS:
+                g[0] += tokens
+                g[1] += gen_ms
+                mkey = (r["model_id"] or "").lower()
+                sm = sub_model_gen.setdefault(mkey, [0, 0])
+                sm[0] += tokens
+                sm[1] += gen_ms
+                ssm = sub_sid_model_gen.setdefault((r["session_id"], mkey), [0, 0])
+                ssm[0] += tokens
+                ssm[1] += gen_ms
+            t = sub_timing.setdefault(r["session_id"], [0, 0, 0, 0, 0, set()])
+            t[0] += r["duration_ms"] or 0
+            if (r["duration_ms"] or 0) > 0:
+                t[1] += r["duration_ms"]
+                t[2] += 1
+            if (r["time_to_first_token_ms"] or 0) > 0:
+                t[3] += r["time_to_first_token_ms"]
+                t[4] += 1
+            t[5].add(r["turn_id"])
     now_ms = int(time.time() * 1000)
     # v304 汇总级耗时/轮数（子代理面板四行 KPI）：全部子代理行聚合（>0 样本过滤同
     # 会话口径；轮数=session+turn 组合去重求和；sessions=子会话去重数由 list 长度
     # 承载不下发）。无子代理时全 0，消费端按 >0 门控降级。
-    sub_turns = sum(t[5] for t in sub_timing.values())
+    sub_turns = sum(len(t[5]) for t in sub_timing.values())
     sub_dur_ms = sum(t[0] for t in sub_timing.values())
     sub_dur_n = sum(t[2] for t in sub_timing.values())
     sub_dur_pos = sum(t[1] for t in sub_timing.values())
@@ -5462,28 +5152,31 @@ def snapshot(force_sid="", routes=None, serve_con=None, include_speed_history=Fa
         try:
             day = _day_start()
             start_ms, end_ms = _epoch_ms(day), _epoch_ms(day + timedelta(days=1))
-            # v305：today/todaydetail 共享增量维护的今日行集（水位已变时并入新行而非
-            # 整扫）；v375 融合——速度与逐模型速率在同一行集上一次算出（_turn_rate 第三参
-            # 就地累加 per_model），tps 并入 todaydetail 单键（上游 v375 形态，todayrate
-            # 键随之退役）；per_model 挂模型明细「平均速度」列，零新增扫描。
-            t_rows = _cached_agg(("todayrows", start_ms), _WmFn(
-                lambda: _today_rows(con, start_ms, end_ms), con)) if con else []
-            today = _cached_agg(("today", start_ms), _WmFn(
-                lambda: _today_tuple16(t_rows), con)) if con else (0,) * 16
+            today = _cached_agg(("today", start_ms), _WmFn(lambda: _today_usage(
+                con, start_ms, end_ms), con)) if con else (0,) * 16
+            # v301 今日平均输出速度 + v375 逐模型速度 + v202 费用/明细：合并为单一缓存条目。
+            # 速度口径=_turn_rate（_row_gen_ms 生成窗口 + 200ms–1h 有效段过滤；子代理/
+            # 辅助行不计），与会话均 avg_tps 同源不同范围；per_model 在同遍循环累加，
+            # 挂到模型明细「平均速度」列，KPI 与模型明细读同一份，零新增扫描。
+            # 缓存仍经 _WmFn 带连接（水位续用不失效）；任何失败（含最小桩连接无 fetchall）
+            # 速度降 0、明细降空，消费端 >0 门控显「—」，不拖垮整帧（同 project/cost 口径）。
             def _today_detail():
                 st = _incr_get(con)
                 if st is not None and start_ms == st.today_start_ms and end_ms == st.today_end_ms:
                     return st.get_today_detail(con)
                 per_model = {}
                 try:
-                    tps = _turn_rate(t_rows, _provider_first_token_covers(con), per_model)["tps"]
+                    rate = _turn_rate(con.execute(
+                        """select output_tokens, first_token_at, completed_at, started_at, reasoning_tokens, model_id, provider_id
+                           from model_usage where status='completed' and completed_at between ? and ?
+                             and (query_source is null or query_source='main_turn')""",
+                        (start_ms, end_ms),
+                    ).fetchall(), _provider_first_token_covers(con), per_model)["tps"]
                 except Exception:
-                    tps, per_model = 0, {}
-                detail = _today_detail_rows(t_rows, per_model)
-                detail["tps"] = tps
-                return detail
-            # 可选增强字段：任何失败（含最小桩连接无 fetchall 的测试形态）速度降 0、
-            # 明细降空，消费端 >0 门控显「—」，不拖垮整帧（同 project/cost 口径）。
+                    rate = 0
+                models, cost = _scope_models_cost(
+                    con, "completed_at between ? and ?", (start_ms, end_ms), per_model)
+                return {"cost": cost, "models": models if models else [], "tps": rate}
             try:
                 today_detail = _cached_agg(("todaydetail", start_ms), _WmFn(_today_detail, con)) if con else None
             except Exception:

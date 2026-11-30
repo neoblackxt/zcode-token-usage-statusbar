@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""v305 增量维护等价性（specs：大库 serve CPU 治理）。
+"""增量聚合与 SQL 下推的等价性（fork 保留项 + 上游 _IncrState 的翻转契约）。
 
-正确性契约：增量路径与全量路径在相同库状态下必须产出相同结果——
-- _turn_rate_sql ≡ _turn_rate（行形态全覆盖：NULL first_token / Claude / 推理段 /
-  covers / 窗口越界 / output=0）；
-- 速度轮表 / 今日行集 / scan：增量维护若干轮（含运行中行翻转）后清空全部
-  增量状态，全量重建必须与增量结果完全一致（帧级 dict 相等）；
+大库增量维护已采纳上游 _IncrState（fork 的 v305 状态机与 SQL 下推一并退役）；fork 在其合并探针里
+并入翻转检测。
+正确性契约：
+- 上游 _IncrState：请求完成是 UPDATE（running → completed，rowid 不动），翻转后各数据面
+  == 全量重建；新行仍走增量不重建；稳态刷新零重建；未变化 sync 不增加往返；
 - _sub_agent_tasks：part 增量扫描（含回执 UPDATE）与全量扫描任务映射一致，
   旧库无 time_updated 列时退回全量路径；
 - _proj_untouched：他项目新行续用缓存、本项目新行触发重算。
@@ -45,10 +45,8 @@ create table part (id text primary key, session_id text, data text, time_created
 """
 
 _ALL_INCREMENTAL_STORES = (
-    "_MU_STATE", "_SCAN_DELTA_STATE", "_SCAN_ROWS_KEEP", "_SPEED_TURNS_KEEP",
-    "_SPEED_DELTA_STATE", "_TODAY_STATE", "_TODAY_DELTA_STATE", "_TASK_CACHE",
-    "_AGG_CACHE", "_AGG_WM", "_PROJ_CACHE", "_PROJ_WM", "_PROJ_PWD",
-    "_SPEED_CACHE", "_SPEED_WM",
+    "_AGG_CACHE", "_AGG_WM", "_PROJ_CACHE", "_PROJ_WM", "_PROJ_PWD", "_TASK_CACHE",
+    "_SPEED_CACHE", "_SPEED_WM", "_SESS_CACHE", "_SESS_WM", "_INCR_STATES",
 )
 
 
@@ -114,46 +112,11 @@ class _IncBase(unittest.TestCase):
                 cache[k] = (ts - ttl, val)
 
 
-class TurnRateSqlEquivalenceTests(_IncBase):
-    """_turn_rate_sql 与 _turn_rate 在同库上逐值相等（v305 SQL 下推口径锁定）。"""
-
-    def _check(self, where, args):
-        rows = self.con.execute(
-            f"""select output_tokens, first_token_at, completed_at, started_at,
-                       reasoning_tokens, model_id, provider_id
-                from model_usage where status='completed' and {where}""", args).fetchall()
-        covers = frozenset({"cov-provider"})
-        py = zusage._turn_rate(rows, covers)
-        sql = zusage._turn_rate_sql(self.con, where, args, covers)
-        self.assertEqual(py, sql, where)
-
-    def test_row_archetypes_match(self):
-        self.add_row()                                                   # 常规有效
-        self.add_row(output=0)                                           # 零输出
-        self.add_row(ft=None, ct=3500)                                   # 缺首字（NULL → 不计速率，计 unrated）
-        self.add_row(reasoning=10)                                       # 推理前置 → started 窗口
-        self.add_row(model="claude-sonnet-4")                            # Claude → started 窗口
-        self.add_row(provider="cov-provider", reasoning=10)              # covers provider → 首字窗口
-        self.add_row(st=None, reasoning=5)                               # started 缺失回退首字窗
-        self.add_row(ct=1501)                                            # 窗口 1ms < MIN → unrated
-        self.add_row(ct=1500 + 3_600_001)                                # 窗口超 MAX → unrated
-        self.add_row(ct=1500)                                            # 窗口 0 → unrated
-        self.add_row(source="subagent")                                  # 非 main_turn 也在聚合范围
-        self.add_row(turn=None)                                          # NULL turn_id
-        self._check("1=1", ())
-        self._check("session_id='s1' and (query_source is null or query_source='main_turn')", ())
-        self._check("session_id in (?,?)", ("s1", "nope"))
-
-    def test_empty_and_no_covers(self):
-        self.assertEqual(
-            zusage._turn_rate_sql(self.con, "1=1", (), frozenset()),
-            {"tps": 0, "rated_output": 0, "unrated_output": 0, "gen_ms": 0})
-        self.add_row()
-        self._check("session_id='s1'", ())
-
-
-class IncrementalStateEquivalenceTests(_IncBase):
-    """增量维护若干轮（含运行中行翻转）后，全量重建必须与增量结果完全一致。"""
+class UpstreamIncrementalFlipTests(_IncBase):
+    """上游 _IncrState + fork 翻转检测：请求完成是 UPDATE（running → completed，rowid 不动），
+    上游 sync 的水位判定看不见它。fork 在合并探针里并入第四个标量（翻转窗口内已终态行数），
+    变化即判定失效走全量重建。契约：翻转后各数据面 == 全量重建；新行（含直接 completed 的
+    短请求）仍走增量不重建；稳态刷新零重建。"""
 
     def _seed_sessions(self):
         self.con.execute(
@@ -165,107 +128,124 @@ class IncrementalStateEquivalenceTests(_IncBase):
     def _speed_frame(self):
         return zusage._speed_history_safe(self.con, "s1")
 
-    def _reset_incremental(self):
-        for name in ("_MU_STATE", "_SPEED_TURNS_KEEP", "_SPEED_DELTA_STATE",
-                     "_TODAY_STATE", "_TODAY_DELTA_STATE", "_SPEED_CACHE", "_SPEED_WM"):
-            getattr(zusage, name).clear()
+    def _start_long_request(self):
+        """请求开始：running 行入库；状态条在生成期间至少刷新一次（真实请求 100% >1.5s）。"""
+        rid = self.add_row(sid="s1", completed=False, ft=None, ct=None)
+        self.expire_ttl_caches(beyond_wm=True)
+        return rid, self._speed_frame()
 
-    def test_speed_and_today_after_inserts_and_flip(self):
+    def _finish(self, rid):
+        self.complete_row(rid)
+        self.expire_ttl_caches(beyond_wm=True)
+        return self._speed_frame()
+
+    def _views(self):
+        """当前库的全部增量数据面（经 _incr_get，走真实 sync 路径）。"""
+        st = zusage._incr_get(self.con)
+        self.assertIsNotNone(st, "文件库上上游增量引擎应启用")
+        return {name: repr(getattr(st, name)(self.con))
+                for name in ("get_scan", "get_today_usage", "get_all_projects",
+                             "get_speed_history", "get_provfbk")}
+
+    def test_running_row_then_flip_is_picked_up_without_rebuild_in_between(self):
         self._seed_sessions()
         for i in range(3):
             self.add_row(sid="s1" if i % 2 == 0 else "s2")
-        f1 = self._speed_frame()
-        self.assertEqual(len(f1["turns"]), 3)
-        # 运行中行 → 完成翻转（rowid 不动，只走 watch）
-        rid = self.add_row(sid="s1", completed=False, ft=None, ct=None)
-        self.expire_ttl_caches(beyond_wm=True)
-        f2 = self._speed_frame()   # watch 收录 running 行，不进轮表
-        self.assertEqual(len(f2["turns"]), 3)
-        self.complete_row(rid)
-        self.expire_ttl_caches(beyond_wm=True)
-        f3 = self._speed_frame()   # 翻转行经 watch 并入轮表（可见性上界 = _WM_MAX_AGE_MS，与既有契约一致）
-        self.assertEqual(len(f3["turns"]), 4)
-        # 新完成行（常规 INSERT）
-        self.add_row(sid="s2")
-        self.expire_ttl_caches()
-        f4 = self._speed_frame()
-        self.assertEqual(len(f4["turns"]), 5)
-        # 全量重建对照：清空增量状态后结果必须一致
-        self._reset_incremental()
-        f5 = self._speed_frame()
-        self.assertEqual(f4["turns"], f5["turns"])
-        self.assertEqual(f4["sids"], f5["sids"])
-        self.assertEqual(f4["truncated"], f5["truncated"])
+        base = len(f1 := self._speed_frame()["turns"])
+        self.assertEqual(base, 3)
+        rid, f2 = self._start_long_request()
+        self.assertEqual(len(f2["turns"]), 3, "running 行不进轮表")
+        f3 = self._finish(rid)
+        self.assertEqual(len(f3["turns"]), 4, "翻转后该轮必须进入轮表（不等重建周期）")
 
-    def test_speed_frame_contract_has_no_maintenance_keys(self):
+    def test_flip_result_equals_full_rebuild_on_every_view(self):
         self._seed_sessions()
-        self.add_row()
-        f = self._speed_frame()
-        for t in f["turns"]:
-            self.assertNotIn("k", t, "维护键不得出帧")
-        raw = json.dumps(f)
-        self.assertNotIn('"k"', raw)
+        for i in range(2):
+            self.add_row(sid="s1")
+        rid, _ = self._start_long_request()
+        self._finish(rid)
+        incremental = self._views()
+        zusage._INCR_STATES.clear()
+        full = self._views()
+        self.assertEqual(incremental, full)
 
-    def test_today_rows_incremental_equals_full(self):
-        day = zusage._day_start()
-        s, e = zusage._epoch_ms(day), zusage._epoch_ms(day + __import__("datetime").timedelta(days=1))
+    def test_new_completed_row_does_not_count_as_flip(self):
+        """短请求直接 completed：经 delta 路径计入，不得被误判成翻转而重建。"""
         self._seed_sessions()
-        self.add_row(ct=int(time.time() * 1000))
-        r1 = zusage._today_rows(self.con, s, e)
-        rid = self.add_row(completed=False, ft=None, ct=None)
-        self.complete_row(rid, ct=int(time.time() * 1000))
-        self.expire_ttl_caches(beyond_wm=True)
-        r2 = zusage._today_rows(self.con, s, e)
-        self.assertEqual(len(r2), len(r1) + 1, "翻转行并入今日行集")
-        # 昨日行不进今日窗口
-        self.add_row(ct=s - 86400000)
-        r3 = zusage._today_rows(self.con, s, e)
-        self.assertEqual(len(r3), len(r2))
-        # 全量重建对照
-        zusage._TODAY_STATE.clear(); zusage._TODAY_DELTA_STATE.clear()
-        zusage._MU_STATE.clear()
-        r4 = zusage._today_rows(self.con, s, e)
-        self.assertEqual(
-            sorted((r["rowid"], r["completed_at"]) for r in r3),
-            sorted((r["rowid"], r["completed_at"]) for r in r4))
+        self.add_row(sid="s1")
+        self._speed_frame()
+        rebuilds = []
+        real = zusage._IncrState.__init__
 
-    def test_today_tuple16_matches_sql_today_usage(self):
-        import datetime
-        day = zusage._day_start()
-        s, e = zusage._epoch_ms(day), zusage._epoch_ms(day + datetime.timedelta(days=1))
-        now_ms = int(time.time() * 1000)
-        self._seed_sessions()
-        self.add_row(ct=now_ms, output=100, reasoning=7)
-        self.add_row(sid="s2", ct=now_ms, turn="t-shared", source="subagent", output=50)
-        self.add_row(ct=s - 1, output=999)   # 昨日尾（不在窗口）
-        rows = self.con.execute(
-            f"""select {zusage._MU_DELTA_COLS} from model_usage
-                where status='completed' and completed_at between ? and ?""", (s, e)).fetchall()
-        got = zusage._today_tuple16(rows)
-        want = zusage._today_usage(self.con, s, e)
-        for i, (g, w) in enumerate(zip(got, want)):
-            if i in (12, 13):   # 均值列：浮点比较
-                self.assertAlmostEqual(g or 0, w or 0, places=6)
-            else:
-                self.assertEqual(g, w, f"col {i}")
+        def counting(state, *a, **k):
+            rebuilds.append(1)
+            real(state, *a, **k)
 
-    def test_scan_incremental_merge_equals_full(self):
+        with mock.patch.object(zusage._IncrState, "__init__", counting):
+            self.add_row(sid="s2")                      # 直接 completed
+            self.expire_ttl_caches()
+            f = self._speed_frame()
+        self.assertEqual(len(f["turns"]), 2)
+        self.assertEqual(rebuilds, [], "新增一条已完成行不是翻转")
+
+    def test_flip_rebuilds_exactly_once_then_settles(self):
         self._seed_sessions()
-        self.add_row(sid="s1", ct=1000)
-        self.add_row(sid="s2", ct=2000)
-        zusage._scan_session_ids(self.con)
-        self.add_row(sid="s1", ct=3000)
-        rid = self.add_row(sid="s2", completed=False, ft=None, ct=None)
-        self.complete_row(rid, ct=4000)
-        self.expire_ttl_caches()
-        d = dict(zusage._scan_session_ids(self.con))
-        self.assertEqual(d.get("s2"), 4000, "翻转行更新 max(completed_at)")
-        self.assertEqual(d.get("s1"), 3000)
-        # 全量对照
-        zusage._AGG_CACHE.clear(); zusage._AGG_WM.clear()
-        zusage._MU_STATE.clear(); zusage._SCAN_ROWS_KEEP.clear(); zusage._SCAN_DELTA_STATE.clear()
-        c = dict(zusage._scan_session_ids(self.con))
-        self.assertEqual({k: v for k, v in d.items()}, c)
+        self.add_row(sid="s1")
+        self._speed_frame()
+        rebuilds = []
+        real = zusage._IncrState.__init__
+
+        def counting(state, *a, **k):
+            rebuilds.append(1)
+            real(state, *a, **k)
+
+        with mock.patch.object(zusage._IncrState, "__init__", counting):
+            rid, _ = self._start_long_request()
+            self.assertEqual(rebuilds, [], "生成期间的刷新不重建")
+            f = self._finish(rid)
+            self.assertEqual(len(f["turns"]), 2)
+            self.assertEqual(len(rebuilds), 1, "翻转恰好触发一次全量重建")
+            for _ in range(5):                         # 稳态：之后每次刷新都走增量
+                self.expire_ttl_caches(beyond_wm=True)
+                self._speed_frame()
+            self.assertEqual(len(rebuilds), 1, "稳态刷新零重建")
+
+    def test_running_to_cancelled_also_rebuilds(self):
+        self._seed_sessions()
+        self.add_row(sid="s1")
+        self._speed_frame()
+        rid, _ = self._start_long_request()
+        self.con.execute("update model_usage set status='cancelled' where id=?", (rid,))
+        self.con.commit()
+        rebuilds = []
+        real = zusage._IncrState.__init__
+
+        def counting(state, *a, **k):
+            rebuilds.append(1)
+            real(state, *a, **k)
+
+        with mock.patch.object(zusage._IncrState, "__init__", counting):
+            self.expire_ttl_caches(beyond_wm=True)
+            self._speed_frame()
+        self.assertEqual(len(rebuilds), 1)
+
+    def test_unchanged_sync_stays_a_single_probe_statement(self):
+        """fork 补丁不得增加未变化 sync 的往返：翻转探针并入上游那条合并探针
+        （与 tests/test_incremental_agg.py 的上游契约同款，从合并语句的第四个标量侧再锁一次）。"""
+        self._seed_sessions()
+        self.add_row(sid="s1")
+        zusage._incr_get(self.con)                       # 建态
+        stmts = []
+        self.con.set_trace_callback(stmts.append)
+        try:
+            self.assertIsNotNone(zusage._incr_get(self.con))
+        finally:
+            self.con.set_trace_callback(None)
+        norm = [" ".join(s.split()) for s in stmts]
+        self.assertLessEqual(len(norm), 2, "未变化 sync = pragma + 合并探针：%r" % norm)
+        probe = [s for s in norm if "max(rowid)" in s and "count(*)" in s]
+        self.assertEqual(len(probe), 1, probe)
+        self.assertIn("status != 'running'", probe[0], "翻转探针必须在同一条合并语句里")
 
 
 class SubAgentTaskIncrementalTests(_IncBase):
@@ -352,8 +332,12 @@ class ProjectScopeProbeTests(_IncBase):
         zusage._PROJ_CACHE[full] = (zusage._PROJ_CACHE[full][0] - zusage._AGG_TTL_MS - 1,
                                     zusage._PROJ_CACHE[full][1])   # TTL 过期
         self.add_row(sid="s2", ct=2000)   # 他项目新行：全局水位已变
+        cached = zusage._PROJ_CACHE[full][1]
         p2 = zusage._project_usage(self.con, "s1")
-        self.assertIs(p1, p2, "探测放行：本项目无新行，续用缓存对象")
+        self.assertEqual(p1, p2, "结果不变")
+        # 上游 v502 起轻量行是缓存对象的派生副本（出口剥 models），不再与详细行同一；
+        # 「没重算」以缓存对象未被替换为准。
+        self.assertIs(zusage._PROJ_CACHE[full][1], cached, "探测放行：本项目无新行，续用缓存对象")
 
     def test_own_project_new_row_recomputes(self):
         self._seed()
@@ -379,56 +363,6 @@ class ProjectScopeProbeTests(_IncBase):
         self.assertEqual(p2["requests"], 1)
         self.assertIsNotNone(p2)
 
-
-class LedgerFoundationTests(_IncBase):
-    """代次账本基座：消费方只补差额、断代自愈、dbkey 隔离。"""
-
-    def test_consumer_takes_each_generation_once(self):
-        consumer = {}
-        zusage._mu_take(self.con, consumer)   # 首见：full
-        self.add_row()
-        need, new, flip = zusage._mu_take(self.con, consumer)
-        self.assertFalse(need); self.assertEqual(len(new), 1)
-        need, new2, flip2 = zusage._mu_take(self.con, consumer)   # 无新行
-        self.assertFalse(need); self.assertEqual(new2, [])
-        # 多代次合并领取
-        consumer2 = {}
-        zusage._mu_take(self.con, consumer2)   # full（gen 重置后首见）
-        self.add_row(); self.add_row()
-        need, new3, _ = zusage._mu_take(self.con, consumer2)
-        self.assertFalse(need)
-        self.assertEqual(len(new3), 2, "两代合并一次领取")
-
-    def test_flip_via_watch_seen_by_second_consumer(self):
-        consumer = {}
-        zusage._mu_take(self.con, consumer)
-        rid = self.add_row(completed=False, ft=None, ct=None)
-        zusage._mu_take(self.con, consumer)   # running 行进 watch
-        self.complete_row(rid)
-        need, new, flip = zusage._mu_take(self.con, consumer)
-        self.assertFalse(need)
-        self.assertEqual(len(flip), 1, "完成翻转经 watch 当帧捕获")
-        self.assertEqual(new, [])
-
-    def test_rowid_shrink_forces_full(self):
-        consumer = {}
-        zusage._mu_take(self.con, consumer)
-        self.add_row(ct=1000)
-        self.add_row(ct=2000)
-        zusage._mu_take(self.con, consumer)   # 水位推进到 rowid=2
-        self.con.execute("delete from model_usage where id='r2'")   # 删最高 rowid
-        self.con.commit()
-        need, _, _ = zusage._mu_take(self.con, consumer)
-        self.assertTrue(need, "max(rowid) 收缩：整体重建")
-
-    def test_memory_db_is_always_full(self):
-        mem = sqlite3.connect(":memory:")
-        self.addCleanup(mem.close)
-        mem.row_factory = sqlite3.Row
-        mem.executescript(SCHEMA)
-        consumer = {}
-        self.assertTrue(zusage._mu_take(mem, consumer)[0])
-        self.assertTrue(zusage._mu_take(mem, consumer)[0], "内存库恒全量")
 
 
 if __name__ == "__main__":
