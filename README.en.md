@@ -1,14 +1,17 @@
 <div align="center">
 
-# ZCodeBox Desktop Enhancement Toolkit
+# ZCodeBox Desktop Enhancement Toolkit (clean fork)
 
 **Model speed, token usage, context and plan quota — at a glance.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/-Windows-0078D6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTAsMEgxMS4zNzdWMTEuMzcySDBaTTEyLjYyMywwSDI0VjExLjM3MkgxMi42MjNaTTAsMTIuNjIzSDExLjM3N1YyNEgwWm0xMi42MjMsMEgyNFYyNEgxMi42MjMiLz48L3N2Zz4%3D)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![macOS](https://img.shields.io/badge/-macOS-000000?logo=apple&logoColor=white)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![Linux](https://img.shields.io/badge/-Linux-FCC624?logo=linux&logoColor=black)](https://github.com/neoblackxt/zcode-token-usage-statusbar)
-[![QQ 群](https://img.shields.io/badge/QQ-129554306-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/l43Xj8P7mE) [![微信](https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1-ByteRax-07C160?logo=wechat&logoColor=white)](#-community)
 
 A community toolkit for [ZCode](https://zcode.z.ai) desktop that puts generation speed, token usage, context fill, plan quota and handy helpers right in your interface (marketplace name: **ZCode Token Usage Statusbar**).
+
+> **This repository is the clean fork of [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)** (`clean` branch, following upstream releases).
+> The features are the same as upstream; the fork only differs in what it refuses to decide for you: the plugin's hooks **never write anything into the model's context**, and the plugin **never installs itself or modifies client files on its own**. Background auto-update, engine patches, the local debug port, relay pushes to the remote-control page, price/FX table sync and the Resource & Performance Center are **all off by default**; uninstalling restores every change.
+> Every difference, with the security-audit conclusions, is in **[CLEAN_FORK.md](CLEAN_FORK.md)** (Chinese).
 
 English · [简体中文](README.md)
 
@@ -29,15 +32,15 @@ The cover uses cropped screenshots from ZCode desktop. Interface labels in the l
 
 ### Installation
 
-Send this message directly to ZCode to install or update the plugin (if GitHub is unreachable, it retries automatically via the mirror):
+Send this message directly to ZCode to install or update the plugin. The clean fork is published on GitHub only: if GitHub is unreachable, let it stop and tell you — do not switch to another address.
 
 ```text
-Please install or update the ZCode plugin zcode-token-usage-statusbar. Follow the three steps below exactly and do not look for another installation method:
+Please install or update the ZCode plugin zcode-token-usage-statusbar. Follow the three steps below exactly, do not look for another installation method, and do not switch to another marketplace address:
 
 1. Add the marketplace and install the plugin with ZCode's own command line. There is no separate zcode command: set the environment variable ELECTRON_RUN_AS_NODE=1, run the ZCode executable, and pass resources/glm/zcode.cjs from the installation directory as its first argument. On macOS the defaults are /Applications/ZCode.app/Contents/MacOS/ZCode and /Applications/ZCode.app/Contents/Resources/glm/zcode.cjs. On Windows ZCode.exe and resources\glm\zcode.cjs sit in the same installation directory; when it is not in the default location, find the running ZCode.exe with (Get-Process ZCode).Path in PowerShell. Run these two commands in that command line, in order:
    plugins marketplace add "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases" --json
    plugins install "zcode-token-usage-statusbar@zusage-marketplace" --scope user --json
-   If the first one fails (usually because GitHub is unreachable), retry with the address https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode instead; do not ask me again.
+   If the first one fails (usually because GitHub is unreachable), stop and tell me the error as it is; do not retry with a different address.
 2. Run python3 "<installPath from the second command's output in step 1>/overlay_install.py" install (on Windows, if python3 is unavailable, try python and then py -3).
 3. Report step 2's output to me: when it asks for a restart, remind me to quit ZCode completely (from the menu or the tray; closing the window is not enough) and reopen it; do not restart it automatically.
 
@@ -45,10 +48,11 @@ If any step fails, relay the error as is; do not skip it and do not claim instal
 ```
 
 > **Note**:
-> - The mirror route requires local [Git](https://git-scm.com/downloads), and `#plugin-releases` / `.git#plugin-releases-gitcode` must stay in the URLs.
+> - Keep `#plugin-releases` in the address: it points at the stable releases.
 > - Installing the bar modifies ZCode's `app.asar`, so proceed only if you trust this project. **Quit ZCode completely** (from the menu or tray, not just closing the window) and reopen it after installation.
+> - The clean fork never installs by itself: the bar does not appear on its own after the plugin is installed. Step 2 above is the install entry; later repairs and reinstalls use `/install-overlay`.
 
-If the bar is still missing after restarting, run `/zusage-doctor` in a new session for a read-only check-up; to ask ZCode to investigate further, send:
+If the bar is still missing after restarting, run `/zusage-doctor` in a new session for a read-only check-up and follow what it says; to ask ZCode to investigate further, send:
 
 ```text
 Please investigate why the status bar or toolbar chips from https://github.com/neoblackxt/zcode-token-usage-statusbar are missing. Check whether the plugin is enabled, installation succeeded, the actual loaded path is correct, and the relevant switches are on. Ask for my confirmation before modifying client files. If a report is needed, prepare redacted reproduction steps and a diagnostic summary, then wait for my approval before submitting to https://github.com/neoblackxt/zcode-token-usage-statusbar/issues. Do not upload credentials or complete local logs.
@@ -60,13 +64,13 @@ In the browser you use for remote control, [install the regular userscript](http
 
 The script link points to the asset of the latest official Release and is updated together with desktop plugin releases. Use it with a desktop plugin that supports the same relay protocol. See the corresponding Release notes for availability in official desktop channels. For setup, data boundaries and troubleshooting, see the [mobile remote control page guide (Chinese)](docs/user-guide.md#移动端远程控制页面). Upgrading from an older version: the old script's update URL no longer works — remove the old script in your userscript manager and reinstall it from the link above.
 
-### Troubleshooting, automatic repair and uninstall
+### Troubleshooting and uninstall
 
-ZCode updates can overwrite the patch. Keep the plugin enabled and **start or resume a session** to trigger auto-repair, then fully quit and reopen ZCode.
+ZCode updates can overwrite the patch, and the bar may disappear for a while. The clean fork **does not auto-repair**: keep the plugin enabled, run `/install-overlay` in a new session to reinstall, then **fully quit and reopen** ZCode as instructed.
 
 - **Manual repair / reinstall**: Run `/install-overlay` in a new session.
-- **Read-only check-up**: Run `/zusage-doctor` in a new session to see what is wrong and how to fix it.
-- **Clean uninstall**: ① Turn off auto-update in ⚙ → ② Run `/uninstall-overlay` in chat → ③ Uninstall the plugin in **Settings → Plugins → Installed** → ④ Quit ZCode completely and reopen it (see the [full uninstall guide](docs/user-guide.md#彻底卸载) (Chinese)).
+- **Read-only check-up**: Run `/zusage-doctor` in a new session to see what is wrong and how to fix it; it changes no files.
+- **Clean uninstall**: ① If you turned auto-update on, turn it off in ⚙ first → ② Run `/uninstall-overlay` in chat (it restores the status bar, the renderer bridge, the engine patch and the mobile relay hook) → ③ Uninstall the plugin in **Settings → Plugins → Installed** → ④ Quit ZCode completely and reopen it (see the [full uninstall guide](docs/user-guide.md#彻底卸载) (Chinese)).
 
 More docs: [Installation guide](docs/user-guide.md#插件安装) (Chinese) · [Updates & upgrades](docs/user-guide.md#更新与客户端升级) (Chinese) · [Feature illustrations](docs/features.md) (Chinese) · [Quota support matrix](docs/quota-support-audit.md) (Chinese) · [Architecture & data](docs/design-notes.md) (Chinese) · [Development & releases](docs/maintaining.md) (Chinese) · [Tests](tests/README.md) (Chinese)
 
@@ -78,12 +82,12 @@ Click a preview to open it full size. Live captures show the Chinese UI. Preview
 
 | Feature | What it does | Screenshot |
 |---|---|---|
-| **Speed V3 & history trends** | Follows the active window/pane with thinking/tool timers and output speed; hover to filter per-model speeds, shares, calendar heatmaps and bar charts across 4 scopes × 5 time ranges | <a href="docs/promo/features/live/status-bar.webp"><img src="docs/promo/features/live/status-bar.webp" width="224" alt="Speed V3 & history trends"></a> |
+| **Speed V3 & history trends** | Follows the active window/pane with thinking/tool timers and output speed; hover to filter per-model speeds, shares, calendar heatmaps and bar charts across 4 scopes × 5 time ranges (with month paging) | <a href="docs/promo/features/live/status-bar.webp"><img src="docs/promo/features/live/status-bar.webp" width="224" alt="Speed V3 & history trends"></a> |
 | **Three bar styles & layout** | Switch between Default (in-card), Pill (floating capsule) and Compact (toolbar speed chip) styles with alignment, drag reordering and priority folding into `···` | <a href="docs/promo/features/live/pill-bar.webp"><img src="docs/promo/features/live/pill-bar.webp" width="224" alt="Three bar styles & layout"></a> |
 | **Turn & session breakdowns** | Tracks current-turn and whole-session tokens, cache hit rates, request counts, latency and per-model breakdowns independently across windows, split panes and side chats | <a href="docs/promo/features/live/session.webp"><img src="docs/promo/features/live/session.webp" width="224" alt="Turn & session breakdowns"></a> |
 | **Project total & cross-project view** | Aggregates cross-session tokens, turns, duration, average speed and per-model costs for the current workspace, or switch to All Projects to compare workspaces | <a href="docs/promo/features/live/project.webp"><img src="docs/promo/features/live/project.webp" width="224" alt="Project total & cross-project view"></a> |
 | **Tool calls & error monitor** | Counts tool invocations in the session and lights up a red error badge on failures; hover for per-tool call counts, cumulative duration and error counts | <a href="docs/promo/features/live/tools.webp"><img src="docs/promo/features/live/tools.webp" width="224" alt="Tool calls & error monitor"></a> |
-| **Per-answer rate line** | Appends a compact summary line under each completed reply: model, output speed, time to first token, output tokens, duration, peak speed and est. cost (also in subagent panes) | <a href="docs/promo/features/live/reply-rate.webp"><img src="docs/promo/features/live/reply-rate.webp" width="224" alt="Per-answer rate line"></a> |
+| **Per-answer rate line** | Appends a compact summary line under each completed reply: model, output speed, time to first token, output tokens, duration, peak speed and est. cost (also in subagent panes, not in remote sessions). Rendered by the UI directly, never through the model | <a href="docs/promo/features/live/reply-rate.webp"><img src="docs/promo/features/live/reply-rate.webp" width="224" alt="Per-answer rate line"></a> |
 | **Git status** | Shows current branch, ahead/behind status, changed files and line counts; summarizes subdirectory repos if not in a repo root, and tracks managed worktree sessions automatically. Read-only, never modifies your repo | <a href="docs/promo/features/live/git.webp"><img src="docs/promo/features/live/git.webp" width="224" alt="Git status"></a> |
 | **System status** | Optional 8th cell (enable in ⚙): local CPU, memory and free disk space with color warnings when running low; monitors only the machine running ZCode | <a href="docs/promo/features/en/system.webp"><img src="docs/promo/features/en/system.webp" width="224" alt="System status"></a><br><sub>Demo</sub> |
 | **Plan quota & multi-provider sources** | Displays plan usage, reset times or balance next to the context button, with an option to show remaining percentages. Supports GLM, Start Plan, Qianwen, DeepSeek, OpenCode Go, R4 Coder, StepFun and more (see [quota matrix](docs/quota-support-audit.md) (Chinese)). Sources not yet verified with a real account carry an "Experimental" badge; MiniMax, Kimi, CommandCode, Qianwen and Ollama Cloud activate only after you switch them on in ⚙ (a saved key alone is not enough); a source that keeps failing is paused and offers "Retry now" ([user guide](docs/user-guide.md#配置) (Chinese)) | <a href="docs/promo/features/live/quota.webp"><img src="docs/promo/features/live/quota.webp" width="224" alt="Plan quota & multi-provider sources"></a> |
@@ -91,19 +95,19 @@ Click a preview to open it full size. Live captures show the Chinese UI. Preview
 | **Model picker peak-factor badges** | Shows current-window quota multipliers (e.g., `0.67×` / `2.00×`) on GLM Coding Plan model rows; hover for peak (Mon–Fri 14:00–18:00) and off-peak rates | <a href="docs/promo/features/en/peak-factor.webp"><img src="docs/promo/features/en/peak-factor.webp" width="224" alt="Model picker peak-factor badges"></a><br><sub>Demo</sub> |
 | **Pull model list & probing** | Pulls model lists for custom providers and plan sources in one click; tests connectivity and reasoning effort and fills missing context/output limits (probing sends minimal requests and may use quota) | <a href="docs/promo/features/en/model-pull.webp"><img src="docs/promo/features/en/model-pull.webp" width="224" alt="Pull model list & probing"></a><br><sub>Demo</sub> |
 | **Prompt enhance & history** | ✦ button next to the model picker rewrites your draft; hover to view recent enhancement records (original vs. enhanced text, tokens and duration) or configure a dedicated model | <a href="docs/promo/features/en/prompt-enhance.webp"><img src="docs/promo/features/en/prompt-enhance.webp" width="224" alt="Prompt enhance & history"></a><br><sub>Demo</sub> |
-| **Estimated cost** | Hover turn, session, project, daily or subagent totals to see estimated API cost at public list prices, with USD (`$`) / CNY (`¥`) switching; for reference only, not a bill | <a href="docs/promo/features/en/estimated-cost.webp"><img src="docs/promo/features/en/estimated-cost.webp" width="224" alt="Estimated cost"></a><br><sub>Demo</sub> |
-| **Context Insights & Context** | ZCode 4.0+: view cross-session tokens, estimated costs, model details and errors in Context Insights; inspect the current session’s composition, turns and compaction history in Context, or use `/context`. Ported from [dsh-context](https://github.com/bowenliang123/dsh-context) | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="Context Insights panel"></a> |
+| **Estimated cost** | Hover turn, session, project, daily or subagent totals to see estimated API cost at public list prices, with USD (`$`) / CNY (`¥`) switching. The clean fork is offline by default (built-in price table; `$` is shown when no exchange rate is cached) — set `pricing.fetch: true` in `config.json` to sync online. For reference only, not a bill | <a href="docs/promo/features/en/estimated-cost.webp"><img src="docs/promo/features/en/estimated-cost.webp" width="224" alt="Estimated cost"></a><br><sub>Demo</sub> |
+| **Context Insights & Context** | ZCode 4.0+: view cross-session tokens, estimated costs, model details and errors in Context Insights; inspect the current session’s composition, turns and compaction history in Context, or use `/context`. Ported from [dsh-context](https://github.com/bowenliang123/dsh-context). "Request capture" is off by default, and in the fork it also needs "Adjustable auto-compaction threshold" to be switched on first | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="Context Insights panel"></a> |
 | **Enhanced context button** | Adds a progress ring, warning colors and percentage directly on the native context button without taking a status-bar slot | <a href="docs/promo/features/live/context-ring.webp"><img src="docs/promo/features/live/context-ring.webp" width="80" alt="Enhanced context button"></a> |
 | **Context breakdown details** | Adds estimated token counts to each category in the Context Capacity popover; hover items for plain-language tips, file paths and cache hit-rate details (toggleable in ⚙) | <a href="docs/promo/features/live/context-breakdown.webp"><img src="docs/promo/features/live/context-breakdown.webp" width="224" alt="Context breakdown details"></a> |
 | **One-click compaction & divider stats** | Sends `/compact` after confirmation in the context panel without touching your composer draft, and annotates timeline compaction dividers with before/after context drop and duration | <a href="docs/promo/features/live/compact.webp"><img src="docs/promo/features/live/compact.webp" width="224" alt="One-click compaction & divider stats"></a> |
-| **Adjustable auto-compaction threshold** | Set when auto-compaction triggers (30–99% or token count like `100k`) in ⚙ → General; leave blank for engine default. Supports bundled engines only; first activation requires a new session or restart | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="Adjustable auto-compaction threshold"></a> |
+| **Adjustable auto-compaction threshold** | Set when auto-compaction triggers (30–99% or token count like `100k`) in ⚙ → General; leave blank for engine default. **Off by default in the clean fork** — switch it on in ⚙ explicitly (it patches the client engine). Supports bundled engines only; first activation requires a new session or restart | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="Adjustable auto-compaction threshold"></a> |
 | **Project quick-open & full paths** | Adds "Open in Finder / File Explorer" to local project context and "⋯" menus; shows clickable full paths in the project-edit dialog | <a href="docs/promo/features/en/project-folder.webp"><img src="docs/promo/features/en/project-folder.webp" width="224" alt="Project quick-open & full paths"></a><br><sub>Demo</sub> |
 | **Wider search dialogs** | Expands search dialogs such as the command center so long titles and paths are easy to read | <a href="docs/promo/features/en/search.webp"><img src="docs/promo/features/en/search.webp" width="224" alt="Wider search dialogs"></a><br><sub>Demo</sub> |
 | **Status phrase rotation** | Off by default; rotates customizable phrases (a built-in default pack and schedule presets) while thinking or generating, with working-time counter and estimated t/s speed | <a href="docs/promo/features/live/rotator.webp"><img src="docs/promo/features/live/rotator.webp" width="224" alt="Status phrase rotation"></a> |
 | **SSH / WSL remote sessions** | Queries and displays usage independently for remote SSH or WSL sessions (requires deploying the query script on the remote; see [remote guide](docs/user-guide.md#远程会话) (Chinese)) | <a href="docs/promo/features/en/ssh.webp"><img src="docs/promo/features/en/ssh.webp" width="224" alt="SSH / WSL remote sessions"></a><br><sub>Demo</sub> |
 | **Mobile remote control page** | Reuses the desktop status bar, tooltips and settings on the mobile remote control page via userscript, for local and WSL/SSH sessions (see [mobile remote control page guide](docs/user-guide.md#移动端远程控制页面) (Chinese)) | <a href="docs/promo/features/live/web-remote.webp"><img src="docs/promo/features/live/web-remote.webp" width="224" alt="Mobile remote control page"></a><br><sub>Desktop settings entry</sub> |
 | **Subagent & workflow details** | Tracks background subagents and dynamic workflow cards separately; expands to show per-task model, status, speed and cost, plus inline t/s badges on Agent rows | <a href="docs/promo/features/en/subagents.webp"><img src="docs/promo/features/en/subagents.webp" width="224" alt="Subagent & workflow details"></a><br><sub>Demo</sub> |
-| **Auto-update, changelog & doctor** | Supports GitHub / GitCode release channels, built-in release notes viewer, local hotfix preservation, restart-needed badge, one-click ZCode restart and `/zusage-doctor` check-up | <a href="docs/promo/features/live/update-notes.webp"><img src="docs/promo/features/live/update-notes.webp" width="224" alt="Auto-update, changelog & doctor"></a> |
+| **Update, changelog & doctor** | "Check for updates" in ⚙ on demand (installs from this repository's GitHub Releases; background auto-update is off by default), built-in release notes viewer, local hotfix preservation, restart-needed badge, one-click ZCode restart and the `/zusage-doctor` read-only check-up | <a href="docs/promo/features/live/update-notes.webp"><img src="docs/promo/features/live/update-notes.webp" width="224" alt="Update, changelog & doctor"></a> |
 | **Usage queries** | Run `/usage today` in chat, `python3 zusage.py days 7` in terminal, or call the `token_usage` MCP tool | <a href="docs/promo/features/en/usage-query.webp"><img src="docs/promo/features/en/usage-query.webp" width="224" alt="Usage queries"></a><br><sub>Demo</sub> |
 
 Click the **⚙ gear icon** on the bar to switch [Default / Pill / Compact styles](docs/user-guide.md#状态条样式) (Chinese), reorder or hide cells, switch English/Chinese, set token units (10k/100M or K/M/B), and choose hover or click to open tooltips.
@@ -114,7 +118,7 @@ An optional extension of the existing system-status cell (CPU / memory / disk): 
 
 Defaults and boundaries:
 
-- The master switch is the center's own "Enable Resource & Performance Center" switch (on by default — turn it off in that section if you don't need it; independent of the status bar's System status cell). When enabled the center is **observe-only by default**: read-only sampling and display; all 9 regular + 4 experimental host-protection patches are off by default, the persistent diagnostic log is off by default, and no telemetry is added or uploaded.
+- **Off by default in the clean fork** (upstream: on by default). Turn on "Enable Resource & Performance Center" in that settings section if you want it; the choice is remembered. While off nothing is sampled, no top component is mounted and no startup scan runs. Once enabled the center is **observe-only by default**: read-only sampling and display; all 9 regular + 4 experimental host-protection patches are off by default, the persistent diagnostic log is off by default, and no telemetry is added or uploaded.
 - The system scope contains the app and the app may contain the plugin; scopes are **never summed**. Plugin and host share processes — CPU / memory that cannot be attributed is shown as "unavailable", and missing values are never faked as 0.
 - The ZCode app scope covers the whole process tree (main process, renderers, GPU, Agent, MCP and the task processes they spawn). On macOS it also shows the app's own network traffic, physical disk reads/writes and GPU time share; Linux has process-tree disk I/O only, and Windows falls back to the Electron processes alone.
 - Platform capability matrix: verified on macOS; Linux / Windows degrade per platform capability and are **not individually verified on real machines**.
@@ -130,30 +134,41 @@ See the [user guide](docs/user-guide.md#资源与性能中心) (Chinese) for det
 
 ## WorkBuddy support (optional)
 
-The same library can read **WorkBuddy** local usage and inject a status bar into its input card (via debug port only, without modifying program files or affecting ZCode):
+The same query library can read **WorkBuddy** local usage. Run these commands inside a cloned repository:
 
 ```bash
 python zusage.py host                 # check active host and DB paths
 python zusage.py --host workbuddy now # query WorkBuddy once
 ```
 
-See the [host adapter docs](docs/hosts.md#7-在-workbuddy-客户端里安装可选) (Chinese) for permanent setup and the WorkBuddy `/usage` plugin.
+The status bar inside WorkBuddy's input card belongs to the separate WorkBuddy build, which has to be installed from a git clone (it only uses the client's built-in debug port, modifies no program files and does not affect ZCode); this repository's Release package contains the ZCode plugin only. See the [host adapter docs](docs/hosts.md#7-在-workbuddy-客户端里安装可选) (Chinese) for permanent setup and the WorkBuddy `/usage` plugin.
 
 ## Privacy and security
 
 - **Unofficial plugin**: Modifies ZCode's `app.asar` to load UI enhancements; uninstalling removes only what the plugin added.
-- **Query features only**: after `/uninstall-overlay` nothing in the program files is modified and the plugin runs in Zero-Patch mode — the context-insights extension, `/usage`, the MCP tool and `/zusage-doctor` keep working, and the first session gets a one-time mode notice.
-- **Network usage**: Local SQLite queries stay offline. Network requests happen only for plan quota/reset cards, 12-hour price/FX table sync, plugin updates, prompt enhance/probing, or opt-in remote sessions and usage pushes to the remote control page. Each feature can be turned off independently.
+- **Nothing is injected into the conversation**: the plugin's hooks never write text into the model's context and never instruct the model to "relay" anything. The per-answer rate line is rendered by the UI.
+- **Client files are never modified automatically**: installing the bar, patching the renderer bridge, patching the engine and installing the mobile relay hook happen only when you run `/install-overlay`, `/uninstall-overlay` or use an explicit action in the ⚙ panel. Starting a session never installs or repairs anything.
+- **Query features only**: after `/uninstall-overlay` nothing in the program files is modified and the plugin runs in Zero-Patch mode — the context-insights extension, `/usage`, the MCP tool and `/zusage-doctor` keep working. Upstream injects a mode notice into the conversation in this mode and has the model relay it (once per plugin version); the clean fork does not inject anything — the mode is only visible in the `/zusage-doctor` output.
+- **Network usage**: Local SQLite queries stay offline and upload nothing. Network requests happen only for: plan quota / reset cards (can be turned off in ⚙), "Prompt enhance" or "Pull models / probing" when you click them, and remote sessions or remote-control usage pushes that you turned on yourself. Two things that upstream enables by default are **off by default** in the clean fork: price/FX table sync (set `pricing.fetch: true` in `config.json` to download public data every 12 hours) and background plugin update checks (`plugin_auto_update: true`). Each feature can be turned off independently.
 - **Usage pushes to the remote control page**: Only an explicit `mobile_relay.enabled: true` enables status-bar data pushes through ZCode's official relay. The channel has no end-to-end encryption, so the relay server can read the payload. Downstream data includes the current remote session ID and numeric statistics, plus today’s and project aggregates from that session’s host. These aggregates may include contributions from other sessions. Payloads exclude conversation text, workspace paths and credentials. Upstream data contains only display preferences and generation counters. This switch does not affect the host's built-in remote-control messages.
-- **Debug port**: Opens local Chromium debug port `9229` by default for debugging and QA (never expose to public networks). Set `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` before launch and restart completely to disable.
-- **Credentials**: Keys saved in ⚙ are stored locally in `quota-secrets.json` (0600 permissions) and never logged; ZCode sign-in tokens are decrypted in memory only; SSH passwords and key passphrases are never read.
+- **Resource & performance center**: off by default; when on it only reads system and ZCode resource metrics locally, uploads nothing, and its host-protection patches and persistent log stay off by default.
+- **Debug port**: The clean fork does **not** open local Chromium debug port `9229` by default (upstream does). For on-device debugging set `cdp_debug_port: true` explicitly in `config.json` (local machine only — never expose it to public networks). Setting `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` before launch and restarting completely forces it off.
+- **Credentials**: Keys saved in ⚙ are stored locally in `quota-secrets.json` (0600 permissions) and never logged; built-in account credentials are decrypted in memory only; SSH passwords and key passphrases are never read. Since ZCode 3.18.0 the key that encrypts sign-in credentials lives in the system keychain or the host's managed secret; when querying built-in plan quota, reset cards or plan model lists, the plugin reads that key inside the ZCode process to decrypt, and the key stays in memory. The Anthropic source must be enabled explicitly; once enabled it reads `~/.claude/.credentials.json`.
 - **Not a bill**: Estimated costs and quota chips are for reference only, not billing statements.
 
 ## FAQ
 
+**I installed the plugin — where is the bar?**
+
+- The clean fork never installs by itself. Run `/install-overlay` in a new session to install the bar (this modifies `app.asar`), then **quit ZCode completely and reopen it**. If it is still missing, run `/zusage-doctor`.
+
 **Why did the bar disappear after a ZCode update?**
 
-- Client updates overwrite `app.asar`. Keep the plugin enabled, **start or resume a session** to trigger auto-repair, then **fully quit and reopen ZCode**. [Detailed steps →](docs/user-guide.md#zcode-升级后状态条消失) (Chinese)
+- Client updates overwrite `app.asar`. Keep the plugin enabled, run `/install-overlay` in a new session to reinstall, then **fully quit and reopen ZCode**. [Detailed steps →](docs/user-guide.md#zcode-升级后状态条消失) (Chinese)
+
+**Upstream has an automatic feature that I cannot find here.**
+
+- The clean fork turns background auto-update, auto-compaction threshold injection, the local debug port, relay pushes, price/FX sync and the Resource & Performance Center off by default. Turn on what you need in the ⚙ panel or `config.json`. The full list is in [CLEAN_FORK.md](CLEAN_FORK.md) (Chinese).
 
 **Why don't the numbers change continuously?**
 
@@ -165,36 +180,32 @@ See the [host adapter docs](docs/hosts.md#7-在-workbuddy-客户端里安装可�
 
 [More troubleshooting →](docs/user-guide.md#排查) (Chinese)
 
-## 💬 Community
+## 💬 Feedback
 
-- QQ group: **129554306** ([join link](https://qm.qq.com/q/WXuISJK3ug))
-- WeChat: add **ByteRax** and ask for an invite
-
-<p>
-  <img src="docs/contact/qq-group.webp" width="200" alt="QQ group QR code" />
-  &nbsp;&nbsp;
-  <img src="docs/contact/wechat.webp" width="200" alt="WeChat QR code (ByteRax)" />
-</p>
+- Problems and suggestions for this fork: please open an issue in [this repository](https://github.com/neoblackxt/zcode-token-usage-statusbar/issues).
+- The upstream project's QQ group, WeChat group and LINUX DO community belong to the upstream author and do not take feedback for the fork.
 
 ## Help improve ZCodeBox
 
-Contributions are welcome: fix bugs, improve documentation, develop extensions or share suggestions. Thanks to everyone contributing code, diagnosing problems, testing versions and supporting the project.
+This fork follows upstream [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar); every feature comes from the upstream author and contributors. Contributions are welcome: fix bugs, improve documentation, develop extensions or share suggestions.
 
 <p align="center">
-  <a href="https://github.com/neoblackxt/zcode-token-usage-statusbar">
-    <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox code contributors" width="100%">
+  <a href="https://github.com/ByteRax/zcode-token-usage-statusbar">
+    <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox code contributors (upstream project)" width="100%">
   </a>
 </p>
 
 ## Star History
 
-If ZCodeBox is useful to you, consider [starring the repository](https://github.com/neoblackxt/zcode-token-usage-statusbar).
+If ZCodeBox is useful to you, consider starring both the [upstream repository](https://github.com/ByteRax/zcode-token-usage-statusbar) and [this fork](https://github.com/neoblackxt/zcode-token-usage-statusbar).
 
 [![Star History Chart](https://api.star-history.com/svg?repos=neoblackxt/zcode-token-usage-statusbar&type=Date)](https://www.star-history.com/#neoblackxt/zcode-token-usage-statusbar&Date)
 
 ## License and disclaimer
 
 ### Open-source license
+
+The upstream project has joined and thanks the [LINUX DO](https://linux.do/) open-source community.
 
 This project is released under the [MIT License](LICENSE).
 

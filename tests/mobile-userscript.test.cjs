@@ -11,7 +11,7 @@ const { after } = require('node:test');
 const ROOT = path.join(__dirname, '..');
 const BUILDER = path.join(ROOT, 'scripts', 'build_mobile_userscript.py');
 const NAMES = ['zusage-mobile.user.js', 'zusage-mobile.debug.user.js'];
-const ASSET_BASE = 'https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/';
+const ASSET_BASE = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/';   // clean 分叉：本仓 Release
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'zusage-userscript-'));
 const out = path.join(scratch, 'out');
 const python = process.env.ZUSAGE_TEST_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');

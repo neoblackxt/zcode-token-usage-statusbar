@@ -403,7 +403,8 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertEqual(self.info_lines(report), [INFO_LINE])
 
     def test_optout_report_does_not_promise_auto_install(self):
-        """豁免下注入行的建议动作不写「新建或恢复会话也会自动安装」，只给手动入口；无豁免时说法不变。"""
+        """clean 分叉：hook 不自动安装，注入行的建议动作有没有豁免都只给手动入口，不写「新建或恢复会话也会自动安装」
+        （上游在未豁免时写这句；分叉里对用户是假话）。"""
         self.write_archive(injected=False)
         optout = self.runtime / ".plugin-overlay-optout"
         optout.write_text("1", encoding="utf-8")
@@ -418,8 +419,10 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertNotIn("自动安装", exempt_actions)
         self.assertIn("需要状态条时运行 /install-overlay", exempt_actions)
         self.assertRegex(plain_report, r"(?m)^  \[FAIL\] 状态条注入: 未注入$")
-        self.assertIn("新建或恢复会话也会自动安装", "\n".join(
-            line.strip() for line in plain_report.splitlines() if re.match(r"^\d+\. ", line.strip())))
+        plain_actions = "\n".join(line.strip() for line in plain_report.splitlines()
+                                  if re.match(r"^\d+\. ", line.strip()))
+        self.assertNotIn("自动安装", plain_actions)
+        self.assertIn("需要状态条时运行 /install-overlay", plain_actions)
 
     def test_info_line_is_withheld_outside_zero_patch(self):
         self.write_archive(injected=True)
@@ -428,7 +431,7 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "豁免标记在、注入仍在位：同样是状态条模式")
         (self.runtime / ".plugin-overlay-optout").unlink()
         self.write_archive(injected=False)
-        self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "未注入但目标可写：自动安装会完成")
+        self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "未注入但目标可写：不属于 Zero-Patch 模式（目标可写）")
         with mock.patch.object(PLUGIN_ASAR, "target_writable", return_value=False), \
                 mock.patch.object(PLUGIN_ASAR, "pending_operation", return_value="install"):
             self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "待替换安装包在等客户端退出：pending 不属于本模式")

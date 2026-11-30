@@ -1,6 +1,6 @@
 # 正式发布包合同
 
-- repository：发布目标 `owner/repo`，必须用户明确选择，并与远端更新市场来源一致；不能默认把 fork 的包安装到跟踪上游的用户。
+- repository：发布目标固定是 `neoblackxt/zcode-token-usage-statusbar`（本分叉），与渠道清单的资产 URL、宿主登记的市场来源一致；不发到上游仓库，也不把上游的包装给跟踪本分叉的用户。
 - tag：`vX.Y.Z`；version：`X.Y.Z`，数字三段，正式版，不含预发布或 build metadata。
 - 发布为非 draft、非 prerelease。截图托管 tag（例如 `screenshots-v65-hover-bubble`）不属于产品发布。
 - 资产：`zcode-token-usage-statusbar-vX.Y.Z.zip` 与 `release-manifest.json`，另加 `publish` 按发布源码现建的两份油猴脚本 `zusage-mobile.user.js`、`zusage-mobile.debug.user.js`（不入库、不进 ZIP；更新器按精确文件名只取 ZIP 与清单，多出的资产不参与校验）。ZIP 成员一律 DEFLATE（级别 9）；在野解包器自 v1.4.0 起接受该压缩方式。压缩字节可能随打包机的 zlib 实现变化，`release-manifest.json` 的 `asset.sha256` 始终取实际打包结果的字节，补推对账按成员内容比对（`release_tool.py reconcile`），不要求重建包与线上包字节相同。
@@ -40,6 +40,8 @@ sha256 来自同一 Release 的 manifest，用来验证下载完整性；它不�
 }
 ```
 
-ZIP 内仍用相对源码 source，避免清单包含自身 ZIP 的 hash 形成循环。源码根的本地市场清单保持原样。GitCode 版 `marketplace-release-gitcode.json` 形状相同，只是 `url` 指向 GitCode Release 资产，由 `publish --gitcode-repo` 在发布验收后生成，同样不上传、不入 ZIP。
+ZIP 内仍用相对源码 source，避免清单包含自身 ZIP 的 hash 形成循环。源码根的本地市场清单保持原样。
+
+本仓不用这个生成结果：渠道分支 `plugin-releases` 上的 `marketplace.json` 是带 `description_i18n` 与 `icon` 的完整形态，每次发版只改 `version`/`source.url`/`source.sha256` 三处（见 [post-release.md](post-release.md#渠道清单plugin-releases)）。本仓没有 GitCode 渠道。
 
 Release 资产上传成功但渠道尚未发布时，检测可以发现版本，安装会安全停止。私有仓库当前不支持认证下载；不要将 gh token、URL 凭据或自定义 headers 交给更新器。

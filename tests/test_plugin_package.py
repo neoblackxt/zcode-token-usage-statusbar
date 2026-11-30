@@ -161,54 +161,124 @@ class PluginPackageTests(unittest.TestCase):
         self.assertEqual(assembled, (PLUGIN / "sysmon-client.cjs").read_bytes())
         self.assertEqual(build_mod.main(["--check"], root=ROOT), 0)
 
-    def test_release_skill_requires_post_release_pr_merge_and_verification(self):
+    def test_release_skill_states_the_fork_release_flow(self):
+        # clean 分叉：上游技能要求「发版后创建并合并源码 PR」「调用即授权默认全链」；本仓源码就在
+        # clean 分支、tag 直接打在跟进提交上，且用户级守卫要求每个推送单独授权。技能必须把这些
+        # 差异写明，不能留着上游流程让人照做。
         text = (ROOT / ".zcode/skills/zcode-github-release/SKILL.md").read_text(encoding="utf-8")
-        section = text.split("## 发布后合并源码 PR\n", 1)[1].split("## 收尾\n", 1)[0]
-        self.assertIn("创建并合并源码 PR → 验收合并结果", text)
-        self.assertIn("完整正式发版默认包含发布后源码 PR 的创建与合并", text)
-        for requirement in ("gh pr list", "gh pr create", "gh pr merge", "--match-head-commit",
-                            "statusCheckRollup", "MERGED", "远端 base tip", "不移动已发布 tag"):
-            self.assertIn(requirement, section)
-        self.assertIn("仅预演、仅 Release、仅修改说明或用户明确禁止合并时不执行", text)
-        self.assertIn("只进入 PR", section)
+        self.assertIn("## 本仓与上游发版流程的差异（先读）\n", text)
+        differences = text.split("## 本仓与上游发版流程的差异（先读）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("单独授权", "只有 `origin`", "不用 `publish`", "孤儿单文件分支", "不做"):
+            self.assertIn(requirement, differences, requirement)
+        self.assertIn("推 tag 触发 `.github/workflows/release.yml`", text)
+        self.assertIn("不做。源码就在 `clean` 分支上", text)
+        # 上游的「调用即授权」与「发后合并 PR」不得回来
+        self.assertNotIn("默认全链已授权", text)
+        self.assertNotIn("不再就版本号、授权范围", text)
+        self.assertNotIn("gh pr merge", text)
+        self.assertNotIn("git push fork", text)
 
     def test_release_skill_is_project_only_and_uses_root_tools(self):
         skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("name: zcode-github-release", text)
-        self.assertIn("--repo OWNER/REPO --out", text)
+        self.assertIn("--repo neoblackxt/zcode-token-usage-statusbar", text)   # 仓库写死为本分叉，不留 OWNER/REPO 占位
         self.assertIn("plugin-releases", text)
-        self.assertIn("--publish", text)
-        self.assertIn("仅供所在仓库使用", text)
+        self.assertIn("仅为当前 zcode-token-usage-statusbar 分叉", text)          # 项目专属（description 里写明仅本分叉）
         self.assertFalse((skill / "scripts").exists())
         self.assertFalse((PLUGIN / "skills" / "github-release").exists())
         self.assertTrue((skill / "references" / "release-contract.md").is_file())
         for name in ("release_tool.py", "release_unpack.py"):
             self.assertTrue((ROOT / name).is_file())
+        # 本仓不用上游的 publish / GitCode 镜像 / channel-commit：命令块（会被照抄执行的部分）里不得出现
+        blocks = "\n".join(re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", text))
+        for stale in ("--publish", "--gitcode-repo", "gitcode_mirror", "channel-commit", "git push fork", "gh pr "):
+            self.assertNotIn(stale, blocks, stale)
+        for name in ("references/publish-failures.md", "references/post-release.md"):
+            body = (skill / name).read_text(encoding="utf-8")
+            body_blocks = "\n".join(re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", body))
+            for stale in ("GITCODE_TOKEN", "gitcode", "git push fork", "channel-commit", "reconcile"):
+                self.assertNotIn(stale, body_blocks, "%s: %s" % (name, stale))
 
-    def test_release_skill_keeps_channel_branches_fast_forward_only(self):
-        # issue #497（#308、#247 同类）：渠道分支被改成无父提交并强推后，市场渠道用户静默卡在旧版本。
-        # 技能与规则必须保住「只进不退 + 从用户位置验收」，且不得再出现渠道分支的强推许可或
-        # 「宿主整份下载分支」这类未经验证的前提。
+    def test_release_skill_keeps_channel_commits_append_only_with_consumer_check(self):
+        # 上游 #497（#308、#247 同类）：渠道分支换根后，已有市场克隆跟不过来，用户静默卡在旧版。
+        # 本仓的渠道分支是孤儿单文件分支（维护者裁定），上游的「只进不退、授权也不能豁免」不直接
+        # 适用；技能必须保住对它仍成立的部分——提交只在远端 tip 之上追加、不再次换根、推送后从
+        # 用户位置验收、改交付方式先取证——并写明本仓的分支形态与不用的工具。
         skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("## 渠道分支不变量（硬约束）\n", text)
         invariant = text.split("## 渠道分支不变量（硬约束）\n", 1)[1].split("\n## ", 1)[0]
-        for requirement in ("只进不退", "授权也不能豁免", "消费者验收", "--ff-only", "先取证"):
-            self.assertIn(requirement, invariant)
-        stage_e = text.split("## 发布更新渠道清单（阶段 E）\n", 1)[1].split("\n## ", 1)[0]
-        for requirement in ("记录旧 tip", "消费者验收", "渠道分支不变量"):
-            self.assertIn(requirement, stage_e)
+        for requirement in ("孤儿单文件分支", "提交只在当前远端 tip 之上追加", "不再次换根", "消费者验收",
+                            "先取证", "明确授权", "不使用 `release_tool.py channel-commit`"):
+            self.assertIn(requirement, invariant, requirement)
+        # 本仓的四条规则逐条以序号开头；上游的「只进不退/授权也不能豁免」只在引述上游做法时出现，不是本仓规则
+        rules = re.findall(r"(?m)^(\d)\. \*\*([^*]+)\*\*", invariant)
+        self.assertEqual([n for n, _ in rules], ["1", "2", "3", "4"], rules)
+        for _, title in rules:
+            self.assertNotIn("只进不退", title)
+            self.assertNotIn("授权也不能豁免", title)
+        # 渠道清单由 CI 在 Release 创建后自动推进；人工这一段只做只读验收，补推用同一个脚本
+        stage_e = text.split("## 渠道清单与消费者验收（CI 自动推进，人工只读验收）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("只做回读", "消费者验收", "release_manifest_update.py channel", "不要手工改 JSON"):
+            self.assertIn(requirement, stage_e, requirement)
+        self.assertIn("scripts/release_manifest_update.py", text.split("## CI 构建与验收\n", 1)[1].split("\n## ", 1)[0])
+        # 渠道推送只允许普通快进：三份文档的命令块（会被照抄执行的部分）里不得出现强推或上游的提交工具
+        documents = {"SKILL.md": text}
+        for name in ("post-release.md", "publish-failures.md"):
+            documents["references/" + name] = (skill / "references" / name).read_text(encoding="utf-8")
+        self.assertIn("### 消费者验收（渠道分支）\n", documents["references/post-release.md"])
+        for name, document in documents.items():
+            blocks = [block for block in re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", document)]
+            for block in blocks:
+                for stale in ("channel-commit", "git push fork"):
+                    self.assertNotIn(stale, block, "%s 的命令块里不得出现 %s" % (name, stale))
+                if "plugin-releases" in block:
+                    # 强推只对渠道分支禁止：源码分支 clean 在 rebase 后用 --force-with-lease 是合法的，
+                    # 所以这里只查涉及渠道分支的命令块
+                    self.assertIsNone(re.search(r"--force[^ \n]*|push -f\b", block),
+                                      "%s：渠道分支的命令块里不得出现强推" % name)
+        # 说明文字里不得再把上游的做法当成本仓许可
         for stale in ("带 lease 强推", "整份下载该分支"):
             self.assertNotIn(stale, text)
-        post = (skill / "references" / "post-release.md").read_text(encoding="utf-8")
-        self.assertIn("### 消费者验收（渠道分支）\n", post)
-        forced = [block for block in re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", post)
-                  if "plugin-releases" in block and re.search(r"--force[^ \n]*", block)]
-        self.assertEqual(forced, [], "渠道分支的命令块里不得出现强推")
-        rules = (ROOT / ".zcode" / "rules" / "repo-workflow.md").read_text(encoding="utf-8")
-        self.assertNotIn("唯一允许的非快进推送", rules)
-        self.assertIn("只进不退", rules)
+        # .zcode/rules/ 已废弃（AGENTS.md 是唯一事实来源）；渠道约束须落在 AGENTS.md §8
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("孤儿单文件分支", agents)
+        self.assertIn("channel-commit", agents)
+
+    def test_release_workflow_advances_channel_and_backfills_without_force(self):
+        """clean 分叉：CI 在 Release 创建后自动推进渠道清单、做全新克隆验收、回填 sha256。
+        推送必须是普通快进；Release 创建之后的步骤要幂等（重跑不产生第二个 Release 或重复提交）。"""
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        steps = [s for s in re.split(r"(?m)^      - name: ", workflow)[1:]]
+        names = [s.split("\n", 1)[0] for s in steps]
+        by_name = dict(zip(names, steps))
+        create = next(n for n in names if n.startswith("创建正式 Release"))
+        channel = next(n for n in names if n.startswith("推进渠道清单"))
+        consumer = next(n for n in names if n.startswith("渠道消费者验收"))
+        backfill = next(n for n in names if n.startswith("回填 sha256"))
+        self.assertLess(names.index(create), names.index(channel))
+        self.assertLess(names.index(channel), names.index(consumer))
+        self.assertLess(names.index(consumer), names.index(backfill))
+        self.assertIn("release_manifest_update.py channel", by_name[channel])
+        self.assertIn("release_manifest_update.py backfill", by_name[backfill])
+        for name in (channel, backfill):
+            pushes = [l for l in by_name[name].splitlines() if re.search(r"git\b.*\bpush\b", l)]
+            self.assertEqual(len(pushes), 1, name)
+            self.assertRegex(pushes[0], r"push origin \"HEAD:refs/heads/(plugin-releases|clean)\"$", name)
+            for forbidden in ("--force", "push -f", "-f\b", "--force-with-lease"):
+                self.assertNotRegex(pushes[0], forbidden, "%s 的推送不得强推：%s" % (name, forbidden))
+        self.assertNotIn("--force", by_name[consumer])
+        for forbidden in ("--force-with-lease", "push -f", "push --force", "-f\n"):
+            self.assertNotIn(forbidden, "\n".join(by_name[n] for n in (channel, consumer, backfill)))
+        # 幂等：Release 已存在不再创建；清单已是目标状态不提交
+        self.assertRegex(by_name[create], r"gh release view \"\$TAG\"")
+        self.assertIn("跳过创建", by_name[create])
+        for name in (channel, backfill):
+            self.assertIn("diff --quiet", by_name[name], "%s 必须在无改动时跳过提交" % name)
+        # 推送的父提交只能是远端当前 tip（快进），不换根
+        self.assertIn("git fetch --no-tags --depth=1 origin plugin-releases", by_name[channel])
+        self.assertIn("git fetch --no-tags --depth=1 origin clean", by_name[backfill])
 
 
 class ReleaseLedgerTests(unittest.TestCase):

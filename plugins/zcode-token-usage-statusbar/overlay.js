@@ -10562,6 +10562,7 @@ function zuPerfDisposeChain() {
     /* 链顶是自己时复刻 03 分片 disposeOverlay 的句柄自删（O8）：被本环包住的 disposeOverlay 与资源中心的 rcDispose
      * 都只认「链顶是自己」，而观测一启动链顶恒为本环——不复刻的话八个别名会连同旧代闭包留在 window 上
      * （总开关 2026-11-30 起默认开，这条成了默认路径）。仍有第三方包在本环之上时不删，与基线语义一致。 */
+    /* clean 分叉：总开关缺省关，这条只在用户显式打开过资源中心后走到；其余语义不变。 */
     if (window.__zusageDispose === zuPerfDisposeChain) {
       try {
         delete window.__zusageDispose;
@@ -14117,8 +14118,13 @@ function zuPatchTeardownDispose() {
     m.mem = m.memory; m.disk = m.storage;   // 旧键别名（V1 读路径零改动）
     for (i = 0; i < ZU_RC_PATCH_KEYS.length; i++) patches[ZU_RC_PATCH_KEYS[i]] = false;
     for (i = 0; i < ZU_RC_OBS_KEYS.length; i++) obs[ZU_RC_OBS_KEYS[i]] = !ZU_RC_OBS_OFF[ZU_RC_OBS_KEYS[i]];
-    return {
-      schemaVersion: 2, enabled: true, skin: "C", format: "auto",
+      /* clean 分叉：资源与性能中心总开关缺省关（上游缺省开）。它一开就在标题栏嵌组件、按 5 秒档
+       * 采样系统资源并做只读的 lagfix 扫描——不联网，但属于默认就在跑的自动行为；按分叉「自动行为
+       * 改显式」的初衷（同 auto_compact_patch / cdp_debug_port / mobile_relay），要用的人在 ⚙ 的
+       * 「启用资源与性能中心」里打开。已存过该键的用户配置不受影响。缺省值只在本函数这一处：
+       * zuRcRegNormalize 的兜底读 dflt.enabled，不另写死。 */
+      return {
+        schemaVersion: 2, enabled: false, skin: "C", format: "auto",
       enabledScopes: ["system", "electron", "plugin"], activeScope: "system", compareScopes: ["system", "electron"],
       metricOrder: order, metricPriority: prio,
       metrics: m, autoCollapse: true, alertPriority: true,
@@ -14198,10 +14204,11 @@ function zuPatchTeardownDispose() {
     var collect = Number(c.collectSec);
     out = Object.assign(out, {
       schemaVersion: 2,
-      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：默认开（2026-11-30 用户决定）——
-       * 显式布尔照用，缺键或其它值按开；只有显式关才关，关过一次就一直保持关。
+      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：显式布尔照用，缺键或
+       * 其它值按缺省——上游缺省开（2026-11-30 用户决定），clean 分叉缺省关（同日分叉维护者决定，见
+       * zuRcDefaultCfg）：没有存过这个键（新装、旧 V1 配置、V2 缺键）就是关，打开过的保留。
        * 原 location 键（顶部 / 原状态栏位置）同时删除：顶栏只挂标题栏，读到的旧值一律忽略。 */
-      enabled: bool(c.enabled, true),
+      enabled: bool(c.enabled, dflt.enabled),
       skin: inList(c.skin, ["A", "B", "C"], "C"),
       enabledScopes: scopes, activeScope: active, compareScopes: pair,
       metricOrder: order, metricPriority: prio, metrics: metrics,
@@ -15594,7 +15601,7 @@ function zuRcSetCfgSafe() {
     try { var c = zuRcCfg(); if (c && typeof c === "object") return c; } catch (eCfg) { zuRcSetFail("cfg"); }
   }
   var base = (typeof normalizeSysmonCfg === "function") ? normalizeSysmonCfg(null) : { metrics: { cpu: 1, mem: 1, disk: 1 }, format: "auto", intervalMs: 5000, diskIntervalMs: 60000, warnColors: 1, projectVol: 1, systemVol: 1, thresholds: { cpuWarn: 80, cpuCrit: 90, memWarn: 85, memCrit: 90, diskFreeWarn: 15, diskFreeCrit: 10 } };
-  base.schemaVersion = 2; base.enabled = true; base.skin = "C";
+  base.schemaVersion = 2; base.enabled = false; base.skin = "C";   /* clean 分叉：总开关缺省关，与 zuRcDefaultCfg 一致 */
   base.enabledScopes = ["system", "electron", "plugin"]; base.activeScope = "system"; base.compareScopes = ["system", "electron"];
   base.metricOrder = (typeof ZU_RC_METRICS !== "undefined" && ZU_RC_METRICS) ? ZU_RC_METRICS.map(function (m) { return m.id; }) : [];
   base.metricPriority = {}; base.metrics = { cpu: true, memory: true, storage: true, network: true };

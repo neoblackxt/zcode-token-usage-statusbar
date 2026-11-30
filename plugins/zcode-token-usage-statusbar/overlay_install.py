@@ -1595,12 +1595,12 @@ def doctor(runtime, pi):
             # 事实，该做的事由「待替换包」那一行给出
             staged = pi.pending_operation() == "install"
             facts["staged"] = staged
-            # 卸载豁免下「新建或恢复会话也会自动安装」不成立（specs/zero-patch-mode.md）：只给手动入口
+            # clean 分叉：hook 不自动安装——有没有卸载豁免都只给手动入口（上游在未豁免时写
+            # 「新建或恢复会话也会自动安装」，对分叉是假话；豁免下的写法见 specs/zero-patch-mode.md）
             exempt = optout_marker(runtime).exists()
             add("FAIL", "状态条注入", "未注入（安装已排定，在等客户端退出，见下方待替换包）" if staged
                 else "未注入（已豁免自动安装）" if exempt else "未注入",
-                None if staged else "需要状态条时运行 /install-overlay" if exempt
-                else "运行 /install-overlay；新建或恢复会话也会自动安装", rank=2)
+                None if staged else "需要状态条时运行 /install-overlay", rank=2)
         writable = pi.target_writable()
         facts["writable"] = writable
         if writable:
@@ -1698,7 +1698,8 @@ def doctor(runtime, pi):
             add("OK", "配置文件", "可解析" if (runtime / "config.json").exists()
                 else "使用默认值（还没有 config.json）")
         if optout_marker(runtime).exists():
-            add("WARN", "自动安装豁免", "存在 .plugin-overlay-optout：不会再自动安装状态条",
+            # clean 分叉本就不自动安装：这个标记只是保留兼容（卸载链仍写它），照实说明
+            add("WARN", "自动安装豁免", "存在 .plugin-overlay-optout（卸载豁免；clean 分叉本来就不自动安装）",
                 "需要状态条时运行 /install-overlay")
         else:
             add("OK", "自动安装豁免", "无")

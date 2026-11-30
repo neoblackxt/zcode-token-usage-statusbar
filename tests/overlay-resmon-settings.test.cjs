@@ -1034,7 +1034,7 @@ test('真实联动：与 05-resmon-registry 分片同场——HTML 用真实注�
     }
   };
   vm.runInNewContext(registrySrc + '\n' + SRC, ctx, { filename: 'registry+settings.js' });
-  ctx.state.sysmonCfg = ctx.zuRcDefaultCfg();   // 真实默认配置（总开关默认开）
+  ctx.state.sysmonCfg = ctx.zuRcDefaultCfg();   // 真实默认配置（clean 分叉总开关默认关；本例只走 HTML 与 change 委托，不断言总开关）
   // HTML：真实注册表名称（内存/存储）与 11 行
   const html = ctx.zuRcSetHtml();
   assert.ok(html.includes('内存'));
@@ -1105,9 +1105,9 @@ test('注册表分片缺场兜底：不抛错并给出占位说明', () => {
   const html = ctx.zuRcSetHtml();
   assert.ok(html.includes('05-resmon-registry'));
   assert.ok(html.includes('data-zu-rc-root'));
-  assert.equal(ctx.zuRcSetCfgSafe().enabled, true, '注册表缺席时的兜底配置：资源中心总开关为开（与新用户默认一致）');
+  assert.equal(ctx.zuRcSetCfgSafe().enabled, false, '注册表缺席时的兜底配置：资源中心总开关为关（clean 分叉：与新用户默认一致）');
   assert.equal('location' in ctx.zuRcSetCfgSafe(), false, '兜底配置没有已删除的 location 键');
-  assert.equal(ctx.zuRcSetMaster(), true, '兜底下总开关读作开');
+  assert.equal(ctx.zuRcSetMaster(), false, '兜底下总开关读作关');
 });
 
 /* ---------- 审查 07 修复回归（报告/设置域） ---------- */

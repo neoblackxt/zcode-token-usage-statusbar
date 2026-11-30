@@ -109,8 +109,13 @@
     m.mem = m.memory; m.disk = m.storage;   // 旧键别名（V1 读路径零改动）
     for (i = 0; i < ZU_RC_PATCH_KEYS.length; i++) patches[ZU_RC_PATCH_KEYS[i]] = false;
     for (i = 0; i < ZU_RC_OBS_KEYS.length; i++) obs[ZU_RC_OBS_KEYS[i]] = !ZU_RC_OBS_OFF[ZU_RC_OBS_KEYS[i]];
-    return {
-      schemaVersion: 2, enabled: true, skin: "C", format: "auto",
+      /* clean 分叉：资源与性能中心总开关缺省关（上游缺省开）。它一开就在标题栏嵌组件、按 5 秒档
+       * 采样系统资源并做只读的 lagfix 扫描——不联网，但属于默认就在跑的自动行为；按分叉「自动行为
+       * 改显式」的初衷（同 auto_compact_patch / cdp_debug_port / mobile_relay），要用的人在 ⚙ 的
+       * 「启用资源与性能中心」里打开。已存过该键的用户配置不受影响。缺省值只在本函数这一处：
+       * zuRcRegNormalize 的兜底读 dflt.enabled，不另写死。 */
+      return {
+        schemaVersion: 2, enabled: false, skin: "C", format: "auto",
       enabledScopes: ["system", "electron", "plugin"], activeScope: "system", compareScopes: ["system", "electron"],
       metricOrder: order, metricPriority: prio,
       metrics: m, autoCollapse: true, alertPriority: true,
@@ -190,10 +195,11 @@
     var collect = Number(c.collectSec);
     out = Object.assign(out, {
       schemaVersion: 2,
-      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：默认开（2026-11-30 用户决定）——
-       * 显式布尔照用，缺键或其它值按开；只有显式关才关，关过一次就一直保持关。
+      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：显式布尔照用，缺键或
+       * 其它值按缺省——上游缺省开（2026-11-30 用户决定），clean 分叉缺省关（同日分叉维护者决定，见
+       * zuRcDefaultCfg）：没有存过这个键（新装、旧 V1 配置、V2 缺键）就是关，打开过的保留。
        * 原 location 键（顶部 / 原状态栏位置）同时删除：顶栏只挂标题栏，读到的旧值一律忽略。 */
-      enabled: bool(c.enabled, true),
+      enabled: bool(c.enabled, dflt.enabled),
       skin: inList(c.skin, ["A", "B", "C"], "C"),
       enabledScopes: scopes, activeScope: active, compareScopes: pair,
       metricOrder: order, metricPriority: prio, metrics: metrics,

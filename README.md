@@ -1,206 +1,224 @@
 <div align="center">
 
-# ZCode Token 速度状态栏（clean 分叉）
+# ZCodeBox 客户端增强套件（clean 分叉）
 
-> **本仓库是 [ByteRax/zcode-token-usage-statusbar](https://github.com/neoblackxt/zcode-token-usage-statusbar) 的去入侵化分叉**（`clean` 分支，基于上游 v1.5.21）：
-> hook 任何路径都不向模型上下文注入文字、不自动安装/修改客户端文件、后台自动更新与引擎补丁缺省关闭、卸载还原全部修改。
-> 全部功能保留，仅改为显式开启。详见 **[CLEAN_FORK.md](CLEAN_FORK.md)**（含 v1.5.9 全量与 v1.5.10~v1.5.21 增量安全审计结论：未发现恶意代码）。
+**模型速度、token 用量、上下文与套餐额度，一眼看到。**
 
-**让 ZCode 的对话窗口底部多一条小状态栏：模型有多快、token 花了多少、上下文还剩多少，一眼看到。**
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/-Windows-0078D6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTAsMEgxMS4zNzdWMTEuMzcySDBaTTEyLjYyMywwSDI0VjExLjM3MkgxMi42MjNaTTAsMTIuNjIzSDExLjM3N1YyNEgwWm0xMi42MjMsMEgyNFYyNEgxMi42MjMiLz48L3N2Zz4%3D)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![macOS](https://img.shields.io/badge/-macOS-000000?logo=apple&logoColor=white)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![Linux](https://img.shields.io/badge/-Linux-FCC624?logo=linux&logoColor=black)](https://github.com/neoblackxt/zcode-token-usage-statusbar)
 
-给 [ZCode](https://zcode.z.ai) 桌面版用的第三方插件（不是官方功能），市场里的名字叫 **ZCode Token Usage Statusbar**。顺带送你一个命令行工具和一个 MCP 工具，随时能翻历史用量——不知道 MCP 是什么也没关系，不用它照样好用。
+给 [ZCode](https://zcode.z.ai) 桌面版用的第三方增强插件，把模型速度、Token 用量、上下文占用、套餐额度和常用小工具直接放到界面上（市场原名 **ZCode Token Usage Statusbar**）。
 
-A ZCode plugin for token usage monitoring, generation speed and context window tracking.
+> **本仓库是 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的 clean 分叉**（`clean` 分支，跟随上游正式版本）。
+> 功能与上游一致，区别只在「不替你做决定」：插件的 hook **不向模型上下文注入任何文字**，**不自动安装或修改客户端文件**；后台自动更新、引擎补丁、本地调试端口、手机中继推送、价表汇率同步、资源与性能中心**一律默认关闭**；卸载时还原全部修改。
+> 每一项差异与安全审计结论见 **[CLEAN_FORK.md](CLEAN_FORK.md)**。
+
+A community toolkit for ZCode desktop: generation speed, token usage, context tracking and UI enhancements.
 
 简体中文 · [English](README.en.md)
 
-Windows / macOS · Python 3.8+ · [MIT](LICENSE)
+![ZCodeBox 速度状态栏宣传图](docs/promo/promo.webp)
 
-![ZCode Token 速度状态栏宣传图](docs/promo/promo.png)
-
-宣传图采用布景与演示数据，实际界面随版本和配置变化。
+宣传图取自 ZCode 桌面实拍。实际界面随版本和配置变化。
 
 </div>
-
-**三步装上：**把下面这句话发给 ZCode：
-
-```text
-安装或者更新 zcode 插件 https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases，执行完毕后，运行命令 /install-overlay
-```
-
-确认插件已安装并启用，再确认 `/install-overlay` 执行成功；如果它没自己跑，就在对话框里手动敲一次。这一步会**修改 ZCode 的 `app.asar` 程序文件**。成功后**完全退出 ZCode 再重新打开**（关窗口不算），并检查底部状态栏是否出现；安装失败或权限不足时需先排查。句尾的 `#plugin-releases` 表示装的是正式发布的稳定版本，⚙ 里能自动更新，别把它删掉。
-
-clean 分叉没有 GitCode 镜像；若直连 GitHub 受限，请走代理或稍后重试，口令仍是上面同一句：
-
-```text
-安装或者更新 zcode 插件 https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases，执行完毕后，运行命令 /install-overlay
-```
-
-[快速开始](#快速开始) · [常见问题](#常见问题) · [功能图示](docs/features.md)
-
-> 本页以 `main` 分支代码为准，可能包含尚未发布的功能；稳定渠道以 [GitHub Releases](https://github.com/neoblackxt/zcode-token-usage-statusbar/releases) 对应版本为准。以下标记「开发版」的功能在 v1.5.7 稳定版中不可用或行为不同。
-
----
-
-## 装好之后长什么样
-
-对话窗口底部会多出一条窄窄的横条，大概是这样：
-
-```text
-⚡ 86 t/s │ 6.25万 90% 7次 Σ18.4s ⏱1.4s │ 144.85万 86% 23轮 187次 │ 1.23亿 88% 42会话 890次 │ 142 🔴2 │ 342.18万 │ 23.64万 🟢 │ ⚙
-  生成速度       本轮（这次提问）            会话累计（这次对话）      项目累计（本项目全部会话）    工具调用     今日合计    子智能体    设置
-```
-
-以上是默认样式示意。桌面端可在 ⚙ → 状态条显示 → 状态条样式选择「默认」「药丸」或「精简」；药丸在所属输入框下方居中，宽度随内容变化并受窄窗约束；精简隐藏悬浮条，把生成速度与摘要收进输入框工具行。默认样式另有「水平对齐」三选一（均分/居左/居右，默认均分）；六个格显示开关全部关闭时样式自动转为精简，重开任一格即恢复。[样式与切换范围 →](docs/user-guide.md#状态条样式)
-
-每一格说的是：
-
-| 那一格 | 大白话解释 |
-|---|---|
-| ⚡ **86 t/s** | 每秒生成多少 token。生成中有渲染桥时显示字符增量估算值，完成后显示本会话平均速度（带「均」前缀；最近一段/最近一轮读数移入悬停提示）；估算值不分速度档；无桥时按已完成请求刷新。会话平均为开发版行为，v1.5.7 完成后显示最近有效速度 |
-| **6.25万 90% 7次 Σ18.4s ⏱1.4s** | 这一次提问：花了 6.25 万 token、缓存命中 90%（缓存读取占输入的比例，费用影响取决于供应商）、发了 7 次请求、本轮请求累计耗时 18.4 秒、首字等了 1.4 秒 |
-| **144.85万 86% 23轮 187次** | 这次对话的主会话累计（不含子智能体）：共 144.85 万 token、聊了 23 轮、发了 187 次请求 |
-| **1.23亿 88% 42会话 890次** | 当前项目的已完成请求合计：共 1.23 亿 token、42 个会话、890 次请求，含子智能体；远程会话或无法确定项目身份时不显示（悬停看明细） |
-| **142 🔴2** | 工具被调了 142 次，其中 2 次报错（红色小标记） |
-| **342.18万** | 今天所有对话加起来花了 342.18 万 token |
-| **23.64万 🟢** | 模型自己派的子任务（子智能体）花了 23.64 万 token，🟢 表示有子任务正在跑 |
-| **⚙** | 点这里：想看哪几项、界面语言、token 用万/亿显示、检查更新、看更新日志 |
-
-上下文用了多少不在状态条上：看输入框工具栏的**上下文按钮**（环形图标加百分比）。快满了会变色；内容多到被拒绝时，会弹窗告诉你该怎么办。点开它，里面还有一个**一键压缩**按钮（不需要的话，可在 **⚙ → 通用** 关闭「压缩上下文按钮」）。偏好原生按钮样式的话，可在 **⚙ → 通用** 关闭「上下文按钮增强」。「压缩上下文按钮」开关为开发版功能。
-
-**鼠标停在状态条的格子上满约 500 毫秒（默认）会弹出更细的数字**，快速划过不误触；门槛可在 **⚙ → 通用 →「悬停显示延迟」**改为 100–2000 毫秒，工具行各 chip 的提示同受约束。若想彻底改为点击驱动，可打开「点击激活悬浮窗口」：点击格子才弹出（再点同一格、按 Escape 或移出条面收起）。子代理面板同规则；宿主原生「上下文容量」面板不受这些开关影响。更多功能图示见[功能截图](docs/features.md)；图示可能与当前版本不同。
-
-## 你想问的，怎么看
-
-| 你想问的 | 去哪儿找 |
-|---|---|
-| 模型现在快不快？ | 最左边那格 **t/s**；生成中是估算，完成后看有效统计值 |
-| 按回车之后等了多久才出字？ | **本轮**里的 ⏱ 那个数（首字延迟） |
-| 这次提问 / 这次对话 / 今天一共用了多少 token？ | **本轮** / **会话累计** / **今日合计** 三格 |
-| 这个项目所有会话历史上一共用了多少？ | **项目累计**格（含子智能体，按项目目录归属） |
-| 会不会聊着聊着就写不下了？ | **上下文按钮**，快满了变色，点开有一键压缩 |
-| 缓存省了多少？模型先「想一想」花了多少？ | 悬停 **本轮**，看输入、输出、缓存、思考的明细 |
-| 上下文压缩前后水位变了多少？摘要花了多少 token？ | 消息流「上下文已压缩」分隔线下方的**压缩标注**（压缩水位变化、缓存构成、摘要长度与耗时；⚙ → 回答统计可关，默认开） |
-| 模型派的子任务烧了多少？跑多快？ | **子智能体**格，运行中显示运行数量与估算速度（v1.5.7 即有，嵌在运行状态词中；开发版重做为独立速率 chip，可开关，完成后回填真实值） |
-| 套餐额度 / 余额还剩多少？ | 上下文按钮左侧的**额度 chip** |
-| 这次聊下来大概花了多少钱？ | 悬停 **本轮 / 会话累计 / 项目累计 / 今日合计** 看**预估费用**（按官方模型价格估算，不是账单） |
-| 工具是不是报错了？ | **工具调用**格，出错亮红点 |
-| 翻历史用量 | `/usage`、终端 `zusage.py` 或 MCP 工具 `token_usage` |
-
-> 状态条上的一切都是 **token 用量**，不是账单；悬停明细里的「预估费用」是按公开模型价格的估算值；额度 chip 显示的是账号级套餐池/余额，不是单模型独享。
-
-## 功能一览
-
-- **桌面状态条** — 跟着**你正在看的那个窗口的会话**走，每一格都能在 ⚙ 里单独关掉。
-- **回答末尾的速率行** — 满足条件时在回答末尾显示一行小统计（速度、首字延迟、输出、耗时），依赖浮层及渲染桥。它和状态条不是同一个数：一轮中间调工具会拆成好几段请求，速率行把这轮已完成的几段合起来算总平均；数据还没记下来时干脆不显示。
-- **Git 状态 chip** — 输入框工具栏的 `⎇ 分支 ↑↓ +N -N` 一眼看清仓库状态；工作目录本身不是仓库时，会自动汇总子目录里的多个仓库（`▣ 24仓 · 6改`）。只读本机 git，不联网、不改任何东西。
-- **预估费用（默认开启）** — 悬停**本轮 / 会话累计 / 项目累计 / 今日合计**时按 [models.dev](https://models.dev/) 公开官方模型价格把 token 折算成估算费用（模型明细里各模型一行；USD 计算，按运行时拉取的汇率折 ¥ 显示，没有汇率时诚实显示 $ 原值）。内置 326 条官方渠道模型价格随插件发版，客户端常驻进程每 12 小时静默同步一次价表与汇率（只下载、不上传任何数据，`config.json` 的 `pricing.fetch: false` 可彻底关闭）；模型价格匹配不到的模型按默认均价估算，可能与真实账单差一个数量级。⚙ 通用区可关闭显示。
-- **套餐额度 chip** — 上下文按钮左侧，显示套餐池各时间窗的已用比例与重置时间，或账户余额；⚙ 面板「显示剩余额度」可切换为剩余口径（剩余% = 100 − 已用%，悬停明细跟随，档位颜色仍按已用量判定）。除 BigModel / Z.ai 内置套餐外，⚙ 的额度面板可配置其他支持的厂商或自定义中转站；所需信息和支持程度因数据源而异。SCNet 可在配置后无凭据估算。面板保存的凭据写入运行目录的 `quota-secrets.json`（权限 0600）；查询时只发对应官方域，或用户配置的中转站本域。支持程度见[额度支持矩阵](docs/quota-support-audit.md)，团队套餐暂不支持。
-- **重置卡徽标** — 额度 chip 左侧的「重置 · N」（多账号张数 `+` 连接）：账号有可用的额度重置卡时显示，剩余不足时带倒计时，越临近过期颜色越急（>3 小时绿 / 3 小时–30 分钟黄 / <30 分钟红并呼吸闪烁），悬停看每张卡（5 小时卡/周卡）的张数与到期时间。默认开启，⚙ 额度面板可关闭或调整倒计时阈值；需要 ZCode 登录态，仅 API Key 用户与团队套餐无重置卡。
-- **一键压缩上下文** — 上下文按钮点开后有个**压缩上下文**按钮，确认后向当前会话发送 `/compact`，不动输入框草稿。压缩耗时因会话而异且没有进度反馈，期间发新消息会打断它，想压缩就等它跑完。
-- **自动压缩上下文阈值注入（开发版，clean 分叉默认关闭）** — 引擎内置的「到达阈值自动压缩上下文」触发点不可配置（200K 窗口约在 83% 处）。⚙ 面板开启后（或 config 显式 `auto_compact_patch:true`），插件给客户端引擎打按版本白名单的补丁，把触发点改为可配置：按**百分比**（30–99%，占总窗口）或 **Token 数**（≥100k，支持 `300k` 这类 k/M 后缀；窗口不足的模型不会提前压缩）（留空=跟随引擎默认）。阈值数值改完下一轮决策生效；补丁本身需新会话或重启后由新引擎进程加载。上下文按钮悬停面板会显示当前生效的压缩线；关闭开关即按当前内容还原引擎。只影响桌面客户端内置引擎（终端 CLI 不受影响）；客户端大版本更新后如暂不支持新引擎，⚙ 会明示等待插件更新；客户端版本未变而引擎文件被单独热更时，⚙ 会区分明示热更事实与漂移 sha 前缀，便于反馈给维护者加快登记（sha 白名单仍 fail-closed 拒绝注入）。
-- **查询入口** — 同一份本地数据，三个入口：
-
-```text
-/usage today                       # 对话框：今天
-/usage workspace:项目目录关键词    # 对话框：指定工作区
-python3 zusage.py now              # 终端：最近活跃会话和今天
-python3 zusage.py days 7           # 终端：近 7 天每天的用量
-python3 zusage.py sessions 10      # 终端：最近 10 个会话
-python3 zusage.py models 7         # 终端：近 7 天按模型统计
-token_usage(scope="today")         # MCP：今天
-token_usage(scope="session:ID前缀") # MCP：指定会话明细
-```
-
-终端命令在仓库目录运行；Windows 可按实际 Python 命令将 `python3` 换成 `python`。也可以直接请 AI 调用 MCP 的 `token_usage`；`current` 选的是数据库最近活跃会话，不一定是屏幕当前会话。
-
-- **提示词增强** — 输入框工具条模型选择按钮左侧的 ✦ 按钮：点击把草稿发给当前会话的供应商和模型（自定义时发给已保存的增强供应商）改写得更清晰后替换原文，会消耗该供应商额度。默认开启，⚙ → 提示词增强可关或 `enhance_enabled: false` 彻底关闭。
-- **SSH / WSL 远端会话** — ZCode 跑在 SSH 服务器或 WSL 发行版里时，状态栏也能显示远端的用量数据：远端自动发现、各服务器独立统计、断了线会自动重试；远端机器上要自己装好查询脚本。详见[远程会话指南](docs/user-guide.md#远程会话)。
-- **手机远控状态条（v1.5.21，缺省关）** — 开启 ZCode 官方「Web 远程控制」并在手机浏览器装配套用户脚本后，手机远控页也能看到同一条状态栏（与桌面共用同一份浮层、tooltip 与设置）。显式开启 `mobile_relay.enabled` 后插件经宿主官方中继推送**数值投影**（模型/工具名假名化，不含正文与路径）；手机上行只有显示偏好。安装链接随脚本发布快照更新（不随每次源码提交变化）。数据边界见上方「移动端中继」条。
 
 ## 快速开始
 
 ### 你需要准备什么
 
-- **ZCode 桌面客户端**（Windows / macOS 主力；Linux 部分路径要管理员权限，自行验证）。
-- **Python 3.8+**，需包含标准库 `sqlite3`，不用安装第三方 Python 包。
-- 不用装 Node.js 或 npm——状态栏跑在 ZCode 自带的 Node 环境里。
+- **ZCode 桌面版**：支持 Windows 和 macOS（Linux 已做基础适配，未逐一测试所有发行版）。
+- **Python 3.8+**：系统自带或自行安装即可，**不需要装任何第三方库**，也不用单独装 Node.js。
+- **可选 MCP 查询**：`token_usage` 工具需要 **ZCode 3.19.0+**；更老版本依然可以使用状态条、`/usage` 命令和终端查询。
+- **上下文洞察**：需要 **ZCode 4.0+**。
 
-### 装法
+### 安装方法
 
-推荐**插件**方式：在 ZCode 里打开 **设置 → 插件 → 添加插件市场**，粘贴市场地址：
-
-```text
-https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases
-```
-
-添加后在这个市场里安装 **ZCode Token Usage Statusbar** 并启用。国内直连 GitHub 超时的机器，把地址换成 GitCode 渠道（结尾 `.git` 不能省）：
+复制下面这段话，直接发给 ZCode 就能完成安装或更新。clean 分叉只有 GitHub 这一个来源：连不上时让它停下来告诉你，不要换别的地址。
 
 ```text
-https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases
+请安装或更新 ZCode 插件 zcode-token-usage-statusbar，严格按下面三步做，不要另找安装方式，也不要改用别的市场地址：
+
+1. 用 ZCode 自带的命令行添加市场并安装插件。调用方法：先设置环境变量 ELECTRON_RUN_AS_NODE=1，再运行 ZCode 的可执行文件，把安装目录里的 resources/glm/zcode.cjs 作为第一个参数。macOS 默认是 /Applications/ZCode.app/Contents/MacOS/ZCode 和 /Applications/ZCode.app/Contents/Resources/glm/zcode.cjs；Windows 上 ZCode.exe 与 resources\glm\zcode.cjs 在同一个安装目录，位置不固定时用 PowerShell 的 (Get-Process ZCode).Path 查到正在运行的 ZCode.exe。在这个命令行里依次执行：
+   plugins marketplace add "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases" --json
+   plugins install "zcode-token-usage-statusbar@zusage-marketplace" --scope user --json
+   第一条失败时（多半是 GitHub 连不上）停下来把错误原样告诉我，不要换成别的地址重试。
+2. 运行 python3 "<第 1 步第二条命令输出里的 installPath>/overlay_install.py" install（Windows 上 python3 不可用就依次换 python、py -3）。
+3. 按第 2 步的输出提醒我：出现重启提醒时，提醒我完全退出 ZCode（从菜单或托盘退出，只关窗口不算）再重新打开；不要自动重启。
+
+任何一步失败都原样转述错误，不要跳过，也不要声称安装成功。
 ```
 
-也可以把 README 开头「三步装上」那句自然语言指令发给 AI，让它替你完成市场添加与插件安装（AI 走终端命令，效果一致）。其它装法：想自己改代码，用「**设置 → 插件 → 添加插件市场 → 选择目录**」指向仓库根目录；不想装插件，终端里 `git clone` 后跑 `python install.py` 一键安装。三种装法**选一个就行，别叠着来**，逐步说明见[安装指南](docs/user-guide.md#插件安装)。
+> **提示**：
+> - 地址里的 `#plugin-releases` 不能删，它指向正式发布的稳定版本。
+> - 安装状态条会修改 ZCode 程序文件（`app.asar`），请确认信任本项目。**首次安装后必须完全退出 ZCode**（从菜单或托盘退出，只关窗口不算）再重开，才能看到状态条。
+> - clean 分叉不会自动安装：插件装好后状态条不会自己出现，上面第 2 步的安装命令就是安装入口；之后的修复与重装用 `/install-overlay`。
 
-### 装完之后，别忘了这三步
+装完重启后如果没看到状态条，新开一个会话输入 `/zusage-doctor` 做只读体检，按提示处理；需要让 ZCode 帮忙排查时，可发送：
 
-1. **插件装上并启用了** — 插件页里能看到它。
-2. **状态条装进客户端** — 新建或恢复会话时会自动安装/修复状态条（始终开启，没有配置开关；装插件时已开着的会话不会补触发）；请确认安装成功，失败就用 `/install-overlay` 手动安装并检查结果。这一步会**改动 ZCode 的程序文件（`app.asar`）**，你得自己确认信得过这个项目。
-3. **完全退出 ZCode 再重新打开** — 关掉窗口不算，重开会话也不算；重新打开后确认状态条出现。
+```text
+请排查 https://github.com/neoblackxt/zcode-token-usage-statusbar 插件的状态条或工具栏 chip 未显示的原因，先检查插件启用状态、安装结果、实际加载路径及相关开关。修改客户端文件前先征求我确认；需要反馈时，整理脱敏后的复现步骤与诊断摘要，待我确认后再提交到 https://github.com/neoblackxt/zcode-token-usage-statusbar/issues，不要上传凭据或完整本地日志。
+```
 
-**以后怎么更新？** 插件在 ⚙ 里点「检查更新」即可（自动更新默认开）；一键安装器进克隆目录 `git pull` 再重跑 `python install.py`。[更新与升级细节 →](docs/user-guide.md#更新与客户端升级)
+### 移动端远程控制页面
 
-### 我只想查用量，不想让它动我的客户端
+在打开远控页面的浏览器中，用 Tampermonkey 等脚本管理器[安装正式版油猴脚本](https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js)。在桌面状态栏的 **⚙ → 维护 → 移动端远程控制** 开启「推送状态栏数据到远控页」（默认关闭）。同一分区也可复制「正式版脚本链接」。随后开启 ZCode 自带的「移动端远程控制」，打开 `https://zcode.z.ai/remote/`。
 
-运行 `/uninstall-overlay` 移除状态条并写入卸载豁免标记（自动安装始终开启且不再提供配置开关，只有卸载豁免能阻止重注入）。`/usage` 和 MCP 查询仍可用；回答末尾的速率行依赖浮层及渲染桥，移除浮层后不能保证显示。确认移除成功后完全退出重开。
+脚本链接指向最新正式 Release 的资产，随桌面插件发版一起更新。请搭配支持同一中继协议的桌面插件。桌面正式渠道的功能可用性以对应 Release 说明为准。安装、数据范围与排障见[移动端远程控制页面指南](docs/user-guide.md#移动端远程控制页面)。从旧版本升级：旧脚本的更新地址已失效，请在脚本管理器里删除旧脚本后从上面的链接重新安装一次。
 
-## 这些数字是怎么来的
+### 故障排查与卸载说明
 
-本地用量统计主要读取 ZCode 的 SQLite 数据库，不是账单；查询优先以只读模式打开，失败时会回退到普通数据库连接。请求完成并入库后刷新，不会逐字跳动。有渲染桥时，生成中的 t/s 按字符增量估算，开发版完成后主数字切换为本会话平均速度（最近有效值进悬停提示）；v1.5.7 显示最近有效速度；无桥时回退数据库，按请求完成入库刷新。额度与余额另查供应商接口，SCNet 也有单独的估算方式。每个数的具体算法、容易搞混的口径（状态条速度 ≠ 速率行、上下文占比 ≠ 会话累计）见[数据口径](docs/user-guide.md#数据如何计算)。
+ZCode 每次官方升级后，状态条可能会暂时消失。clean 分叉**不会自动修复**：保持插件启用，新开一个会话输入 `/install-overlay` 重新安装，然后按提示**完全退出重开**。
 
-## 心里有底的几件事
+- **手动修复 / 重装**：新开会话输入 `/install-overlay`。
+- **只读体检**：新开会话输入 `/zusage-doctor`，它会列出问题和修法，不改任何文件。
+- **彻底卸载**：① 开过自动更新的话先在 ⚙ 关闭 → ② 对话中运行 `/uninstall-overlay`（还原状态条、渲染桥、引擎补丁与手机中继钩子） → ③ 在 **设置 → 插件 → 已安装** 卸载本插件 → ④ 完全退出并重开 ZCode（清理残留见[彻底卸载指南](docs/user-guide.md#彻底卸载)）。
 
-- **这不是 ZCode 官方功能**，是社区插件；状态条靠修改 ZCode 的程序文件（`app.asar`）实现，卸载时只删自己加的那部分。
-- **数据与联网**：本地用量查询使用 SQLite；插件更新会联网下载代码（⚙ 可关自动更新），远程会话通过所配置的 SSH / WSL 通道查询。额度与重置卡还会向对应服务查询。主动增强或测试时，草稿会发送给相应的模型供应商，可能消耗额度或产生费用。
-- **本机调试端口（clean 分叉缺省关）**：上游为实机调试与自动化 QA 在 ZCode 主进程固定补开 Chromium 调试口 `127.0.0.1:9229`；clean 分叉默认不开启——该端口允许同机其它本地进程读取或操控 ZCode 窗口内容（仅本机回环，不对外联网）。需要实机调试/QA 时在 config 显式 `cdp_debug_port:true` 开启（仅本机回环）；环境变量 `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 仍优先关闭。
-- **凭据边界**：ZCode 里存的 SSH 密码、私钥口令不会被插件解密使用；额度查询时凭据在内存中使用，不写入日志或诊断；⚙ 面板保存的凭据会持久化在运行目录的 `quota-secrets.json`（支持时设置为 0600）。请求只发送到对应厂商官方域或用户配置的中转站本域，⚙ 里可关闭额度查询；重置卡查询开关独立，如不需要联网查询，需同时关闭两者。Anthropic 数据源需显式启用，启用后可能读取 `~/.claude/.credentials.json`。ZCode 3.18.0 起登录凭据的加密密钥存放在系统钥匙串或宿主的 managed secret（`ZCODE_CREDENTIAL_SECRET`、`ZCODE_CREDENTIAL_SECRET_FILE` 指向的文件、凭据同目录的 `credential-secret`）；查询内置套餐额度、重置卡与拉取套餐模型时，插件在 ZCode 进程内读取该密钥用于解密（钥匙串经宿主自带的钥匙串模块读取），密钥只在内存。
-- **token 用量 ≠ 账单**：额度 chip 可显示支持的数据源提供的套餐已用比例或账户余额，但不提供现金扣费账单或计费明细。
-- **移动端中继（缺省关）**：v1.5.21 新增「手机远控」链路——在 ⚙ → 维护 → 移动端远程控制 分区显式开启 `mobile_relay.enabled` 后，插件经 ZCode 官方中继向手机远控页推送状态栏数据。该通道无端到端加密，中继服务端可见载荷；下行只含当前远控会话的标识与数值统计（模型名/工具名以「Model N / Tool N」假名化，不含会话正文、工作区路径或凭据），手机上行只含显示偏好与代际计数。安装脚本不会自动授权推送；关闭开关只停插件的握手公告、统计查询与快照推送，不影响宿主远控本身。手机端需自装用户脚本（链接在 ⚙ 分区内提供，指向本分叉 `clean` 分支）。
+更多文档：[安装指南](docs/user-guide.md#插件安装) · [更新与升级细节](docs/user-guide.md#更新与客户端升级) · [功能图示](docs/features.md) · [额度支持矩阵](docs/quota-support-audit.md) · [实现原理与数据口径](docs/design-notes.md) · [开发与发布](docs/maintaining.md) · [测试说明](tests/README.md)
+
+---
+
+## 功能一览
+
+点击缩略图可查看原图。标有「演示」的截图使用示例数据。
+
+| 功能名称                   | 核心效果                                                                                                                                      | 截图示意 |
+|----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---|
+| **生成速度与历史趋势 V3**  | 跟着当前窗口和分栏走，显示思考/工具计时与输出速度；鼠标悬停可按 4 种范围 × 5 种时间筛选多模型均速、占比、日历热力图和柱状趋势（支持月份翻页） | <a href="docs/promo/features/live/status-bar.webp"><img src="docs/promo/features/live/status-bar.webp" width="224" alt="生成速度与历史趋势 V3"></a> |
+| **三套状态栏样式与布局**   | 支持「默认（输入框内嵌）/ 药丸（悬浮胶囊）/ 精简（速度移入工具行）」三套样式与均分/居左/居右对齐；支持拖拽排序和低优先级自动折叠进 `···` 菜单 | <a href="docs/promo/features/live/pill-bar.webp"><img src="docs/promo/features/live/pill-bar.webp" width="224" alt="三套状态栏样式与布局"></a> |
+| **本轮与会话累计明细**     | 分别统计当前提问和整个对话的 Token 总量、输入/输出、缓存命中率、请求次数、平均延迟与各模型拆分明细；多窗口、多分栏和划词侧栏各自独立不串数据  | <a href="docs/promo/features/live/session.webp"><img src="docs/promo/features/live/session.webp" width="224" alt="本轮与会话累计明细"></a> |
+| **项目累计与跨项目对比**   | 按工作区目录汇总跨会话的 Token 消耗、请求轮数、总耗时、平均速度和各模型费用明细；右上角可一键切到「全部项目」横向对比各项目历史消耗           | <a href="docs/promo/features/live/project.webp"><img src="docs/promo/features/live/project.webp" width="224" alt="项目累计与跨项目对比"></a> |
+| **工具调用与错误监控**     | 统计当前会话的工具调用总次数，出错时亮起红色错误徽标；鼠标悬停可看 Bash、Edit、Read、Agent 等每个工具的调用次数、累计耗时和错误数             | <a href="docs/promo/features/live/tools.webp"><img src="docs/promo/features/live/tools.webp" width="224" alt="工具调用与错误监控"></a> |
+| **回答末尾的速率行**       | 每轮回答结束后，在末尾附上一行小字：模型名、输出速度、首字等待、输出字数、耗时、峰值速度与预估费用（子智能体窗格也会显示，远端会话除外）；由界面直接渲染，不经过模型 | <a href="docs/promo/features/live/reply-rate.webp"><img src="docs/promo/features/live/reply-rate.webp" width="224" alt="回答末尾的速率行"></a> |
+| **Git 状态**               | 一眼看当前分支、有没有未推送/未拉取的提交、改了多少文件和行数；支持多仓库子目录汇总，也支持 Worktree 会话。只读本地仓库，不改代码             | <a href="docs/promo/features/live/git.webp"><img src="docs/promo/features/live/git.webp" width="224" alt="Git 状态"></a> |
+| **系统状态**               | 状态条第八格（默认关闭，可在 ⚙ 开启）：看本机 CPU、内存和磁盘剩余空间，快满时变色提醒；仅监控运行 ZCode 的本机                                | <a href="docs/promo/features/live/system.webp"><img src="docs/promo/features/live/system.webp" width="224" alt="系统状态"></a> |
+| **套餐额度与多源凭据**     | 在上下文按钮左边显示账号套餐已用比例、重置时间或余额，可切换看剩余比例。支持 GLM、Start Plan、千问、DeepSeek、OpenCode Go、R4 Coder、StepFun 等。未经真实账号实测的源带「实验性」徽标；MiniMax / Kimi / CommandCode / 千问 / Ollama Cloud 仅填 key 不自动激活，需在 ⚙ 面板打开该源；某源连续查询失败会暂停它的自动查询并可「立即重试」（见[用户指南](docs/user-guide.md#配置)） | <a href="docs/promo/features/live/quota.webp"><img src="docs/promo/features/live/quota.webp" width="224" alt="套餐额度与多源凭据"></a> |
+| **重置卡徽标**             | 显示登录账号可用的额度重置卡张数和到期倒计时；悬停可看每张卡到期时间、近 7 天过期记录和上次重置时间（纯 API Key 与团队套餐不可用）             | <a href="docs/promo/features/live/reset-card.webp"><img src="docs/promo/features/live/reset-card.webp" width="224" alt="重置卡徽标"></a> |
+| **模型选择器峰谷倍率徽标** | 在 GLM Coding Plan 模型列表右侧直接标出当前时段消耗倍率（如 `0.67×` / `2.00×`），悬停可看高峰（工作日 14:00–18:00）与非高峰双档倍率           | <a href="docs/promo/features/peak-factor.webp"><img src="docs/promo/features/peak-factor.webp" width="224" alt="模型选择器峰谷倍率徽标"></a><br><sub>演示</sub> |
+| **拉取模型列表与探测**     | 在自定义供应商和套餐源里一键拉取模型列表；支持自动测试连通性与思考档位，顺手补齐上下文窗口和输出上限（测试会发最小请求，可能消耗少量额度）     | <a href="docs/promo/features/model-pull.webp"><img src="docs/promo/features/model-pull.webp" width="224" alt="拉取模型列表与探测"></a><br><sub>演示</sub> |
+| **增强提示词与历史记录**   | 模型按钮左边的 ✦ 按钮：点一下把草稿润色改写，悬停可查看最近增强历史（含原始/增强文本对照、耗时与 Token 消耗），也可指定专门的润色模型          | <a href="docs/promo/features/live/prompt-enhance.webp"><img src="docs/promo/features/live/prompt-enhance.webp" width="224" alt="增强提示词与历史记录"></a> |
+| **预估费用**               | 鼠标悬停本轮、会话、项目、今日或子代理用量，按公开官方价格估算花了多少钱，支持美元（`$`）和人民币（`¥`）切换；clean 分叉默认离线使用内置价表（没有汇率时显示 `$` 原值），`config.json` 写 `pricing.fetch: true` 才联网同步。仅供参考，不是真实账单 | <a href="docs/promo/features/estimated-cost.webp"><img src="docs/promo/features/estimated-cost.webp" width="224" alt="预估费用"></a><br><sub>演示</sub> |
+| **上下文洞察与上下文组成** | ZCode 4.0+：左侧查看跨会话 Token、预估费用、模型和错误趋势；右侧查看当前会话的上下文构成、逐轮消息与压缩记录，也可用 `/context` 查询。移植自 [dsh-context](https://github.com/bowenliang123/dsh-context)。「请求抓包」默认关闭，分叉里还要先开启「调整自动压缩上下文比例」才生效 | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="上下文洞察面板"></a> |
+| **上下文按钮增强**         | 给原生上下文按钮加上进度圆环、变色预警和百分比；不占状态条格子                                                                                | <a href="docs/promo/features/live/context-ring.webp"><img src="docs/promo/features/live/context-ring.webp" width="80" alt="上下文按钮增强"></a> |
+| **上下文构成明细**         | 悬停「上下文容量」弹层时，在每一项旁边显示估算 Token 数；鼠标放上去能看大白话解释、对应文件位置和省空间建议（可在 ⚙ 关闭）                     | <a href="docs/promo/features/live/context-breakdown.webp"><img src="docs/promo/features/live/context-breakdown.webp" width="224" alt="上下文构成明细"></a> |
+| **一键压缩与分隔线统计**   | 在上下文面板点确认，直接给当前会话发 `/compact` 压缩记忆且不碰输入框草稿；时间线「上下文已压缩」分隔线下方还会标注压缩前后水位变化与耗时       | <a href="docs/promo/features/live/compact.webp"><img src="docs/promo/features/live/compact.webp" width="224" alt="一键压缩与分隔线统计"></a> |
+| **调整自动压缩上下文比例** | 在 ⚙ → 通用里自定义什么时候自动压缩（30%–99% 或直接填 Token 数，如 `100k`），留空则按官方默认。**clean 分叉默认关闭**，需在 ⚙ 显式开启（会给客户端引擎打补丁）；仅支持受支持的内置引擎，首次开启需重开或新会话 | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="调整自动压缩上下文比例"></a> |
+| **项目快捷打开与完整路径** | 在本地项目右键或「…」菜单里加入「在 Finder / 文件资源管理器中打开」；在「编辑项目」弹窗里完整显示文件夹路径，点一下就能打开目录               | <a href="docs/promo/features/project-folder.webp"><img src="docs/promo/features/project-folder.webp" width="224" alt="项目快捷打开与完整路径"></a><br><sub>演示</sub> |
+| **搜索弹框加宽**           | 把命令中心等搜索弹窗放宽加高，长文件名和长标题不用左右滚动就能看全                                                                            | <a href="docs/promo/features/search.webp"><img src="docs/promo/features/search.webp" width="224" alt="搜索弹框加宽"></a><br><sub>演示</sub> |
+| **状态轮播**               | 默认关闭；开启后，AI 思考和生成时会在加载行轮播有趣短语（内置默认词包与日程排程，支持自定义词包），并附上工作耗时和估算速度                   | <a href="docs/promo/features/live/rotator.webp"><img src="docs/promo/features/live/rotator.webp" width="224" alt="状态轮播"></a> |
+| **SSH / WSL 远端会话**     | 连远程服务器或 WSL 时，也能独立查询和显示远端的用量统计（需先按[远程会话指南](docs/user-guide.md#远程会话)在远端放好查询脚本）               | <a href="docs/promo/features/ssh.webp"><img src="docs/promo/features/ssh.webp" width="224" alt="SSH / WSL 远端会话"></a><br><sub>演示</sub> |
+| **移动端远程控制页面**     | 通过油猴脚本，在移动端远程控制页面复用桌面状态栏、悬停卡和设置面板，支持本地及 WSL/SSH 会话（见[移动端远程控制页面指南](docs/user-guide.md#移动端远程控制页面)）             | <a href="docs/promo/features/live/web-remote.webp"><img src="docs/promo/features/live/web-remote.webp" width="224" alt="移动端远程控制页面"></a><br><sub>桌面设置入口</sub> |
+| **子智能体与工作流明细**   | 独立统计后台子智能体与动态工作流卡片的消耗；展开面板查看各子任务的模型、状态、速度和费用，会话流 Agent 行内也会显示对应子任务速率             | <a href="docs/promo/features/live/subagents.webp"><img src="docs/promo/features/live/subagents.webp" width="224" alt="子智能体与工作流明细"></a> |
+| **更新、日志与体检**       | 在 ⚙ 手动「检查更新」（从本仓 GitHub Release 安装；后台自动更新默认关闭）、在线查看版本更新日志、本地热修保护、待重启红点提醒与一键重启 ZCode；输入 `/zusage-doctor` 可做只读环境体检 | <a href="docs/promo/features/live/update-notes.webp"><img src="docs/promo/features/live/update-notes.webp" width="224" alt="更新、日志与体检"></a> |
+| **用量查询**               | 除了看状态条，还能在对话里发 `/usage today`、在终端跑 `python3 zusage.py days 7`，或让 AI 调用 MCP 工具 `token_usage` 查历史用量             | <a href="docs/promo/features/usage-query.webp"><img src="docs/promo/features/usage-query.webp" width="224" alt="用量查询"></a><br><sub>演示</sub> |
+
+点击状态条右侧的 **⚙ 齿轮图标**，可以切换「默认 / 药丸 / 精简」[状态条样式](docs/user-guide.md#状态条样式)、调整显示哪些格子、切换中英文、切换「万/亿」或「K/M/B」单位，以及设置悬浮卡是「悬停弹出」还是「点击打开」。
+
+## 资源监控与性能优化中心
+
+在既有「系统状态」格（CPU / 内存 / 磁盘）之上的可选扩展：把本机资源监控扩展为「系统 / ZCode 应用 / 插件」三个范围的 11 项指标（CPU、内存、存储、网络、磁盘 I/O、GPU、温度、电池、进程、运行时间、性能），并提供顶部快速识别组件、六页签悬停详情、逐项设置、A/B 验收模板与本地诊断报告。入口有三处：**⚙ → 资源与性能中心** 设置分区、内嵌在窗口顶部会话标题栏的顶部组件（由该分区的「启用资源与性能中心」开关控制；与状态条里的「系统状态」格是两个独立的开关，可以同时显示）、以及对话里的 `/resource-monitor status|report|benchmark|restore` 只读命令。
+
+默认行为与边界：
+
+- **clean 分叉默认关闭**（上游默认开启）：要用的人在「资源与性能中心」设置分区打开「启用资源与性能中心」，打开过的选择会保留；关闭时不采样、不挂顶部组件、不做启动扫描。打开后**默认仅观测**——只做只读采集与展示，9 项常规 + 4 项实验的宿主性能保护补丁全部默认关，持久诊断日志默认关，不新增遥测、不上传任何数据。
+- 「系统」范围包含 ZCode 应用、应用可能包含插件，三范围**不可相加**；插件与宿主共享进程，归属不了的 CPU / 内存如实显示「不可用」，取不到的指标不显示假 0。
+- 「ZCode 应用」按整棵进程树统计（主进程、渲染、GPU、Agent、MCP 与它们拉起的任务进程）；macOS 上还能看到应用自己的网络收发、物理磁盘读写与 GPU 时间占比，Linux 只有进程树的磁盘 I/O，Windows 退回仅 Electron 自身进程。
+- 平台能力矩阵：macOS 已实测；Linux / Windows 按平台能力降级标注，**未逐一实机验证**。
+- 本功能不预设性能收益结论；要不要开保护补丁、效果如何，请按 `/resource-monitor benchmark` 打印的 A/B 协议在同一设备上自行实测。
+
+详细使用说明见[用户指南](docs/user-guide.md#资源与性能中心)。
+
+## 这些数据是怎么来的
+
+- **用量与费用**：主要从 ZCode 本地的历史记录数据库（SQLite，只读不改）读取；每次回答完成后刷新，不是逐字滚动。
+- **生成速度**：回答生成中按字数变化估算，回答结束后切换为实际测算速度；更细的算法见[数据口径](docs/user-guide.md#数据如何计算)。
+- **上下文与额度**：上下文占比优先跟随 ZCode 原生显示；套餐额度直接向对应服务商接口查询，不会用本地 Token 数量去反推。
+
+## 顺带支持 WorkBuddy（可选）
+
+同一套查询工具也能读取 **WorkBuddy** 的本地用量。下面的命令在克隆的仓库目录里运行：
+
+```bash
+python zusage.py host                 # 检查当前宿主和数据库位置
+python zusage.py --host workbuddy now # 临时查一次 WorkBuddy 用量
+```
+
+WorkBuddy 输入框底部的状态条属于 WorkBuddy 专用构建，需要从 git 克隆后单独安装（只连客户端自带调试端口，不改任何程序文件，也不会影响原 ZCode）；本仓的 Release 包只含 ZCode 插件。想固定用 WorkBuddy 或在客户端里直接用 `/usage`，看[宿主适配文档](docs/hosts.md#7-在-workbuddy-客户端里安装可选)。
+
+## 隐私与安全
+
+- **非官方插件**：本工具通过修改 ZCode 程序文件（`app.asar`）显示界面增强，卸载时只清理自己添加的部分。
+- **不向对话注入任何内容**：插件的 hook 不会向模型上下文写入任何文字，也不会指示模型「转述」什么；回答末尾的速率行由界面直接渲染。
+- **不自动修改客户端文件**：安装状态条、补渲染桥、打引擎补丁、装手机中继钩子，都只在你执行 `/install-overlay`、`/uninstall-overlay` 或在 ⚙ 面板里显式操作时发生；新开会话不会自动安装或修复。
+- **只想用查询功能**：运行 `/uninstall-overlay` 后不再修改程序文件，插件进入 Zero-Patch 纯原生模式——上下文洞察扩展、`/usage`、MCP 工具与 `/zusage-doctor` 照常可用。上游会在此模式下向对话注入运行模式说明并让模型转述（每个插件版本一次），clean 分叉不注入，运行模式只在 `/zusage-doctor` 的输出里查看。
+- **哪些操作会联网**：本地用量查询完全在本地完成，不上传任何数据。会联网的只有：查询套餐额度 / 重置卡（⚙ 可关）、你点「增强提示词」或「拉取模型 / 探测」时请求对应服务商，以及你手动开启的远程会话或远控页面用量推送。下面两项上游默认开启、clean 分叉**默认关闭**：价表与汇率同步（`config.json` 写 `pricing.fetch: true` 才每 12 小时下载一次公开数据）、插件后台更新检查（`plugin_auto_update: true` 才开启）。各功能开关独立，可随时关闭。
+- **远控页面用量推送**：只有显式开启 `mobile_relay.enabled` 后，才会经 ZCode 官方中继向远控页面推送状态栏数据；该通道无端到端加密，中继服务端可读取载荷。下行包括当前远控会话标识及数值统计、所属主机的今日和项目聚合。聚合可能包含其他会话的贡献。载荷不含对话正文、工作区路径或凭据，远控页面上行仅含显示偏好与代际计数。关闭开关不影响宿主自带的远程控制消息。
+- **资源与性能中心**：默认关闭；打开后只在本机读取系统与 ZCode 的资源指标，不上传数据，宿主保护补丁与持久日志默认关闭。
+- **本地调试端口**：clean 分叉**默认不开启**本地调试端口 `9229`（上游默认开启）；需要实机调试时在 `config.json` 显式写 `cdp_debug_port: true`（仅限本机，请勿转发到公网）。启动前设置环境变量 `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 并完全重启可强制关闭。
+- **凭据与密钥**：你在 ⚙ 填写的额度密钥仅保存在本地运行目录的 `quota-secrets.json`（0600 权限），不会写入日志；内置账号凭据只在内存解密使用，SSH 密码和私钥口令不会被插件读取。ZCode 3.18.0 起登录凭据的加密密钥存放在系统钥匙串或宿主的 managed secret；查询内置套餐额度、重置卡与拉取套餐模型时，插件在 ZCode 进程内读取该密钥用于解密，密钥只在内存。Anthropic 数据源需显式启用，启用后会读取 `~/.claude/.credentials.json`。
+- **用量 ≠ 账单**：估算费用和额度展示仅供参考，不代表实际扣费账单。
 
 ## 常见问题
 
 **我装了插件，状态条呢？**
 
-按[装完三步](#装完之后别忘了这三步)核对：插件在列表里 → 新建或恢复会话触发自动安装并确认成功，失败就用 `/install-overlay` 手动安装并确认成功 → **完全退出并重开 ZCode** → 检查状态条是否出现。光重启救不了一个还没装进去的状态条。
+- clean 分叉不会自动安装：新开一个会话输入 `/install-overlay` 安装状态条（这一步会修改 `app.asar`），成功后**完全退出并重开 ZCode**。装了还是看不到，运行 `/zusage-doctor` 看问题在哪。
 
 **更新 ZCode 之后，状态条怎么没了？**
 
-ZCode 更新时会把状态条改过的程序文件覆盖回原样。保持插件启用，新建或恢复会话触发自动修复，确认成功后再**完全退出重开一次**——哪怕更新时已经自动重启过。[详细步骤 →](docs/user-guide.md#zcode-升级后状态条消失)
+- 官方更新会覆盖程序文件。保持插件启用，新开会话运行 `/install-overlay` 重新安装，再**完全退出重开一次 ZCode**。[详细步骤 →](docs/user-guide.md#zcode-升级后状态条消失)
+
+**上游有的自动功能，我这里怎么没看到？**
+
+- clean 分叉把后台自动更新、自动压缩阈值注入、本地调试端口、手机中继推送、价表汇率同步、资源与性能中心都改为默认关闭；需要哪个在 ⚙ 面板或 `config.json` 里显式打开。完整清单见 [CLEAN_FORK.md](CLEAN_FORK.md)。
 
 **数字怎么不一直跳？**
 
-用量数据在请求完成并入库后刷新，不是逐字滚动；有渲染桥时生成速度可在回复中按字符增量估算，无桥时按请求完成入库刷新。刚开的新会话可能尚无可用统计。
+- 用量数字在每次回答完成后入库刷新，不是逐字跳动；生成过程中只有速度会按字数估算变化。
 
 **能显示花了多少钱吗？**
 
-现金账单不能，这里没有计费明细。支持的数据源可显示套餐额度或账户余额——见上面的**套餐额度 chip**。
+- 不能当真实账单，但鼠标悬停在用量数字上可以看到按官方公开价估算的 API 费用；支持的服务商也能直接在「套餐额度」看剩余比例或余额。
 
 [更多排查 →](docs/user-guide.md#排查)
 
-## 卸载
+## 💬 反馈
 
-**一键安装的**：仓库目录里跑 `python install.py --remove`（macOS 用 `python3`），然后完全退出重开 ZCode。
+- 本分叉的问题与建议，请提到[本仓 Issues](https://github.com/neoblackxt/zcode-token-usage-statusbar/issues)。
+- 上游项目的 QQ 群、微信群与 LINUX DO 社区属于上游作者，不受理分叉反馈。
 
-**插件装的**：① ⚙ 里关掉自动更新 → ② 跑 `/uninstall-overlay` 确认成功 → ③ **设置 → 插件 → 已安装 → ZCode Token Usage Statusbar → ⋯ → 卸载** → ④ 完全退出重开 ZCode，确认状态条没了。别只删插件把状态条留在那儿。要把设置、缓存、插件市场一起清掉，见[彻底清理步骤](docs/user-guide.md#彻底卸载)。
+## 一起把 ZCodeBox 做得更好
 
-## 更多文档
+本分叉跟随上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)，全部功能来自上游作者与贡献者的工作。欢迎修复问题、完善文档、开发扩展，或分享使用建议。
 
-- [功能截图](docs/features.md) · [安装、配置与排查](docs/user-guide.md) · [额度支持矩阵](docs/quota-support-audit.md)
-- [实现原理与数据口径](docs/design-notes.md)
-- [开发与发布](docs/maintaining.md) · [测试说明](tests/README.md)
-
-[MIT License](LICENSE)
+<p align="center">
+  <a href="https://github.com/ByteRax/zcode-token-usage-statusbar">
+    <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox 代码贡献者头像墙（上游项目）" width="100%">
+  </a>
+</p>
 
 ## Star History
 
+如果 ZCodeBox 对你有帮助，欢迎到[上游仓库](https://github.com/ByteRax/zcode-token-usage-statusbar)与[本分叉](https://github.com/neoblackxt/zcode-token-usage-statusbar)各点一颗 Star。
+
 [![Star History Chart](https://api.star-history.com/svg?repos=neoblackxt/zcode-token-usage-statusbar&type=Date)](https://www.star-history.com/#neoblackxt/zcode-token-usage-statusbar&Date)
+
+## 许可证与免责声明
+
+### 开源许可
+
+上游项目已加入并致谢 [LINUX DO](https://linux.do/) 开源社区。
+
+本项目以 [MIT License](LICENSE) 开源。
+
+部分界面图标改编自 [Lucide](https://lucide.dev)（ISC License）。
+
+### 致谢与第三方许可
+
+「资源监控与性能优化中心」的性能观测与部分宿主保护策略参考了 [ck-ys/zcode-lagfix](https://github.com/ck-ys/zcode-lagfix)（MIT，Copyright (c) 2026 ck-ys）的设计，特此致谢；实现为本项目独立代码。完整上游许可文本与迁移内容清单见仓库根 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+### 免责声明
+
+- 本项目为**社区维护的非官方增强插件**，未获得 ZCode 官方授权或认可。ZCode 的名称、商标及官方资源归各自权利人所有。
+- 本项目通过修改 `app.asar` 加载增强代码，并依赖客户端内部接口、页面 DOM 与部分引擎补丁，**不承诺兼容未来所有 ZCode 版本**；客户端更新可能使功能失效或需要适配，用于生产环境前请评估风险。
+- 软件按「现状」提供，不附带明示或默示担保；完整许可与责任限制见 [MIT License](LICENSE)。

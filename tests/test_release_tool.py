@@ -876,7 +876,7 @@ print("bounded unclosed notes completed")
         # 工具内部路径经 resolve()（Windows 上展开 8.3 短名），两侧按真实路径比较
         self.assertEqual([str(Path(p).resolve()) for p in plan["userscripts"]],
                          [str((release_dir / name).resolve()) for name in tool.USCRIPT_NAMES])
-        base = "https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/"
+        base = "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/"   # clean 分叉：油猴脚本随本仓 Release 分发
         for name, url in zip(tool.USCRIPT_NAMES, (base + "zusage-mobile.user.js", base + "zusage-mobile.debug.user.js")):
             fields = self.userscript_header((release_dir / name).read_text(encoding="utf-8"))
             # 两变体各指最新正式 Release 的同名资产：调试版更新后仍是调试版
