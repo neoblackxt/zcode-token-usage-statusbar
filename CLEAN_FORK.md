@@ -298,7 +298,8 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
   # 用户侧：⚙ 面板「检查更新」→ 安装 → 按提示完全退出并重开 ZCode
   ```
 
-  CI（`.github/workflows/release.yml`）依次：预检 → `build` → `verify` → 构建油猴脚本 → `gh release create` →
+  CI（`.github/workflows/release.yml`）依次：预检 → `build` → `verify` → 分叉原则核对（对解包后的 ZIP 实物：零注入、
+  hook 不自动安装、缺省关守卫、随包文档不指向上游官方包）→ 构建油猴脚本 → `gh release create` →
   推进渠道清单 → 全新克隆验收 → 回填 sha256 到 `clean`。Release 创建之后每一步幂等，推送一律普通快进。
 
 - 上游 remote：`upstream`（ByteRax，只读）；分叉 remote：`origin`（neoblackxt，读写）。工作分支 `clean`，**升级一律 rebase 到上游 tag**（分叉提交线性重放，无 merge 提交；rebase 后历史改写，推分支必须 `--force-with-lease`）。

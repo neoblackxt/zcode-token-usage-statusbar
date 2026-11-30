@@ -13,7 +13,7 @@ description: "仅为当前 zcode-token-usage-statusbar 分叉（neoblackxt，cle
 |---|---|
 | 调用技能即授权「默认全链」，不再逐项询问 | **每个受保护动作单独授权**：推分支、推 tag、推渠道清单各问一次。用户级指令的 git-merge-push-guard 会拦截未授权的 push（授权 60 秒内有效，过期重问） |
 | 远程名 `fork`（双 push URL：GitHub + GitCode 镜像）、`origin`（xhwxt 上游，只读） | 只有 `origin`（`neoblackxt/zcode-token-usage-statusbar`，读写）与 `upstream`（`ByteRax/…`，只读，仅用于 fetch/rebase） |
-| `release_tool.py publish --dry-run / --publish`（建 draft、上传、核验、转正） | **不用 `publish`**。推 tag 触发 `.github/workflows/release.yml`：`build` → `verify` → 构建油猴脚本 → `gh release create`（直接正式发布，无 draft）→ 推进渠道清单 → 渠道消费者验收 → 回填 sha256 |
+| `release_tool.py publish --dry-run / --publish`（建 draft、上传、核验、转正） | **不用 `publish`**。推 tag 触发 `.github/workflows/release.yml`：`build` → `verify` → 分叉原则核对（ZIP 实物）→ 构建油猴脚本 → `gh release create`（直接正式发布，无 draft）→ 推进渠道清单 → 渠道消费者验收 → 回填 sha256 |
 | GitCode Release 镜像、`plugin-releases-gitcode` 渠道 | 不维护。没有 `gitcode` 远程，不设 `GITCODE_TOKEN`，不传 `--gitcode-repo` |
 | 渠道分支是全快照树，`channel-commit` 生成提交，旧克隆 `pull --ff-only` 验收 | 渠道分支 `plugin-releases` 是**孤儿单文件分支**，清单提交由 CI 在 Release 创建后自动完成（只改三字段）。见下节 |
 | 发版后创建并合并源码 PR 到默认分支 | 不做。源码就在 `clean` 分支上，tag 直接打在跟进提交上 |
@@ -83,7 +83,7 @@ python release_tool.py verify --repo neoblackxt/zcode-token-usage-statusbar \
 
 - Windows 上临时目录给绝对路径（`C:/Users/…/AppData/Local/Temp/…`）；Python 把 `/tmp` 解析到 `<当前盘>:\tmp`，`build` 会报 `[WinError 5] Access is denied: '\\tmp'`。
 - 按 [发布前检查](references/pre-publish-checks.md) 做 VERSION 代际检查、升级链验证（历史 tag 的解包器逐个校验新包）、重启要求判定。
-- **打包前核对分叉最高原则**（本仓特有，上游没有）：解包后的 ZIP 里 `hooks/prompt-submit.py` 只有 `emit("")`、`hooks/session-start.py` 不写 `additionalContext`、`overlay_install.py` 的 `run_hook` 体内没有安装/补桥/提示调用、自动行为缺省关守卫在位（六项：`plugin_auto_update`、`auto_compact_patch`、`cdp_debug_port`、`mobile_relay.enabled`、`pricing.fetch`、资源与性能中心总开关 `sysmonCfg.enabled`——最后一项在 ZIP 的 `overlay.js` 里：`zuRcDefaultCfg` 返回 `enabled: false`，`zuRcRegNormalize` 的兜底是 `dflt.enabled` 而不是写死的 `true`）。做法：`zipfile` 读出对应文件做字符串/AST 断言。上游新版本可能引入新的注入形态，rebase 时已按原则裁剪，发版前再核一遍实物。
+- **打包前核对分叉最高原则**（本仓特有，上游没有）：解包后的 ZIP 实物里 `hooks/prompt-submit.py` 只有 `emit("")`、`hooks/session-start.py` 不写 `additionalContext`、`overlay_install.py` 的 `run_hook` 体内没有安装/补桥/提示调用、自动行为缺省关守卫在位（六项：`plugin_auto_update`、`auto_compact_patch`、`cdp_debug_port`、`mobile_relay.enabled`、`pricing.fetch`、资源与性能中心总开关 `sysmonCfg.enabled`——最后一项在 `overlay.js` 里：`zuRcDefaultCfg` 返回 `enabled: false`，`zuRcRegNormalize` 的兜底是 `dflt.enabled` 而不是写死的 `true`）、随包文档不指向官方上游包。做法：`python scripts/release_fork_check.py --zip <包>`（零依赖，退出码 0/1；CI 在 `verify` 之后自动跑同一检查，`tests/test_release_fork_check.py` 用注入回归形态的变异包确认每项都拦得住）。上游新版本可能引入新的注入形态，rebase 时已按原则裁剪，发版前再核一遍实物；检查本身与 `tests/` 冲突时以 `tests/` 为准并修脚本，不放宽测试。
 
 ## 更新说明
 
@@ -107,7 +107,7 @@ python release_tool.py verify --repo neoblackxt/zcode-token-usage-statusbar \
 推 tag 后 `gh run list --repo neoblackxt/zcode-token-usage-statusbar --limit 3 --json status,conclusion,headSha,workflowName` 看 `release` workflow，`headSha` 必须是发布提交。CI 依次做：
 
 1. `sync_plugin.py --check` + 版本对齐 + 语法。
-2. `build`（`--repo ${{ github.repository }}`）→ `verify`。
+2. `build`（`--repo ${{ github.repository }}`）→ `verify`，随后 `scripts/release_fork_check.py` 对解包后的 ZIP 实物核对分叉原则（零注入、hook 不自动安装、缺省关守卫、随包文档不指上游）。
 3. `build_userscripts`，并校验脚本头指向本仓 Release。
 4. `gh release create`，资产四个：插件 ZIP、`release-manifest.json`、`zusage-mobile.user.js`、`zusage-mobile.debug.user.js`。
 5. 推进渠道清单：取 `plugin-releases` 远端 tip，`scripts/release_manifest_update.py channel` 只改 `version`/`source.url`/`source.sha256` 三处，普通快进推送。

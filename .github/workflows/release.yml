@@ -2,7 +2,7 @@ name: release
 
 # clean 分叉发布流水线：打 v* 标签（或手动输入版本号）→ 一致性预检 →
 # release_tool 构建（确定性 ZIP + release-manifest.json，仓库绑定本分叉）→
-# verify 复核 → 构建两份油猴脚本 → 创建带完整发布包的正式 GitHub Release →
+# verify 复核 + 分叉原则核对（ZIP 实物）→ 构建两份油猴脚本 → 创建带完整发布包的正式 GitHub Release →
 # 推进渠道清单（孤儿分支 plugin-releases）→ 渠道消费者验收 → 回填 sha256 到 clean。
 # ⚙ 面板的「GitHub 正式 Release（校验 ZIP 与 SHA256）」通道与更新日志卡片
 # 都以此 Release 为准——没有它，面板会报"尚无带完整发布包的正式 Release"。
@@ -80,6 +80,15 @@ jobs:
             --repo "${{ github.repository }}" \
             --zip "dist/zcode-token-usage-statusbar-v${{ steps.ver.outputs.version }}.zip" \
             --manifest dist/release-manifest.json
+
+      # clean 分叉：对真正要发出去的那个包核一遍分叉原则（零注入、hook 不自动安装、缺省关守卫、
+      # 随包文档不指向官方上游包）。源码由 tests/ 守护，这一步防「源码对、包不对」；失败发生在
+      # 创建 Release 之前，不产生任何对外的东西。
+      - name: 分叉原则核对（解包后的 ZIP 实物）
+        run: |
+          set -eu
+          python scripts/release_fork_check.py \
+            --zip "dist/zcode-token-usage-statusbar-v${{ steps.ver.outputs.version }}.zip"
 
       - name: 构建油猴脚本（正式版 + 调试版，按发布源码现建）
         run: |
