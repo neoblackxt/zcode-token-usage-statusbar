@@ -1058,7 +1058,7 @@ test('issue #452: mount diag reports track frame and pass counters', () => {
  * 产物级生命周期夹具完全不触碰 perf-observe）。观测已启动（PO / rAF / collect 定时器在手）后触发
  * __zusageDispose：observer disconnect、rAF 链断、collect 定时器清、再启动不产生双链。 */
 test('perf-observe dispose: observation handles torn down by __zusageDispose, restart stays single-chain', () => {
-  /* 夹具显式关掉总开关（2026-11-30 起默认开）：本例锁的是「关 → 开」的启动链，默认开的足迹见后面的 default-on 用例 */
+  /* 夹具显式关掉总开关（上游 2026-11-30 起默认开，clean 分叉缺省关）：本例锁的是「关 → 开」的启动链，缺省关的足迹见后面的 brand-new profile 用例 */
   const h = harness(seededLs(RC_MASTER_OFF_SEED)), cards = h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot();
   const frameIn = () => h.window.__zusageSysmon({ cpu: {}, mem: {}, disk: {} });
   frameIn();   // 帧入口先暴露 __zusageRc 门面（此时资源中心总开关关，观测未启）
@@ -1139,9 +1139,11 @@ test('perf-observe master off without a frame: the 600ms reconciliation tick alo
  * 00 分片顶层首载时注册表的 var 还没赋值，loadSysmonCfg 只能走 V1 归一化——返回只含 8 个 V1 键的新对象，
  * V2 键（总开关 enabled / 皮肤 / 范围 / 指标…）全被剥掉；zz-boot 顶层的升级块若拿这个对象去升级，V2 键就全回默认：
  * 每次热重注入 / 重启后总开关被打回关。本夹具整份求值 overlay.js，与热重注入是同一条启动链。 */
-/* 资源中心总开关 2026-11-30 起默认开：全新配置启动即带一条只读观测 rAF 链与采集定时器。锁实例基线（帧 / 观察器 /
- * 定时器计数）的既有用例显式关掉它；默认开的足迹与清理见「brand-new profile (default on)」一例。 */
+/* 资源中心总开关：上游 2026-11-30 起默认开，clean 分叉缺省关（分叉维护者同日决定）。锁实例基线（帧 / 观察器 /
+ * 定时器计数）的既有用例仍显式关掉它（与上游用例同形，不依赖缺省值）；缺省关的足迹与清理见
+ * 「brand-new profile (clean fork: off by default)」一例。 */
 const RC_MASTER_OFF_SEED = { 'zusage3.sysmonCfg': JSON.stringify({ schemaVersion: 2, enabled: false }) };
+const RC_MASTER_ON_SEED = { 'zusage3.sysmonCfg': JSON.stringify({ schemaVersion: 2, enabled: true }) };
 function seededLs(seed) {
   const store = new Map(Object.entries(seed));
   return { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); }, removeItem: (k) => { store.delete(k); },
@@ -1155,12 +1157,12 @@ function findSettingsPanel(root) {   // 设置面板：挂了 change 监听、�
   return withChange.find((e) => /zusage-panel/.test(e.className || '') || (e.classes && e.classes.has('zusage-panel'))) || null;
 }
 
-test('config survives injection: a v2 config saved before the switch existed migrates to on and keeps every V2 key', () => {
+test('config survives injection: a v2 config saved without the enabled key stays off (clean fork default) and keeps every V2 key', () => {
   const ls = seededLs({ 'zusage3.sysmonCfg': JSON.stringify(V2_SAVED) });
   const h = harness(ls); h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot();
   const cfg = h.window.__zusageRc.cfg();
   assert.equal(cfg.schemaVersion, 2);
-  assert.equal(cfg.enabled, true, 'v2 config without the enabled key migrates to on');
+  assert.equal(cfg.enabled, false, 'v2 config without the enabled key → clean fork default (off); upstream migrates it to on');
   assert.equal(cfg.skin, 'A', 'skin survives the boot chain');
   assert.equal(cfg.activeScope, 'plugin');
   assert.equal(cfg.metrics.gpu, true, 'metrics beyond the V1 three survive');
@@ -1179,20 +1181,29 @@ test('config survives injection: an explicit enabled stays exactly as saved (tru
   }
 });
 
-test('a brand-new profile starts with the resource center on (default since 2026-11-30); the facade master() reports what it actually set', () => {
-  const h = harness(); h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot();
-  assert.equal(h.window.__zusageRc.cfg().enabled, true, 'no saved config: on by default');
-  assert.equal(h.window.__zusageRc.master(0), false, 'master(0) returns the resulting state');
+test('a brand-new profile starts with the resource center off (clean fork default; upstream: on since 2026-11-30); the facade master() reports what it actually set and the choice persists', () => {
+  const ls = seededLs({});
+  const h = harness(ls); h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot();
+  assert.equal(h.window.__zusageRc.cfg().enabled, false, 'no saved config: off by default');
+  assert.equal(h.window.__zusageRc.master(), false, 'master() without arguments only reads and leaves the switch off');
   assert.equal(h.window.__zusageRc.cfg().enabled, false);
   assert.equal(h.window.__zusageRc.master(1), true, 'master(1) returns the resulting state');
   assert.equal(h.window.__zusageRc.cfg().enabled, true);
+  assert.equal(JSON.parse(ls.dump()['zusage3.sysmonCfg']).enabled, true, 'the explicit choice is persisted');
   h.window.__zusageDispose();
+  /* 打开过的人重新注入（热重载 / 重启走同一条启动链）：仍然开着——缺省关只影响没存过这个键的配置 */
+  const h2 = harness(ls); h2.setPanes(['a'], { toolbar: true }); h2.inject(); h2.boot();
+  assert.equal(h2.window.__zusageRc.cfg().enabled, true, 're-injection keeps the switch that was turned on');
+  assert.equal(h2.window.__zusageRc.master(0), false, 'master(0) returns the resulting state');
+  assert.equal(h2.window.__zusageRc.cfg().enabled, false);
+  h2.window.__zusageDispose();
 });
 
-/* 默认开（2026-11-30）的产品级足迹：全新配置启动后，不等帧、只走一拍 600ms 对账，只读观测即启动——实例帧之外恰好多
- * 一条观测 rAF 链；周期定时器仍只有既有六个桌面循环（资源中心分片不使用 setInterval）；代际清理后帧 / 定时器 /
- * 观察器 / 监听 / 浮层 DOM / window 句柄全部归零。 */
-test('brand-new profile (default on): one observation rAF chain beyond the instance frames, and dispose leaves nothing behind', () => {
+/* clean 分叉缺省关（上游 2026-11-30 起缺省开）的产品级足迹：全新配置启动并走过一拍 600ms 对账后，只读观测不启动、
+ * 没有观测 rAF 链——帧数恰是实例帧；显式打开后不等帧、只走一拍对账观测即启动，实例帧之外恰好多一条观测 rAF 链，
+ * 关掉即拆、再开仍是单链。周期定时器在「开着」与「关着」时相等且仍是既有六个桌面循环（资源中心分片不使用
+ * setInterval，只加自续约的 timeout）；代际清理后帧 / 定时器 / 观察器 / 监听 / 浮层 DOM / window 句柄全部归零。 */
+test('brand-new profile (clean fork: off by default): no observation chain until switched on; one chain while on; dispose leaves nothing behind', () => {
   /* 用普通挂载形态：卡内挂载形态下夹具的 insertBefore 会退化成 appendChild（不从旧父节点摘除），「body 残留」在该形态是夹具假象 */
   const h = harness(), cards = h.setPanes(['a', 'b']); h.inject(); h.boot();
   const now = fakeClock(h, 1000000);
@@ -1200,16 +1211,20 @@ test('brand-new profile (default on): one observation rAF chain beyond the insta
   assert.equal(inst, 2);
   now.v += 600; h.tick();
   now.v += 1100;   // 门面 perf() 快照有 1 秒缓存：读之前把钟拨过缓存期
-  assert.equal(h.window.__zusageRc.perf().started, true, 'observation runs on a brand-new profile without any frame');
-  assert.equal(h.frames.size, inst + 1, 'instance frames + exactly one read-only observation rAF chain');
+  assert.equal(h.window.__zusageRc.perf().started, false, 'observation is not started on a brand-new profile (off by default)');
+  assert.equal(h.frames.size, inst, 'no observation rAF chain by default: only the instance frames');
   /* 基线区间定时器（fork/main 的 F-01 之后）= 每实例一条 100ms（updateLive）与一条 600ms（heavy）+ 一条进程级 600ms（协调器）；
    * 速率扫描已改消息流观察器、轮播默认关闭不再挂 65ms 区间。资源中心只加自续约的 timeout（采集 / 顶栏同步 / 启动扫描），
    * 不加 interval——所以「开着」与「关着」的区间定时器数必须相等，且关着时恰是上面这份基线 */
-  const intervalsOn = [...h.timers.values()].filter((t) => t.interval).length;
-  now.v += 600; h.window.__zusageRc.master(0); h.tick();
   const intervalsOff = [...h.timers.values()].filter((t) => t.interval).length;
   assert.equal(intervalsOff, 2 * inst + 1, 'baseline desktop interval timers with the resource center off');
+  now.v += 600; h.window.__zusageRc.master(1); h.tick();
+  assert.equal(h.frames.size, inst + 1, 'switched on: instance frames + exactly one read-only observation rAF chain');
+  now.v += 1100;
+  assert.equal(h.window.__zusageRc.perf().started, true, 'observation runs once switched on, without any frame');
+  const intervalsOn = [...h.timers.values()].filter((t) => t.interval).length;
   assert.equal(intervalsOn, intervalsOff, 'the baseline desktop loops are still the only interval timers');
+  now.v += 600; h.window.__zusageRc.master(0); h.tick();
   assert.equal(h.frames.size, inst, 'master off: the observation chain is torn down');
   now.v += 600; h.window.__zusageRc.master(1); h.tick();
   assert.equal(h.frames.size, inst + 1, 'master back on: single chain again, no double chain');
@@ -1277,13 +1292,14 @@ test('perf-observe track mark counts only real-run frames, idle-gated frames are
 
 /* v500：资源中心的 dispose 包装恒为链顶，03 分片「链顶是自己才删句柄」的 O8 自删因此失效——由包装复刻
  * 同款自删；__zusageRc 诊断句柄随代际摘除，不把旧代闭包留在 window 上。
- * 2026-11-30 起总开关默认开：观测一启动，perf-observe 的 zuPerfDisposeChain 又包在 rcDispose 之上成为链顶，
- * 它同样要复刻自删（此前没有——默认关时这条路只有手动开过资源中心的用户才走到）。两种链顶各验一遍。 */
+ * 观测一启动，perf-observe 的 zuPerfDisposeChain 又包在 rcDispose 之上成为链顶，它同样要复刻自删（上游 2026-11-30 起
+ * 总开关默认开，这条路在它是默认路径；clean 分叉缺省关，默认配置下链顶是 rc 包装，只有显式打开过的用户才走到 perf
+ * 包装）。两种链顶各验一遍。 */
 test('v500 dispose removes the eight window handles again and drops __zusageRc (chain top: perf wrapper when on, rc wrapper when off)', () => {
   const HANDLES = ['__zusageDispose', '__zusageUpdate', '__zusagePluginUpdate', '__zusagePluginResult', '__zusageGitState',
     '__zusageDeliverTurnText', '__zusageSidWs', '__zusagePaneScopes'];
-  for (const [label, ls, topOwner] of [['default on', null, 'zuPerfStop'], ['master off', seededLs(RC_MASTER_OFF_SEED), 'zuRcDispose()']]) {
-    const h = ls ? harness(ls) : harness(); h.setPanes(['a']); h.inject(); h.boot();
+  for (const [label, ls, topOwner] of [['master on', seededLs(RC_MASTER_ON_SEED), 'zuPerfStop'], ['default off (clean fork)', seededLs({}), 'zuRcDispose()']]) {
+    const h = harness(ls); h.setPanes(['a']); h.inject(); h.boot();
     h.window.__zusageSysmon({ cpu: {}, mem: {}, disk: {} });
     assert.ok(h.window.__zusageRc, label + ': facade registered before dispose');
     assert.equal(typeof h.window.__zusageDispose, 'function');

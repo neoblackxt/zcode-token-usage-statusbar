@@ -1,17 +1,18 @@
 # clean 分叉：去入侵化改造说明
 
-本分叉基于上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) **v1.5.21**（tag `v1.5.21`，commit `d827ec0`），分支 `clean`——升级方式为 **rebase**（分叉提交线性重放在上游 tag 之上，不产生 merge 提交）。清单版本号保持 `1.5.21`（release_tool 强制**严格三段 SEMVER**——补丁位第四段如 `1.5.16.1` 会被拒；与上游同版本可原地替换、不触发插件管理器升级提示，分叉自身的功能演进如 v305（§五）直接叠在当前版本号上，升级走 §六的手动同步流程）；分叉身份由 `clean` 分支、README 横幅与本文件承载。
+本分叉跟随上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的正式 tag（当前基线 **v1.5.27**），分支 `clean`——升级方式为 **rebase**（分叉提交线性重放在上游 tag 之上，不产生 merge 提交）。版本号与上游同号（`release_tool` 强制**严格三段 SEMVER**——补丁位第四段如 `1.5.16.1` 会被拒；与上游同版本可原地替换、不触发插件管理器升级提示）。发版走本仓 CI：推 tag 后自动构建并创建 GitHub Release，用户在 ⚙ 面板「检查更新」升级（见 §六）；分叉身份由 `clean` 分支、README 横幅与本文件承载。
 
 目标：**完整保留状态条/用量统计/额度显示等功能，消灭一切未经显式同意的"自动行为"**——
-不向模型上下文注入任何文字、不自动修改客户端文件、不自动联网检查更新、不自动打引擎补丁。
+不向模型上下文注入任何文字、不自动修改客户端文件、不自动联网检查更新、不自动打引擎补丁、
+不默认开启后台采集与观测。
 功能本身都还在，只是全部改为**显式开启**。
 
 本目标已固化为仓库最高规范：[AGENTS.md](AGENTS.md) 首节「分叉最高原则：上下文零入侵」——
 对本仓库工作的任何人（含 AI 助手）具有约束力，与上游合并冲突时按该原则裁剪。
 
-## 一、改造清单（相对上游 v1.5.21）
+## 一、改造清单（相对上游同版本；基线 v1.5.27）
 
-| # | 行为 | 上游 v1.5.21 | clean 分叉 | 实现位置 |
+| # | 行为 | 上游 | clean 分叉 | 实现位置 |
 |---|---|---|---|---|
 | 1 | SessionStart 未注入时自动安装（改 app.asar，恒开无开关） | 无条件自动装 | **不装**，仅 stderr 日志提示 `/install-overlay` | `overlay_install.py` `run_hook()` |
 | 2 | SessionStart 已注入时自动补渲染桥（改 asar 内 renderer 资产） | 每次会话自动补 | **不动**，补桥仅经显式安装命令 | 同上 |
@@ -25,33 +26,56 @@
 | 10 | macOS 待更新包预注入（v1.5.11 引入；**上游 v339（v1.5.17）已整体废除**：预注入改写 zip 会破坏 Squirrel 按官方 Content-Length 拉流导致更新静默失败，issue #298） | ~~缺省开~~ → v339 起机制不存在，改为**按账本清理自愈**（`undo_zip`：只删旧版本插件改写过的坏包让宿主重下官方字节，无记录 zip 绝不碰，恒开且 `pending_zip_patch:false` 不再跳过） | **采纳上游 v339 形态**：清理只触碰本插件自己旧版改写过的文件（账本 sha256 对账），属卸载还原同款纠错而非新注入面；分叉原「缺省关」门控随机制废除而消亡，config 键已从 example 移除 | `pending_zip_patch.py`、`inject-main.cjs` v339 段 |
 | 11 | SessionStart 孤儿待收尾包自愈（v1.5.12 新增：合法 pending 且监控实例锁空闲时自动补拉静默收尾监控，issue #228） | 缺省开（`run_hook` st 分支无条件调用） | **不接线**：`_revive_orphan_pending` 函数保留（附分叉注释）但 `run_hook` 不调用——孤儿待收尾包的恢复路径是重跑 `/install-overlay`（显式链自带 pending 复用与监控拉起） | `overlay_install.py` |
 | 12 | CDP 本机调试口（v1.5.13 新增：loader 顶层给宿主 appendSwitch `--remote-debugging-port=9229`，为实机调试/自动化 QA 用——插件运行时代码零消费方） | 缺省强开（仅 env `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 或用户显式端口可免） | **缺省关**（`cdp_debug_port === true` 才补开）：默认为本机全部进程打开可读控 ZCode 窗口的控制通道不可接受；env 逃生口与用户显式端口优先级保留 | `inject-main.cjs` |
+| 13 | Zero-Patch 纯原生模式的运行说明（v1.5.27 新增：`app.asar` 不可写或已豁免、未注入时，hook 每插件版本一次向 `additionalContext` 注入运行模式说明，并指示模型「在下一条最终回复正文第一行用引用块原样告知用户」） | 注入 | **不定义、不输出、不记账**：运行模式只经 `/zusage-doctor` 的 `[INFO]` 行与 stderr 呈现；纯原生模式下扩展、`token_usage` MCP、`/usage`、`/context`、`/zusage-doctor` 照常可用 | `overlay_install.py`、`tests/test_zero_patch_mode.py` |
+| 14 | 资源与性能中心总开关（v1.5.27；上游 2026-11-30 起默认开：启动即挂顶部组件、按 5 秒档采样系统资源、做只读 lagfix 扫描） | 缺省开（缺键按开） | **缺省关**：⚙「资源与性能中心 → 启用资源与性能中心」显式打开才运行，打开过的保留；关闭时不采样、不挂组件、不扫描。它不联网，改默认的理由是「默认就在跑的自动行为一律改显式」，同 `auto_compact_patch` / `cdp_debug_port` | `src/overlay/05-resmon-registry.js`（`zuRcDefaultCfg`，归一化兜底同源） |
+
+分叉里还有一个**随之而来的限制**（不是独立改造项）：上游 v1.5.26 的「请求抓包」（上下文浏览器的可选项，记录发给模型的系统提示词与工具定义）挂在引擎补丁的 prologue 上，而分叉的引擎补丁缺省关（#7）——要抓包须先显式开启「自动压缩上下文阈值注入」让引擎补丁装上，再在上下文浏览器里打开抓包（运行目录 `req-capture.json` 的 `enabled:true`）。两步都是显式动作。
 
 未改动的已披露行为（有意保留，见第三节审计）：
 
 - **额度查询缺省开**（`quota_enabled`/`reset_badge_enabled`）：解密宿主自身加密的 OAuth 凭据，
   只发往各厂商自己的官方域名（逐适配器核对，发前有域名白名单校验）。这是状态条的显示功能本体，
-  不属于上下文注入/客户端修改/自动更新，故保留缺省开；不想要可在 ⚙ 面板关闭对应开关。
-- **运行时目录热同步**（SessionStart 把 17 个运行时文件同步到 `~/.zcode/zcode-token-usage-statusbar/`）：
+  不属于上下文注入/客户端修改/自动更新，故保留缺省开；不想要可在 ⚙ 面板关闭对应开关。未做实机验证的额度源
+  上游自 v1.5.27 起改为默认关闭（带「实验性」徽标），分叉随上游。
+- **运行时目录热同步**（SessionStart 把插件运行时文件同步到 `~/.zcode/zcode-token-usage-statusbar/`）：
   只写插件自身目录，不碰客户端；这是已装状态条接收更新的通道，保留。
 - **渲染层热更新**（overlay.js mtime 变化 5s 内重注入，`hot_reload:false` 可关）：本地资产，保留。
+- **增强历史默认落盘**（上游 v363 起）：「在本机保存增强历史」缺省视为开启，只写运行目录的
+  `enhance-history.json`，无外发；显式关闭后仅内存保留（分叉随上游，同 `answer_rate_line` 的处理）。
+- **诊断日志默认关**（上游 v1.5.27 起）：`config.json` 显式 `"diag": true` 才写 `diag-N.json`。
 
 ## 二、配置速查（`~/.zcode/zcode-token-usage-statusbar/config.json`）
 
 | 键 | 上游缺省 | clean 缺省 | 作用 |
 |---|---|---|---|
 | `answer_rate_line` | `true` | `true`（**已与上下文注入解耦**） | 只控制前端"回答末尾统计行"（纯 UI、确定性渲染）；上游此键同时控制 hook 注入速率背景行，clean 分叉的 hook 无条件零注入，本键怎么设都不影响上下文 |
-| `plugin_auto_update` | `true` | **`false`** | 后台自动检查+安装新版本（GitHub/GitCode Release，SHA256 校验） |
+| `plugin_auto_update` | `true` | **`false`** | 后台自动检查+安装新版本（本仓 GitHub Release，SHA256 校验；分叉不发 GitCode 镜像） |
 | `auto_compact_patch` | `true` | **`false`** | 给客户端内置引擎打自动压缩阈值补丁（改 `glm/zcode.cjs`） |
 | `hot_reload` | `true` | `true` | overlay.js 热更新（本地） |
 | `quota_enabled` / `reset_badge_enabled` | `true` | `true` | 额度/重置卡查询（凭据只发各厂商官方域） |
 | `pricing.fetch` | `true` | **`false`** | 费用预估在线同步（每 12h 拉 models.dev 价表与汇率；关闭时用内置价表离线计算，无汇率显示 $） |
 | `cdp_debug_port` | `true` | **`false`** | CDP 本机调试口 `127.0.0.1:9229`（实机调试/QA 用；插件自身功能不需要它。开启后同机本地进程可读控 ZCode 窗口；env `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 仍优先关闭） |
+| 资源与性能中心总开关（⚙ 面板设置，存渲染端偏好 `zusage3.sysmonCfg`，不在 `config.json`） | 开 | **关** | 系统 / ZCode 应用 / 插件三范围资源采样、顶部组件与只读观测；⚙「资源与性能中心 → 启用资源与性能中心」显式打开（v1.5.27 起，改造表 #14） |
 
 安装/卸载状态条：`/install-overlay`、`/uninstall-overlay`（clean 分叉中前者是唯一安装入口，
 后者会还原全部客户端修改包括引擎补丁）。旧键 `plugin_auto_install_overlay` 与环境变量
 `ZUSAGE_PLUGIN_AUTO_INSTALL` 在上游 v1.5.7 起已失效，clean 分叉中无对应行为可开关。
 
-## 三、安全审计结论（v1.5.9 全量 2026-11-01 + v1.5.10~v1.5.21 增量）
+## 三、安全审计结论（v1.5.9 全量 2026-11-01 + v1.5.10~v1.5.27 增量）
+
+**v1.5.22~v1.5.27 增量（2026-11-21~30 随各版 rebase 复核）**：①**额度与增强链扩张**（千问 Token Plan 设备码登录、
+Ollama Cloud、StepFun Step Plan、团队套餐下的提示词增强计费、峰谷倍率徽标）——查询只发各厂商官方域；设备码登录与
+「增强提示词」都是显式动作；上游 v1.5.27 把未实测的额度源改为默认关闭，分叉随上游；②**ZCode 原生扩展**「上下文洞察」
+「上下文组成」与 `/context` 命令（v1.5.26，界面移植自 dsh-context）——经插件清单由宿主作为扩展加载（不走 asar 注入），
+数据来自本地用量库；③**请求抓包**（v1.5.26，可选）——挂在引擎补丁 prologue 上、`req-capture.json` 的 `enabled:true`
+才记，只落系统提示词与工具定义（不落消息正文与凭据）；分叉里引擎补丁缺省关，所以要两步显式动作才生效（见第一节末）；
+④**Zero-Patch 纯原生模式**（v1.5.27）——降级为不注入客户端的形态本身采纳，其 hook 注入与「转述」指令被裁掉
+（改造表 #13）；⑤**资源与性能中心**（v1.5.27）——本地读（性能计数器 / WMI / `app.getAppMetrics`），无网络接口；
+总开关缺省翻为关（改造表 #14）；⑥**手机远控脚本改随 Release 分发**、油猴脚本更新地址指向本仓 Release 资产
+（原指向本仓 raw）；⑦Git 状态格按文件变动自动刷新（本地文件监听）、点击打开宿主 Git 面板、子代理窗格统计行、
+轮播实时速度（轮播本身默认关）、统计增量汇总（上游 `_IncrState`，分叉采纳并并入翻转检测）——全部本地读 / 渲染。
+结论：**无新增默认开行为面**（上游 v1.5.27 新增的「资源中心默认开」已被分叉翻回关）、**无新外发端点**
+（新增额度源均为各厂商官方域且多数默认关）。
 
 四个独立审计覆盖全部运行时代码（更新/加载器链、凭据与数据流向、安装/补丁链、渲染层载荷
 overlay.js），**均未发现恶意代码**；v1.5.10 增量（token_pricing 费用链、v208 更新红点、
@@ -204,8 +228,9 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
     凭据仅驻内存；
   - 诊断文件 `diag-N.json` 含会话 id 摘要（本地，`diag:false` 可关），显式排除凭据类键。
 
-## 四、测试状态（2026-11-19，Windows 本机，v1.5.21 + v305/v375 融合基线）
+## 四、测试状态（Windows 本机；各版数字按时间留档）
 
+- **v1.5.27 跟进后的全量（2026-11-30）**：`python -B scripts/check_all.py` 一遍跑完——语法 7 项、构建与副本一致性 6 项、油猴脚本构建 1 项全过；Python 1781 项 0 失败（59 项按环境跳过）；Node 3800 项只剩 2 条既有环境红（真机 Chrome 无头夹具族的宽度探针两条，自 v1.5.24 基线起就红，与改动无关），新红 0。分叉本轮新增/改写的契约：资源中心默认关（注册表 + 整源启动链）、随包文档不得指向上游包或渠道、安装文案不得出现上游/GitCode 地址、`/zusage-doctor` 不承诺自动安装。顺带修掉一处分叉自己的测试缺口：上游 v1.5.22 新增的两个千问额度源沙箱没有给分叉 `inject-main.cjs` 顶层的 `https`/`net`/`tls` 依赖放行，从那时起一直红着、被当成环境红记在基线里。
 - **v1.5.21 零回归证明**：Python 全量 fork 1283 项 2 失败 vs pristine v1.5.21 对照 1235 项
   10 失败——fork 失败集（memory_db、WMI spawn）为对照失败集的**真子集**，fork-only 空。
   Node 全量 fork 2344 项 97 失败 vs 对照 2342 项 97 失败，**失败清单名单级一致**
@@ -230,7 +255,13 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
 - **本机跑 updater 系测试的前置条件**：`python3` 必须是真实解释器。Windows 的 Microsoft Store `python3` 执行别名存根会导致跨进程锁永不就绪 → 批量失败与挂起（此前以在 miniforge env 目录复制 `python3.exe` 解决，删除该文件即回滚）。
 - 分叉侧所有与"默认值/注入语义"相关的测试已翻转为新契约，auto 流程用例一律显式 `plugin_auto_update: true` / `pending_zip_patch: true` 前提（被测行为不变，只显式化原来隐式依赖的默认开）。教训沉淀：**文档类改动也要跑相关契约测试**——v1.5.10 的 f672dcc 改了 install-overlay.md 却未跑 `test_restart_notice`，漏掉一处 assertIn 横幅断言，v1.5.11 全量跑才暴露（本次已反转补齐）。
 
-## 五、v305 大库 serve 增量维护（2026-11-12，版本号保持 1.5.16）
+## 五、v305 大库 serve 增量维护（2026-11-12，版本号保持 1.5.16）——**已退役**
+
+> **2026-11-30（v1.5.27 跟进）退役**：上游自带的增量引擎 `_IncrState`（v1.5.26 引入、v1.5.27 扩展）覆盖了同一问题，
+> 分叉改为直接采纳上游实现，只保留一处补丁——上游 `sync()` 的失效清单不含 UPDATE，请求完成把 running 行改成
+> completed 时 rowid / 行数 / 锚点都不变，生成期间刷新过的那一轮要等 5 分钟重建周期才进各数据面；分叉在其合并
+> 探针里并入「翻转窗口内已终态行数」一个标量，变化即走既有重建路径。v305 的状态机与 `_turn_rate_sql` SQL 下推
+> 一并删除；`zusage.py` 相对上游只剩三处自有改动（见 AGENTS.md §6）。本节以下内容保留作历史记录。
 
 **问题**：6.7GB 用量库（`part` 正文 4.9GB + `message` 0.77GB）上，`zusage.py serve` 常驻进程活跃期占 60~92% 单核致系统卡顿。归因：单帧快照 2.84s（492 次 SQL、74,832 行过 Python）> 泵最小间隔 1.5s → 连续饱和；上游 1.5.15→1.5.16 对查询链零改动，与版本无关（py-spy/cProfile 实测定位）。
 
@@ -250,31 +281,28 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
 
 ### 上游更新通知与升级流程
 
-- **通知渠道**：在 GitHub 上游仓库 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 页面点 **Watch → Releases only**，上游每发正式版会收到 GitHub 通知/邮件。本分叉的插件自身不检查更新（自动更新缺省关），也不会产生任何更新提示——这是有意设计。
-- **⚠ 宿主插件管理器的"有更新"是陷阱，别点**：上游发布新版本且本机市场刷新后，ZCode 插件管理器会提示"有更新"并允许一键更新——**接受它会把官方包覆盖进缓存安装目录，自动安装、上下文注入等全部入侵行为随之回归**。把这个提示仅当作"上游有新版了"的信号，升级一律走下面的分叉流程。
-- **升级流程**（本地安装目录为插件管理器缓存里的版本目录，如
-  `~/.zcode/cli/plugins/cache/zusage-marketplace/zcode-token-usage-statusbar/1.5.4/`）：
+- **通知渠道**：在 GitHub 上游仓库 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 页面点 **Watch → Releases only**，上游每发正式版会收到 GitHub 通知/邮件。本分叉的插件自身不后台检查更新（自动更新缺省关），也不会产生任何更新提示——这是有意设计；想知道有没有新版，在 ⚙ 面板点「检查更新」（这一下是显式联网，只访问本仓的 GitHub Releases）。
+- **本分叉的更新来源只有本仓的 GitHub Release**：⚙「检查更新」经插件自带更新器查 `neoblackxt/zcode-token-usage-statusbar` 的 Releases，下载后做 SHA256 校验。宿主插件管理器读的是本仓的渠道分支 `plugin-releases`（见下）。两者都只会拿到分叉自己的包；分叉不发 GitCode 镜像，也不建议把任何上游官方包的安装口令贴给 ZCode——官方包自带自动安装、上下文注入等本分叉去掉的行为。
+- **升级流程**（维护者视角；每个推送动作单独授权，细节与逐项验收见 [发布技能](.zcode/skills/zcode-github-release/SKILL.md)）：
 
   ```bash
   cd <本仓库检出目录>
   git fetch upstream --tags
-  git branch clean-pre-vX.Y.Z clean        # 留本地备份 ref
-  git rebase vX.Y.Z clean                  # 冲突按 AGENTS.md 首节原则裁剪，不按上游
-  # 版本号对齐（3 份 manifest 的 version 字段与上游同号）；四套检查全绿后：
-  python sync_plugin.py --check
-  node --test tests/*.test.cjs --test-timeout=30000
-  python -B -m unittest discover -s tests -p 'test_*.py'
-  # 发布（rebase 改写历史，推送一律 force-with-lease）：
-  git push --force-with-lease origin clean clean:plugin-releases
-  git tag -fa vX.Y.Z -m "发布说明……" clean && git push -f origin vX.Y.Z   # 触发 release CI
-  # 覆盖缓存目录（保留目录名不变，管理器登记不受影响）：
-  rm -rf "<缓存版本目录>"/* && cp -r plugins/zcode-token-usage-statusbar/. "<缓存版本目录>"/
-  python "<缓存版本目录>/overlay_install.py" sync    # 更新运行时目录
-  # 最后：更新 installed_plugins.json 里该插件的 version 字段，完全退出 ZCode 并重开
+  git branch backup-clean-pre-vX.Y.Z clean          # 留本地备份 ref
+  git rebase <上游 tag vX.Y.Z> clean                 # 冲突按 AGENTS.md 首节原则裁剪；纪律见其 §0「rebase 纪律」
+  # 版本号对齐（两份 plugin.json 与根 marketplace.json）；全量测试与各 --check 通过后：
+  git push --force-with-lease origin clean           # 单独授权
+  git tag -a vX.Y.Z -m "vX.Y.Z：<一句话>" <本仓提交>  # 先删掉 fetch 带来的上游同名 tag，再核实指向
+  git push origin vX.Y.Z                             # 单独授权；触发 release CI
+  git pull --ff-only origin clean                    # 拿回 CI 追加的 sha256 回填提交
+  # 用户侧：⚙ 面板「检查更新」→ 安装 → 按提示完全退出并重开 ZCode
   ```
 
-- 上游 remote：`upstream`（ByteRax）；分叉 remote：`origin`（neoblackxt）。工作分支 `clean`，**升级一律 rebase 到上游 tag**（分叉提交线性重放，无 merge 提交；rebase 后历史改写，推送必须 `--force-with-lease`）。
-- **本机市场注册已指向分叉**：`~/.zcode/cli/plugins/known_marketplaces.json` 中 `zusage-marketplace` 的 `source.url` 改为 `https://github.com/neoblackxt/zcode-token-usage-statusbar.git`（ref 仍为 `plugin-releases`；原值备份在同目录 `known_marketplaces.json.bak-*`）。分叉的 `plugin-releases` 分支必须与 `clean` 同步（宿主市场与插件更新器都从它拉取）：**每次升级后执行 `git push --force-with-lease origin clean clean:plugin-releases`**。这样 ⚙ 面板与宿主插件管理器的"更新"永远拉分叉的 clean 代码，不会误更新到上游官方包。
+  CI（`.github/workflows/release.yml`）依次：预检 → `build` → `verify` → 构建油猴脚本 → `gh release create` →
+  推进渠道清单 → 全新克隆验收 → 回填 sha256 到 `clean`。Release 创建之后每一步幂等，推送一律普通快进。
+
+- 上游 remote：`upstream`（ByteRax，只读）；分叉 remote：`origin`（neoblackxt，读写）。工作分支 `clean`，**升级一律 rebase 到上游 tag**（分叉提交线性重放，无 merge 提交；rebase 后历史改写，推分支必须 `--force-with-lease`）。
+- **渠道分支 `plugin-releases` 是孤儿单文件分支**（2026-11-23 重构，维护者两次裁定保持）：只有根目录的 `marketplace.json`，不含源码，与 `clean` 没有共同历史。宿主插件管理器登记 `{"source":"git","url":<本仓>,"ref":"plugin-releases"}`，在登记或刷新市场时读取它。发版后由 CI 在它的远端 tip 之上追加一个只改 `version` / `source.url` / `source.sha256` 的提交（普通快进）；**不要再像早期那样 `git push origin clean:plugin-releases`**——那会把源码快照推进渠道分支，等于换根。已安装用户的日常更新走 ⚙「检查更新」（插件更新器按 GitHub Releases 查新），不读渠道分支。本机宿主市场登记指向本仓（`~/.zcode/cli/plugins/known_marketplaces.json` 的 `zusage-marketplace`，原值备份在同目录 `known_marketplaces.json.bak-*`）。
 - **上游引用处置记录**（2026-11-02 扫描全仓；2026-11-03 随 v1.5.10 rebase 复核；
   2026-11-09 随 v1.5.13 rebase 复核——上游重写的更新来源行/更新日志链接再次引入的
   `gitcode.com` 字串仍全部是「来源显示/URL 解析/跳转校验」，无一处安装引导口令，
@@ -334,6 +362,16 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
   静默换成上游正文（本轮首跑即误用，靠后续冲突里 HEAD 侧出现上游横幅文案检出，
   `git rebase --abort` 后重来）。版本对齐提交顺带清掉上游 v1.5.15 已删除的 Web 旁挂版
   全部文档引用（README×3 各 3 处）并把插件 README 新增 ByteRax 文档链接重定向到分叉。
+  v1.5.22~v1.5.27 rebase 实录（2026-11-21~30）：每版以**上游 tag** 为基点重放分叉提交，版本号对齐与分叉跟进各为一个
+  提交。纪律本身收在 AGENTS.md §0「rebase 纪律」，这里只记结论：①冲突块逐侧取舍，不整文件取 fork 终态——
+  v1.5.22 首轮循环对 59 个文件整体回退了 fork 终态，把上游对同一文件的改动一并退回；v1.5.23 的 06 分片因此
+  丢过 38 代台账；v1.5.24 两次尝试因同一错误回滚重做；②重放后 `git diff --name-status <上游基点> HEAD` 应恰为
+  有意差异集，再跑全量测试——git 自动合并只保证文本接得上，不保证接口对得上（v1.5.27：`_sub_item` 取了上游版
+  而它的数据方是 fork 版，14 例 `int has no len`；`_proj_untouched` 按 3 元组缓存键写、上游 v502 改成 2 元组，
+  探测静默短路）；③manifest 的 `packageLayout.files` 以新基点为准（v1.5.27 曾带回上游已删文件的幽灵条目）；
+  ④上游重构掉 fork 所守的行为面时，旧分叉用例随上游删、再在上游新测试上按分叉契约逐条反转（v1.5.27：v305
+  状态机让位给上游 `_IncrState`，见 §五）。v1.5.27 跟进里的分叉决定：Zero-Patch 提示裁剪（#13）、资源中心
+  默认关（#14）、`.zcode/rules/` 废弃（AGENTS.md 为唯一事实来源）、发版改为 CI 全链（§六）。
   v1.5.21 rebase 实录（2026-11-19）：29 个分叉提交一次重放（基线 aba185d → d827ec0，
   上游 74 提交 +36k/-5k 行，含头号预告项 b917e45 手机远控中继与 #375 架构减负分片化）。
   stop 分布：a50a624 基础提交 7 文件（README/manifests/config --theirs 链内自愈；

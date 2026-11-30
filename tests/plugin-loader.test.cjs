@@ -229,6 +229,7 @@ test('quota source token edit for qianwen drops the stale device-login expiry an
       if (id === "fs") return mockFs;
       if (id === "url") return require("url");
       if (id === "crypto") return require("crypto");
+      if (id === "https" || id === "net" || id === "tls") return require(id);   // clean 分叉：更新器代理隧道 require
       if (id === "child_process") return { spawn: () => { throw new Error("no spawn"); }, execFile: (c, a, o, cb) => { acknowledgements.push({ args: a }); cb(null); } };
       if (id === "./plugin-updater.cjs") return { createUpdater: (o) => { o.notify(status); return { request: async () => {}, tick: async () => {}, status: () => status }; }, updateConfig: async () => {} };
       /* 缺 resolveQuotaPaths 时 createQuotaClientInstance 在装配前就抛、quotaClient 恒为 null——
@@ -296,6 +297,7 @@ test('turning the quota switch off cancels an in-flight qianwen sign-in; while o
       if (id === "fs") return mockFs;
       if (id === "url") return require("url");
       if (id === "crypto") return require("crypto");
+      if (id === "https" || id === "net" || id === "tls") return require(id);   // clean 分叉：更新器代理隧道 require
       if (id === "child_process") return { spawn: () => { throw new Error("no spawn"); }, execFile: (c, a, o, cb) => { cb(null); } };
       if (id === "./plugin-updater.cjs") return { createUpdater: () => ({ status: () => ({}), tick: async () => {}, request: async () => {} }), updateConfig: async () => { cfgState.json = JSON.stringify({ quota_enabled: false }); } };
       if (id === "./quota-client.cjs") return { resolveQuotaPaths: () => quotaPaths, createQuotaClient: () => quotaClient };

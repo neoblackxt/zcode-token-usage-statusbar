@@ -2,6 +2,8 @@
 
 在 ZCode 里查看模型速度、token 用量、上下文容量、套餐额度与 Git 状态。
 
+> **本插件是 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的 clean 分叉**（`clean` 分支，发布在 [neoblackxt/zcode-token-usage-statusbar](https://github.com/neoblackxt/zcode-token-usage-statusbar)）。功能与上游一致，区别只在「不替你做决定」：hook 不向模型上下文注入任何文字、插件不会在没有显式命令时安装自己或修改客户端文件，后台自动更新、引擎补丁、本地调试端口、手机中继推送、价表汇率同步、资源与性能中心一律默认关闭。全部差异与审计结论见 [CLEAN_FORK.md](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/CLEAN_FORK.md)。
+
 > **重要提示：** 安装悬浮状态条会**修改 ZCode 桌面客户端的 `app.asar`**（注入加载器与浮层；补丁可移除且保留备份）。安装成功后必须**完全退出并重开 ZCode**，只关闭窗口不算退出。本地查询只读取用量数据库；显式开启可选移动端中继后，统计会经 ZCode 官方中继转发，范围见下文。如果只要查询工具、不要状态条，见[关闭或移除](#关闭或移除)。
 
 ## 你能得到什么
@@ -19,48 +21,47 @@
 
 ## 安装与首次运行
 
-1. 从插件市场安装本插件并保持启用。
-2. 新建或重新打开会话，插件会自动安装 / 修复状态条。**这一步会修改 `app.asar`，请确认信任此项目。**
+1. 从插件市场安装本插件并保持启用：ZCode → 设置 → 插件 → 添加插件市场，粘贴 `https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases`（正式发布的稳定渠道），再安装 **ZCode Token Usage Statusbar**。
+2. 自己安装状态条：新开会话运行 `/install-overlay`（或按仓库 README 的文案让 ZCode 执行安装命令）。clean 分叉不会自动安装。**这一步会修改 `app.asar`，请确认信任此项目。**
 3. **完全退出并重开 ZCode。**
 
-自动安装始终开启（旧配置 `plugin_auto_install_overlay` 与环境变量 `ZUSAGE_PLUGIN_AUTO_INSTALL` 已不再读取）；`/uninstall-overlay` 会留下卸载豁免标记，是阻止自动重注入的唯一出口。待重启/有新版本时状态条 ⚙ 齿轮显示红点（点进 ⚙ 面板「插件更新」分区后消失），也可在该分区直接点「重启 ZCode」；不再注入会话内文字提醒（自动安装失败的故障提示、远控中继补装提示，以及卸载豁免后每个插件版本一次的 Zero-Patch 运行模式说明除外）。自动安装失败时执行 `/install-overlay` 按输出排查，成功后仍需完全重启。状态条、工具栏 chip 或回答末尾的速率行不显示时，新开一个会话运行 `/zusage-doctor`：它只读、不改任何文件，逐项报告哪里不对并给出对应的修法。
+clean 分叉没有自动安装：新建或恢复会话都不会碰客户端文件。`/uninstall-overlay` 移除状态条并留下卸载豁免标记。更新后有待重启的改动时状态条 ⚙ 齿轮显示红点（点进 ⚙ 面板「插件更新」分区后消失），也可在该分区直接点「重启 ZCode」；本分叉不向会话注入任何文字提醒（上游还保留三类例外——故障提示、远控中继补装提示、Zero-Patch 运行模式说明——这里都没有）。安装失败时重新执行 `/install-overlay` 按输出排查，成功后仍需完全重启。状态条、工具栏 chip 或回答末尾的速率行不显示时，新开一个会话运行 `/zusage-doctor`：它只读、不改任何文件，逐项报告哪里不对并给出对应的修法。
 
-GitHub 访问受限时，改用 `https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode` 添加市场（同一份经过校验的正式 Release；需本机装有 Git，地址里的 `.git` 不能省）。
+clean 分叉只在 GitHub 发布（没有 GitCode 镜像）。GitHub 访问受限时走代理或稍后重试；**不要添加上游项目的市场**——官方包自带本分叉去掉的自动行为。
 
 ## 移动端远程控制页面
 
-在打开远控页面的浏览器中，用 Tampermonkey 等脚本管理器[安装正式版油猴脚本](https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js)。在桌面状态栏的 **⚙ → 维护 → 移动端远程控制** 开启「推送状态栏数据到远控页」（默认关闭）。同一分区也可复制「正式版脚本链接」。随后开启 ZCode 自带的「移动端远程控制」，打开 `https://zcode.z.ai/remote/`。
+在打开远控页面的浏览器中，用 Tampermonkey 等脚本管理器[安装正式版油猴脚本](https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js)。在桌面状态栏的 **⚙ → 维护 → 移动端远程控制** 开启「推送状态栏数据到远控页」（默认关闭）。同一分区也可复制「正式版脚本链接」。随后开启 ZCode 自带的「移动端远程控制」，打开 `https://zcode.z.ai/remote/`。
 
-脚本链接指向最新正式 Release 的资产，随桌面插件发版一起更新。请搭配支持同一中继协议的桌面插件。桌面正式渠道的功能可用性以对应 Release 说明为准。从旧版本升级：旧脚本的更新地址已失效，请在脚本管理器里删除旧脚本后从上面的链接重新安装一次。安装、数据范围与排障见[移动端远程控制页面指南](https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/docs/user-guide.md#手机远控页面)。
+脚本链接指向本分叉最新正式 Release 的资产，随桌面插件发版一起更新。请搭配支持同一中继协议的桌面插件。功能可用性以对应 Release 说明为准。从旧版本升级：旧脚本的更新地址已失效，请在脚本管理器里删除旧脚本后从上面的链接重新安装一次。安装、数据范围与排障见[移动端远程控制页面指南](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/docs/user-guide.md#移动端远程控制页面)。
 
 ## 工作原理与副作用
 
 | 方面 | 行为 |
 |---|---|
-| Hook | `SessionStart` 同步运行文件、检查更新、未注入时自动安装，并清理 `~/.zcode/cli/config.json` 中独立安装遗留的 MCP 注册（仅限指向本插件 `usage_mcp.py` 的条目，改前在同目录留备份）；`PromptSubmit` 记录提问时间戳并追加逐问速率行。 |
+| Hook | `SessionStart` 同步运行文件、仅在显式打开过 `plugin_auto_update` 时才启动后台更新检查，**从不自动安装或修复**，并清理 `~/.zcode/cli/config.json` 中独立安装遗留的 MCP 注册（仅限指向本插件 `usage_mcp.py` 的条目，改前在同目录留备份）；`PromptSubmit` 只记录提问时间戳，不向上下文注入任何文字（逐问速率行由界面渲染）。 |
 | MCP 服务 | `.mcp.json` 以 stdio JSON-RPC 启动 `usage_mcp.py`，提供 `token_usage(scope)` 工具，只读本地用量数据库。 |
 | 文件写入 | `~/.zcode/zcode-token-usage-statusbar/`（运行文件、配置、会话状态；凭据文件权限 `0600`）；ZCode 客户端目录内的补丁与备份（`app.asar`）；`~/.zcode/zusage3` 中的浮层设置；仅当存在独立安装遗留的 MCP 注册时改写 `~/.zcode/cli/config.json`（移除条目并在同目录留 `.zusage-mcp.bak` 改前备份，见上表 Hook 行）。卸载插件不删除个人配置。 |
-| 网络 | 本地统计查询只读 SQLite，不主动上传用量；显式开启的移动端中继另见下表说明。套餐额度 chip 默认开启（⚙ 面板可关）：在**内存中**解密宿主持有的 OAuth 凭据，直连 BigModel / Z.ai 用量端点展示套餐额度；凭据绝不写入配置、日志或诊断。预估费用在常驻进程内每 12 小时匿名同步公开模型单价（`models.dev`）与美元汇率（只下载不上传，设 `"pricing": {"fetch": false}` 可彻底关闭）。插件更新会从已配置来源下载代码（更新日志卡片从 GitHub/GitCode 接口拉取 Release 说明）。可选的 SSH/WSL 远端查询走你自行配置的连接通道；插件不解密复用宿主密码或私钥口令，也不自动部署。Git chip 只在本机只读执行 `git` 查询（不 fetch、不联网）。 |
+| 网络 | 本地统计查询只读 SQLite，不主动上传用量；显式开启的移动端中继另见下表说明。套餐额度 chip 默认开启（⚙ 面板可关）：在**内存中**解密宿主持有的 OAuth 凭据，直连 BigModel / Z.ai 用量端点展示套餐额度；凭据绝不写入配置、日志或诊断。预估费用默认离线（内置价表；没有汇率缓存时显示 `$` 原值）——设 `"pricing": {"fetch": true}` 才在常驻进程内每 12 小时匿名同步公开模型单价（`models.dev`）与美元汇率（只下载不上传）。后台自动更新默认关闭（`"plugin_auto_update": true` 才开启）；⚙ 的「检查更新」按需从本分叉的 GitHub Release 下载（查看更新卡片时从 GitHub Releases 接口拉取 Release 说明）。可选的 SSH/WSL 远端查询走你自行配置的连接通道；插件不解密复用宿主密码或私钥口令，也不自动部署。Git chip 只在本机只读执行 `git` 查询（不 fetch、不联网）。 |
 | 提示词增强 | 仅在主动增强或测试时，将草稿发送给相应的模型供应商，可能消耗额度或产生费用。 |
 | 远控页面用量推送 | 默认关闭，仅显式布尔 `mobile_relay.enabled: true` 启用，经官方中继 `wss://zcode.z.ai/api/v1/remote/ws2` 推送，本项目不新增自有服务器。插件载荷无端到端加密，服务端可见；下行包括当前远控会话标识与数值统计、所属主机的今日及项目聚合（可能包含其他会话贡献），不含正文、工作区路径或凭据。远控页面上行仅含显示偏好与代际计数。此开关只控制插件扩展，不影响官方远控普通消息。 |
 | 执行的命令 | 随插件分发的 Python 脚本；`git`（只读状态查询）；仅对你配置过的远端查询使用 `ssh`/`wsl.exe`。 |
-| 第三方代码 | 不捆绑任何第三方代码——纯 Python 3.8 标准库 + 原生 JavaScript（Electron 主进程 CommonJS）。MIT 许可证；源码在 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)。 |
+| 第三方代码 | 不捆绑任何第三方代码——纯 Python 3.8 标准库 + 原生 JavaScript（Electron 主进程 CommonJS）。MIT 许可证；本分叉源码在 [neoblackxt/zcode-token-usage-statusbar](https://github.com/neoblackxt/zcode-token-usage-statusbar)（上游项目：[ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)）。 |
 
 SSH/WSL 远端会话需要在每台远端手工部署同版本 `zusage.py`；远端、额度源与多窗口的完整说明见[用户指南](https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/docs/user-guide.md)。
 
 ## 关闭或移除
 
-- `/uninstall-overlay`——移除状态条，保留卸载豁免标记，保留个人配置。
-- `/uninstall-overlay` 之外没有关闭自动安装的开关（恒开）；只保留查询工具请用它。
+- `/uninstall-overlay`——移除状态条（连同渲染桥、引擎补丁与手机中继钩子），保留卸载豁免标记，保留个人配置。
+- 没有需要关闭的自动安装：本分叉从不自动安装。只保留查询工具的话，不装状态条即可，或运行 `/uninstall-overlay`。
 - `"answer_rate_line": false`——关闭逐问速率行（下一问生效）。
 - `"enhance_enabled": false`——在状态条 ⚙ →「提示词增强」→「增强提示词按钮」关闭，隐藏工具栏按钮并禁用新测试。
-- `"restart_notice": false`——关闭更新/待重启的红点提醒（状态条 ⚙ 与「插件更新」项；命令行输出与故障提示不受影响）。
+- `"restart_notice": false`——关闭待重启的红点提醒（状态条 ⚙ 与「插件更新」项；命令行输出不受影响）。
 - `"quota_enabled": false`——停止套餐额度查询并隐藏额度 chip（此后不再读取凭据）。
-- `"insights_entry_enabled": false`——隐藏左侧主导航的「上下文洞察」入口（ZCode 4.0+ 扩展视图）。「上下文组成」标签页、`/context` 与弹层「上下文明细」按钮照常可用。在状态条 ⚙ →「通用」→「显示『上下文洞察』入口」关闭，切换后数秒内生效，无需重启。
-- `"auto_compact_patch": false`——关闭自动压缩上下文阈值注入（v188 起默认开；建议用 ⚙ 面板开关）。给客户端引擎打按版本白名单的补丁，使压缩触发点成为可配置的窗口百分比；关闭开关即还原引擎字节。只影响桌面客户端，终端 CLI 不受影响。
-- `"plugin_auto_update": false`——关闭更新检查。
+- `"auto_compact_patch": true`——**打开**自动压缩上下文阈值注入（本分叉默认关；建议用 ⚙ 面板开关）。给客户端引擎打按版本白名单的补丁，使压缩触发点成为可配置的窗口百分比；关闭开关即还原引擎字节。只影响桌面客户端，终端 CLI 不受影响。
+- `"plugin_auto_update": true`——打开后台更新检查（本分叉默认关）。
 - `"mobile_relay": {"enabled": false}`——停止插件握手公告、统计查询及快照推送，默认关闭；不影响官方远控，无需另行关闭远控页面上行。
-- 彻底移除：先关自动更新，执行 `/uninstall-overlay`，再在 ZCode 设置里卸载插件并完全重启。**只卸载插件不会移除状态条。**
+- 彻底移除：开过自动更新的先关掉，执行 `/uninstall-overlay`，再在 ZCode 设置里卸载插件并完全重启。**只卸载插件不会移除状态条。**
 
 ## 配置
 
@@ -70,4 +71,4 @@ SSH/WSL 远端会话需要在每台远端手工部署同版本 `zusage.py`；远
 
 ## 源码与许可证
 
-MIT — [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)。欢迎中英文 issue 与 PR。
+MIT — 本分叉：[neoblackxt/zcode-token-usage-statusbar](https://github.com/neoblackxt/zcode-token-usage-statusbar)（`clean` 分支）；上游项目：[ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)。分叉的问题请提到[本仓库 Issues](https://github.com/neoblackxt/zcode-token-usage-statusbar/issues)。

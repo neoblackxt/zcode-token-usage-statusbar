@@ -324,7 +324,7 @@ class ReleaseIntegrationTests(unittest.TestCase):
         self.assertEqual([Path(path).resolve() for path in upload[4:6]], [self.archive, self.manifest])
         self.assertEqual([Path(path).resolve() for path in upload[6:8]], userscripts)
         self.assertEqual(upload[8:], ["--repo", "github.com/" + REPOSITORY])
-        base = "https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/"
+        base = "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/"   # clean 分叉：油猴脚本随本仓 Release 分发
         texts = []
         for path, url in zip(userscripts, (base + "zusage-mobile.user.js", base + "zusage-mobile.debug.user.js")):
             text = path.read_text(encoding="utf-8")

@@ -1,15 +1,17 @@
 <div align="center">
 
-# ZCodeBox 客户端增强套件
+# ZCodeBox 客户端增强套件（clean 分叉）
 
 **模型速度、token 用量、上下文与套餐额度，一眼看到。**
 
-[![LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-0064e0?style=flat-square)](https://linux.do/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Windows](https://img.shields.io/badge/-Windows-0078D6?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTAsMEgxMS4zNzdWMTEuMzcySDBaTTEyLjYyMywwSDI0VjExLjM3MkgxMi42MjNaTTAsMTIuNjIzSDExLjM3N1YyNEgwWm0xMi42MjMsMEgyNFYyNEgxMi42MjMiLz48L3N2Zz4%3D)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![macOS](https://img.shields.io/badge/-macOS-000000?logo=apple&logoColor=white)](https://github.com/neoblackxt/zcode-token-usage-statusbar) [![Linux](https://img.shields.io/badge/-Linux-FCC624?logo=linux&logoColor=black)](https://github.com/neoblackxt/zcode-token-usage-statusbar)
-[![QQ 群](https://img.shields.io/badge/QQ-129554306-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/l43Xj8P7mE) [![微信](https://img.shields.io/badge/%E5%BE%AE%E4%BF%A1-ByteRax-07C160?logo=wechat&logoColor=white)](#-交流与反馈)
 
 给 [ZCode](https://zcode.z.ai) 桌面版用的第三方增强插件，把模型速度、Token 用量、上下文占用、套餐额度和常用小工具直接放到界面上（市场原名 **ZCode Token Usage Statusbar**）。
+
+> **本仓库是 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的 clean 分叉**（`clean` 分支，跟随上游正式版本）。
+> 功能与上游一致，区别只在「不替你做决定」：插件的 hook **不向模型上下文注入任何文字**，**不自动安装或修改客户端文件**；后台自动更新、引擎补丁、本地调试端口、手机中继推送、价表汇率同步、资源与性能中心**一律默认关闭**；卸载时还原全部修改。
+> 每一项差异与安全审计结论见 **[CLEAN_FORK.md](CLEAN_FORK.md)**。
 
 A community toolkit for ZCode desktop: generation speed, token usage, context tracking and UI enhancements.
 
@@ -32,26 +34,27 @@ A community toolkit for ZCode desktop: generation speed, token usage, context tr
 
 ### 安装方法
 
-复制下面这段话，直接发给 ZCode 就能自动完成安装或更新（GitHub 连不上时，它会自动改用国内源重试）：
+复制下面这段话，直接发给 ZCode 就能完成安装或更新。clean 分叉只有 GitHub 这一个来源：连不上时让它停下来告诉你，不要换别的地址。
 
 ```text
-请安装或更新 ZCode 插件 zcode-token-usage-statusbar，严格按下面三步做，不要另找安装方式：
+请安装或更新 ZCode 插件 zcode-token-usage-statusbar，严格按下面三步做，不要另找安装方式，也不要改用别的市场地址：
 
 1. 用 ZCode 自带的命令行添加市场并安装插件。调用方法：先设置环境变量 ELECTRON_RUN_AS_NODE=1，再运行 ZCode 的可执行文件，把安装目录里的 resources/glm/zcode.cjs 作为第一个参数。macOS 默认是 /Applications/ZCode.app/Contents/MacOS/ZCode 和 /Applications/ZCode.app/Contents/Resources/glm/zcode.cjs；Windows 上 ZCode.exe 与 resources\glm\zcode.cjs 在同一个安装目录，位置不固定时用 PowerShell 的 (Get-Process ZCode).Path 查到正在运行的 ZCode.exe。在这个命令行里依次执行：
    plugins marketplace add "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases" --json
    plugins install "zcode-token-usage-statusbar@zusage-marketplace" --scope user --json
-   第一条失败时（多半是 GitHub 连不上），把地址换成 https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode 重试，不用再问我。
-2. 运行 python3 "<第 1 步第二条命令输出里的 installPath>/overlay_install.py" install（解释器依次尝试 zcode-python、python3、python、py -3；机器没有独立安装 Python 时——Windows 上 python3/python 是静默失败、退出码 9009 的 Microsoft Store 存根且没有 py 启动器——只有宿主自带的 zcode-python 能跑通，此时直接运行 zcode-python "<installPath>/overlay_install.py" install）。
+   第一条失败时（多半是 GitHub 连不上）停下来把错误原样告诉我，不要换成别的地址重试。
+2. 运行 python3 "<第 1 步第二条命令输出里的 installPath>/overlay_install.py" install（Windows 上 python3 不可用就依次换 python、py -3）。
 3. 按第 2 步的输出提醒我：出现重启提醒时，提醒我完全退出 ZCode（从菜单或托盘退出，只关窗口不算）再重新打开；不要自动重启。
 
 任何一步失败都原样转述错误，不要跳过，也不要声称安装成功。
 ```
 
 > **提示**：
-> - 国内源需要本机装有 [Git](https://git-scm.com/downloads)，且地址里的 `#plugin-releases` / `.git#plugin-releases-gitcode` 不能删。
+> - 地址里的 `#plugin-releases` 不能删，它指向正式发布的稳定版本。
 > - 安装状态条会修改 ZCode 程序文件（`app.asar`），请确认信任本项目。**首次安装后必须完全退出 ZCode**（从菜单或托盘退出，只关窗口不算）再重开，才能看到状态条。
+> - clean 分叉不会自动安装：插件装好后状态条不会自己出现，上面第 2 步的安装命令就是安装入口；之后的修复与重装用 `/install-overlay`。
 
-装完重启后如果没看到状态条，新开一个会话输入 `/zusage-doctor` 做只读体检，按提示修复即可；需要让 ZCode 帮忙排查时，可发送：
+装完重启后如果没看到状态条，新开一个会话输入 `/zusage-doctor` 做只读体检，按提示处理；需要让 ZCode 帮忙排查时，可发送：
 
 ```text
 请排查 https://github.com/neoblackxt/zcode-token-usage-statusbar 插件的状态条或工具栏 chip 未显示的原因，先检查插件启用状态、安装结果、实际加载路径及相关开关。修改客户端文件前先征求我确认；需要反馈时，整理脱敏后的复现步骤与诊断摘要，待我确认后再提交到 https://github.com/neoblackxt/zcode-token-usage-statusbar/issues，不要上传凭据或完整本地日志。
@@ -63,13 +66,13 @@ A community toolkit for ZCode desktop: generation speed, token usage, context tr
 
 脚本链接指向最新正式 Release 的资产，随桌面插件发版一起更新。请搭配支持同一中继协议的桌面插件。桌面正式渠道的功能可用性以对应 Release 说明为准。安装、数据范围与排障见[移动端远程控制页面指南](docs/user-guide.md#移动端远程控制页面)。从旧版本升级：旧脚本的更新地址已失效，请在脚本管理器里删除旧脚本后从上面的链接重新安装一次。
 
-### 故障排查与自动修复以及卸载说明
+### 故障排查与卸载说明
 
-ZCode 每次官方升级后，状态条可能会暂时消失。保持插件启用，**新开或恢复一个会话**就会自动修复，按提示完全退出重开即可。
+ZCode 每次官方升级后，状态条可能会暂时消失。clean 分叉**不会自动修复**：保持插件启用，新开一个会话输入 `/install-overlay` 重新安装，然后按提示**完全退出重开**。
 
 - **手动修复 / 重装**：新开会话输入 `/install-overlay`。
 - **只读体检**：新开会话输入 `/zusage-doctor`，它会列出问题和修法，不改任何文件。
-- **彻底卸载**：① 在 ⚙ 关闭自动更新 → ② 对话中运行 `/uninstall-overlay` → ③ 在 **设置 → 插件 → 已安装** 卸载本插件 → ④ 完全退出并重开 ZCode（清理残留见[彻底卸载指南](docs/user-guide.md#彻底卸载)）。
+- **彻底卸载**：① 开过自动更新的话先在 ⚙ 关闭 → ② 对话中运行 `/uninstall-overlay`（还原状态条、渲染桥、引擎补丁与手机中继钩子） → ③ 在 **设置 → 插件 → 已安装** 卸载本插件 → ④ 完全退出并重开 ZCode（清理残留见[彻底卸载指南](docs/user-guide.md#彻底卸载)）。
 
 更多文档：[安装指南](docs/user-guide.md#插件安装) · [更新与升级细节](docs/user-guide.md#更新与客户端升级) · [功能图示](docs/features.md) · [额度支持矩阵](docs/quota-support-audit.md) · [实现原理与数据口径](docs/design-notes.md) · [开发与发布](docs/maintaining.md) · [测试说明](tests/README.md)
 
@@ -86,28 +89,27 @@ ZCode 每次官方升级后，状态条可能会暂时消失。保持插件启�
 | **本轮与会话累计明细**     | 分别统计当前提问和整个对话的 Token 总量、输入/输出、缓存命中率、请求次数、平均延迟与各模型拆分明细；多窗口、多分栏和划词侧栏各自独立不串数据  | <a href="docs/promo/features/live/session.webp"><img src="docs/promo/features/live/session.webp" width="224" alt="本轮与会话累计明细"></a> |
 | **项目累计与跨项目对比**   | 按工作区目录汇总跨会话的 Token 消耗、请求轮数、总耗时、平均速度和各模型费用明细；右上角可一键切到「全部项目」横向对比各项目历史消耗           | <a href="docs/promo/features/live/project.webp"><img src="docs/promo/features/live/project.webp" width="224" alt="项目累计与跨项目对比"></a> |
 | **工具调用与错误监控**     | 统计当前会话的工具调用总次数，出错时亮起红色错误徽标；鼠标悬停可看 Bash、Edit、Read、Agent 等每个工具的调用次数、累计耗时和错误数             | <a href="docs/promo/features/live/tools.webp"><img src="docs/promo/features/live/tools.webp" width="224" alt="工具调用与错误监控"></a> |
-| **回答末尾的速率行**       | 每轮回答结束后，在末尾附上一行小字：模型名、输出速度、首字等待、输出字数、耗时、峰值速度与预估费用（子智能体窗格也会显示，远端会话除外）       | <a href="docs/promo/features/live/reply-rate.webp"><img src="docs/promo/features/live/reply-rate.webp" width="224" alt="回答末尾的速率行"></a> |
+| **回答末尾的速率行**       | 每轮回答结束后，在末尾附上一行小字：模型名、输出速度、首字等待、输出字数、耗时、峰值速度与预估费用（子智能体窗格也会显示，远端会话除外）；由界面直接渲染，不经过模型 | <a href="docs/promo/features/live/reply-rate.webp"><img src="docs/promo/features/live/reply-rate.webp" width="224" alt="回答末尾的速率行"></a> |
 | **Git 状态**               | 一眼看当前分支、有没有未推送/未拉取的提交、改了多少文件和行数；支持多仓库子目录汇总，也支持 Worktree 会话。只读本地仓库，不改代码             | <a href="docs/promo/features/live/git.webp"><img src="docs/promo/features/live/git.webp" width="224" alt="Git 状态"></a> |
 | **系统状态**               | 状态条第八格（默认关闭，可在 ⚙ 开启）：看本机 CPU、内存和磁盘剩余空间，快满时变色提醒；仅监控运行 ZCode 的本机                                | <a href="docs/promo/features/live/system.webp"><img src="docs/promo/features/live/system.webp" width="224" alt="系统状态"></a> |
 | **套餐额度与多源凭据**     | 在上下文按钮左边显示账号套餐已用比例、重置时间或余额，可切换看剩余比例。支持 GLM、Start Plan、千问、DeepSeek、OpenCode Go、R4 Coder、StepFun 等。未经真实账号实测的源带「实验性」徽标；MiniMax / Kimi / CommandCode / 千问 / Ollama Cloud 仅填 key 不自动激活，需在 ⚙ 面板打开该源；某源连续查询失败会暂停它的自动查询并可「立即重试」（见[用户指南](docs/user-guide.md#配置)） | <a href="docs/promo/features/live/quota.webp"><img src="docs/promo/features/live/quota.webp" width="224" alt="套餐额度与多源凭据"></a> |
 | **重置卡徽标**             | 显示登录账号可用的额度重置卡张数和到期倒计时；悬停可看每张卡到期时间、近 7 天过期记录和上次重置时间（纯 API Key 与团队套餐不可用）             | <a href="docs/promo/features/live/reset-card.webp"><img src="docs/promo/features/live/reset-card.webp" width="224" alt="重置卡徽标"></a> |
 | **模型选择器峰谷倍率徽标** | 在 GLM Coding Plan 模型列表右侧直接标出当前时段消耗倍率（如 `0.67×` / `2.00×`），悬停可看高峰（工作日 14:00–18:00）与非高峰双档倍率           | <a href="docs/promo/features/peak-factor.webp"><img src="docs/promo/features/peak-factor.webp" width="224" alt="模型选择器峰谷倍率徽标"></a><br><sub>演示</sub> |
 | **拉取模型列表与探测**     | 在自定义供应商和套餐源里一键拉取模型列表；支持自动测试连通性与思考档位，顺手补齐上下文窗口和输出上限（测试会发最小请求，可能消耗少量额度）     | <a href="docs/promo/features/model-pull.webp"><img src="docs/promo/features/model-pull.webp" width="224" alt="拉取模型列表与探测"></a><br><sub>演示</sub> |
-| **增强提示词与历史记录**   | 模型按钮左边的 ✦ 按钮：点一下把草稿润色改写，悬停可查看最近增强历史（含原始/增强文本对照、耗时与 Token 消耗），也可指定专门的润色模型；可选开启「会话上下文」：显式开启并按目的地授权后，点击时随请求携带当前会话最近几轮已完成的用户/助手正式正文，让模型理解「按刚才说的」这类指代（见[用户指南](docs/user-guide.md#提示词增强会话上下文)）          | <a href="docs/promo/features/live/prompt-enhance.webp"><img src="docs/promo/features/live/prompt-enhance.webp" width="224" alt="增强提示词与历史记录"></a> |
-| **预估费用**               | 鼠标悬停本轮、会话、项目、今日或子代理用量，按公开官方价格估算花了多少钱，支持美元（`$`）和人民币（`¥`）切换；仅供参考，不是真实账单           | <a href="docs/promo/features/estimated-cost.webp"><img src="docs/promo/features/estimated-cost.webp" width="224" alt="预估费用"></a><br><sub>演示</sub> |
-| **上下文洞察与上下文组成** | ZCode 4.0+：左侧查看跨会话 Token、预估费用、模型和错误趋势；右侧查看当前会话的上下文构成、逐轮消息与压缩记录，也可用 `/context` 查询。移植自 [dsh-context](https://github.com/bowenliang123/dsh-context) | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="上下文洞察面板"></a> |
+| **增强提示词与历史记录**   | 模型按钮左边的 ✦ 按钮：点一下把草稿润色改写，悬停可查看最近增强历史（含原始/增强文本对照、耗时与 Token 消耗），也可指定专门的润色模型          | <a href="docs/promo/features/live/prompt-enhance.webp"><img src="docs/promo/features/live/prompt-enhance.webp" width="224" alt="增强提示词与历史记录"></a> |
+| **预估费用**               | 鼠标悬停本轮、会话、项目、今日或子代理用量，按公开官方价格估算花了多少钱，支持美元（`$`）和人民币（`¥`）切换；clean 分叉默认离线使用内置价表（没有汇率时显示 `$` 原值），`config.json` 写 `pricing.fetch: true` 才联网同步。仅供参考，不是真实账单 | <a href="docs/promo/features/estimated-cost.webp"><img src="docs/promo/features/estimated-cost.webp" width="224" alt="预估费用"></a><br><sub>演示</sub> |
+| **上下文洞察与上下文组成** | ZCode 4.0+：左侧查看跨会话 Token、预估费用、模型和错误趋势；右侧查看当前会话的上下文构成、逐轮消息与压缩记录，也可用 `/context` 查询。移植自 [dsh-context](https://github.com/bowenliang123/dsh-context)。「请求抓包」默认关闭，分叉里还要先开启「调整自动压缩上下文比例」才生效 | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="上下文洞察面板"></a> |
 | **上下文按钮增强**         | 给原生上下文按钮加上进度圆环、变色预警和百分比；不占状态条格子                                                                                | <a href="docs/promo/features/live/context-ring.webp"><img src="docs/promo/features/live/context-ring.webp" width="80" alt="上下文按钮增强"></a> |
 | **上下文构成明细**         | 悬停「上下文容量」弹层时，在每一项旁边显示估算 Token 数；鼠标放上去能看大白话解释、对应文件位置和省空间建议（可在 ⚙ 关闭）                     | <a href="docs/promo/features/live/context-breakdown.webp"><img src="docs/promo/features/live/context-breakdown.webp" width="224" alt="上下文构成明细"></a> |
 | **一键压缩与分隔线统计**   | 在上下文面板点确认，直接给当前会话发 `/compact` 压缩记忆且不碰输入框草稿；时间线「上下文已压缩」分隔线下方还会标注压缩前后水位变化与耗时       | <a href="docs/promo/features/live/compact.webp"><img src="docs/promo/features/live/compact.webp" width="224" alt="一键压缩与分隔线统计"></a> |
-| **调整自动压缩上下文比例** | 在 ⚙ → 通用里自定义什么时候自动压缩（30%–99% 或直接填 Token 数，如 `100k`），留空则按官方默认。仅支持受支持的内置引擎，首次开启需重开或新会话  | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="调整自动压缩上下文比例"></a> |
+| **调整自动压缩上下文比例** | 在 ⚙ → 通用里自定义什么时候自动压缩（30%–99% 或直接填 Token 数，如 `100k`），留空则按官方默认。**clean 分叉默认关闭**，需在 ⚙ 显式开启（会给客户端引擎打补丁）；仅支持受支持的内置引擎，首次开启需重开或新会话 | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="调整自动压缩上下文比例"></a> |
 | **项目快捷打开与完整路径** | 在本地项目右键或「…」菜单里加入「在 Finder / 文件资源管理器中打开」；在「编辑项目」弹窗里完整显示文件夹路径，点一下就能打开目录               | <a href="docs/promo/features/project-folder.webp"><img src="docs/promo/features/project-folder.webp" width="224" alt="项目快捷打开与完整路径"></a><br><sub>演示</sub> |
-| **项目自定义图标** | 给本地项目设置 Emoji 或内置 Lucide 图标（数百个精选、中英文搜索、一键恢复默认）：侧栏、编辑项目弹窗、Composer 项目菜单与设置页项目管理同步显示；右键 /「…」菜单直达，⚙ → 通用可整体关闭（不删已保存设置）。首次启用需完全退出并重启 ZCode | ⚙ → 通用<br>右键菜单入口 |
 | **搜索弹框加宽**           | 把命令中心等搜索弹窗放宽加高，长文件名和长标题不用左右滚动就能看全                                                                            | <a href="docs/promo/features/search.webp"><img src="docs/promo/features/search.webp" width="224" alt="搜索弹框加宽"></a><br><sub>演示</sub> |
 | **状态轮播**               | 默认关闭；开启后，AI 思考和生成时会在加载行轮播有趣短语（内置默认词包与日程排程，支持自定义词包），并附上工作耗时和估算速度                   | <a href="docs/promo/features/live/rotator.webp"><img src="docs/promo/features/live/rotator.webp" width="224" alt="状态轮播"></a> |
 | **SSH / WSL 远端会话**     | 连远程服务器或 WSL 时，也能独立查询和显示远端的用量统计（需先按[远程会话指南](docs/user-guide.md#远程会话)在远端放好查询脚本）               | <a href="docs/promo/features/ssh.webp"><img src="docs/promo/features/ssh.webp" width="224" alt="SSH / WSL 远端会话"></a><br><sub>演示</sub> |
 | **移动端远程控制页面**     | 通过油猴脚本，在移动端远程控制页面复用桌面状态栏、悬停卡和设置面板，支持本地及 WSL/SSH 会话（见[移动端远程控制页面指南](docs/user-guide.md#移动端远程控制页面)）             | <a href="docs/promo/features/live/web-remote.webp"><img src="docs/promo/features/live/web-remote.webp" width="224" alt="移动端远程控制页面"></a><br><sub>桌面设置入口</sub> |
 | **子智能体与工作流明细**   | 独立统计后台子智能体与动态工作流卡片的消耗；展开面板查看各子任务的模型、状态、速度和费用，会话流 Agent 行内也会显示对应子任务速率             | <a href="docs/promo/features/live/subagents.webp"><img src="docs/promo/features/live/subagents.webp" width="224" alt="子智能体与工作流明细"></a> |
-| **自动更新、日志与体检**   | 支持 GitHub / GitCode 双渠道更新、在线查看版本更新日志、本地热修保护、待重启红点提醒与一键重启 ZCode；输入 `/zusage-doctor` 可做只读环境体检   | <a href="docs/promo/features/live/update-notes.webp"><img src="docs/promo/features/live/update-notes.webp" width="224" alt="自动更新、日志与体检"></a> |
+| **更新、日志与体检**       | 在 ⚙ 手动「检查更新」（从本仓 GitHub Release 安装；后台自动更新默认关闭）、在线查看版本更新日志、本地热修保护、待重启红点提醒与一键重启 ZCode；输入 `/zusage-doctor` 可做只读环境体检 | <a href="docs/promo/features/live/update-notes.webp"><img src="docs/promo/features/live/update-notes.webp" width="224" alt="更新、日志与体检"></a> |
 | **用量查询**               | 除了看状态条，还能在对话里发 `/usage today`、在终端跑 `python3 zusage.py days 7`，或让 AI 调用 MCP 工具 `token_usage` 查历史用量             | <a href="docs/promo/features/usage-query.webp"><img src="docs/promo/features/usage-query.webp" width="224" alt="用量查询"></a><br><sub>演示</sub> |
 
 点击状态条右侧的 **⚙ 齿轮图标**，可以切换「默认 / 药丸 / 精简」[状态条样式](docs/user-guide.md#状态条样式)、调整显示哪些格子、切换中英文、切换「万/亿」或「K/M/B」单位，以及设置悬浮卡是「悬停弹出」还是「点击打开」。
@@ -118,7 +120,7 @@ ZCode 每次官方升级后，状态条可能会暂时消失。保持插件启�
 
 默认行为与边界：
 
-- 默认开启：总开关是「资源与性能中心」设置分区里的「启用资源与性能中心」，不需要可以在那里关掉（与状态条里的「系统状态」格是两个独立的开关）；开启后**默认仅观测**——只做只读采集与展示，9 项常规 + 4 项实验的宿主性能保护补丁全部默认关，持久诊断日志默认关，不新增遥测、不上传任何数据。
+- **clean 分叉默认关闭**（上游默认开启）：要用的人在「资源与性能中心」设置分区打开「启用资源与性能中心」，打开过的选择会保留；关闭时不采样、不挂顶部组件、不做启动扫描。打开后**默认仅观测**——只做只读采集与展示，9 项常规 + 4 项实验的宿主性能保护补丁全部默认关，持久诊断日志默认关，不新增遥测、不上传任何数据。
 - 「系统」范围包含 ZCode 应用、应用可能包含插件，三范围**不可相加**；插件与宿主共享进程，归属不了的 CPU / 内存如实显示「不可用」，取不到的指标不显示假 0。
 - 「ZCode 应用」按整棵进程树统计（主进程、渲染、GPU、Agent、MCP 与它们拉起的任务进程）；macOS 上还能看到应用自己的网络收发、物理磁盘读写与 GPU 时间占比，Linux 只有进程树的磁盘 I/O，Windows 退回仅 Electron 自身进程。
 - 平台能力矩阵：macOS 已实测；Linux / Windows 按平台能力降级标注，**未逐一实机验证**。
@@ -130,35 +132,45 @@ ZCode 每次官方升级后，状态条可能会暂时消失。保持插件启�
 
 - **用量与费用**：主要从 ZCode 本地的历史记录数据库（SQLite，只读不改）读取；每次回答完成后刷新，不是逐字滚动。
 - **生成速度**：回答生成中按字数变化估算，回答结束后切换为实际测算速度；更细的算法见[数据口径](docs/user-guide.md#数据如何计算)。
-- **上下文与额度**：上下文占比优先跟随 ZCode 原生显示；套餐额度直接向对应服务商接口查询，不会用本地 Token 数量去反推。悬停「上下文容量」后，「剩余额度」下方有「工具调用明细」「MCP 明细」两个入口，可看额度、本机调用记录与会话分析（见[用户指南](docs/user-guide.md#套餐额度消耗明细)）；本机记录只说明这台电脑调用过什么，不等于已扣额度。
+- **上下文与额度**：上下文占比优先跟随 ZCode 原生显示；套餐额度直接向对应服务商接口查询，不会用本地 Token 数量去反推。
 
 ## 顺带支持 WorkBuddy（可选）
 
-同一套查询工具也能读取 **WorkBuddy** 的本地用量，并自动在它的输入框底部注入状态条（只连客户端自带调试端口，不改任何程序文件，也不会影响原 ZCode）：
+同一套查询工具也能读取 **WorkBuddy** 的本地用量。下面的命令在克隆的仓库目录里运行：
 
 ```bash
 python zusage.py host                 # 检查当前宿主和数据库位置
 python zusage.py --host workbuddy now # 临时查一次 WorkBuddy 用量
 ```
 
-想固定用 WorkBuddy 或在客户端里直接用 `/usage`，看[宿主适配文档](docs/hosts.md#7-在-workbuddy-客户端里安装可选)。
+WorkBuddy 输入框底部的状态条属于 WorkBuddy 专用构建，需要从 git 克隆后单独安装（只连客户端自带调试端口，不改任何程序文件，也不会影响原 ZCode）；本仓的 Release 包只含 ZCode 插件。想固定用 WorkBuddy 或在客户端里直接用 `/usage`，看[宿主适配文档](docs/hosts.md#7-在-workbuddy-客户端里安装可选)。
 
 ## 隐私与安全
 
 - **非官方插件**：本工具通过修改 ZCode 程序文件（`app.asar`）显示界面增强，卸载时只清理自己添加的部分。
-- **只想用查询功能**：运行 `/uninstall-overlay` 后不再修改程序文件，插件进入 Zero-Patch 纯原生模式——上下文洞察扩展、`/usage`、MCP 工具与 `/zusage-doctor` 照常可用，进入后的第一个会话会收到一次性的运行模式说明。
-- **哪些操作会联网**：本地用量查询完全在本地完成，不上传任何数据；只有查询套餐额度/重置卡（含打开额度详情，以及你手动开启的 MCP 额度快照记录）、每 12 小时同步一次公开价表与汇率、检查插件更新、使用提示词增强/模型探测（显式开启「会话上下文」并授权后，增强请求还会携带当前会话最近几轮已完成对话正文，发送对象是实际增强供应商），以及你手动开启的远程会话或远控页面用量推送才会联网。各功能开关独立，可随时关闭。
-- **提示词增强发送什么**：默认只发送输入框里的草稿。显式开启「会话上下文」并按目的地授权后，增强请求才额外携带当前会话最近几轮已完成的用户/助手正式正文（不读工具日志/项目文件/记忆/附件正文；远端会话与子代理窗格暂不支持；设置页测试恒只发草稿）。开关与按目的地的授权记录存在运行目录 `config.json` 的 `enhance_context` 字段（不含密钥）；增强历史只存元数据与增强前后文本。历史会发给实际增强供应商（可能与聊天供应商不同），会增加用量与等待；更新插件后需完全退出并重开 ZCode 才生效。
+- **不向对话注入任何内容**：插件的 hook 不会向模型上下文写入任何文字，也不会指示模型「转述」什么；回答末尾的速率行由界面直接渲染。
+- **不自动修改客户端文件**：安装状态条、补渲染桥、打引擎补丁、装手机中继钩子，都只在你执行 `/install-overlay`、`/uninstall-overlay` 或在 ⚙ 面板里显式操作时发生；新开会话不会自动安装或修复。
+- **只想用查询功能**：运行 `/uninstall-overlay` 后不再修改程序文件，插件进入 Zero-Patch 纯原生模式——上下文洞察扩展、`/usage`、MCP 工具与 `/zusage-doctor` 照常可用。上游会在此模式下向对话注入运行模式说明并让模型转述（每个插件版本一次），clean 分叉不注入，运行模式只在 `/zusage-doctor` 的输出里查看。
+- **哪些操作会联网**：本地用量查询完全在本地完成，不上传任何数据。会联网的只有：查询套餐额度 / 重置卡（⚙ 可关）、你点「增强提示词」或「拉取模型 / 探测」时请求对应服务商，以及你手动开启的远程会话或远控页面用量推送。下面两项上游默认开启、clean 分叉**默认关闭**：价表与汇率同步（`config.json` 写 `pricing.fetch: true` 才每 12 小时下载一次公开数据）、插件后台更新检查（`plugin_auto_update: true` 才开启）。各功能开关独立，可随时关闭。
 - **远控页面用量推送**：只有显式开启 `mobile_relay.enabled` 后，才会经 ZCode 官方中继向远控页面推送状态栏数据；该通道无端到端加密，中继服务端可读取载荷。下行包括当前远控会话标识及数值统计、所属主机的今日和项目聚合。聚合可能包含其他会话的贡献。载荷不含对话正文、工作区路径或凭据，远控页面上行仅含显示偏好与代际计数。关闭开关不影响宿主自带的远程控制消息。
-- **本地调试端口**：为方便排查问题和自动测试，插件默认尝试开启本地调试端口 `9229`（仅限本机，请勿转发到公网）。如不需要，启动前设置环境变量 `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 并完全重启即可关闭。
-- **凭据与密钥**：你在 ⚙ 填写的额度密钥仅保存在本地运行目录的 `quota-secrets.json`（0600 权限），不会写入日志；内置账号凭据只在内存解密使用，SSH 密码和私钥口令不会被插件读取。
+- **资源与性能中心**：默认关闭；打开后只在本机读取系统与 ZCode 的资源指标，不上传数据，宿主保护补丁与持久日志默认关闭。
+- **本地调试端口**：clean 分叉**默认不开启**本地调试端口 `9229`（上游默认开启）；需要实机调试时在 `config.json` 显式写 `cdp_debug_port: true`（仅限本机，请勿转发到公网）。启动前设置环境变量 `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 并完全重启可强制关闭。
+- **凭据与密钥**：你在 ⚙ 填写的额度密钥仅保存在本地运行目录的 `quota-secrets.json`（0600 权限），不会写入日志；内置账号凭据只在内存解密使用，SSH 密码和私钥口令不会被插件读取。ZCode 3.18.0 起登录凭据的加密密钥存放在系统钥匙串或宿主的 managed secret；查询内置套餐额度、重置卡与拉取套餐模型时，插件在 ZCode 进程内读取该密钥用于解密，密钥只在内存。Anthropic 数据源需显式启用，启用后会读取 `~/.claude/.credentials.json`。
 - **用量 ≠ 账单**：估算费用和额度展示仅供参考，不代表实际扣费账单。
 
 ## 常见问题
 
+**我装了插件，状态条呢？**
+
+- clean 分叉不会自动安装：新开一个会话输入 `/install-overlay` 安装状态条（这一步会修改 `app.asar`），成功后**完全退出并重开 ZCode**。装了还是看不到，运行 `/zusage-doctor` 看问题在哪。
+
 **更新 ZCode 之后，状态条怎么没了？**
 
-- 官方更新会覆盖程序文件。保持插件启用，**新开或恢复一个会话**触发自动修复，确认成功后再**完全退出重开一次 ZCode** 即可。[详细步骤 →](docs/user-guide.md#zcode-升级后状态条消失)
+- 官方更新会覆盖程序文件。保持插件启用，新开会话运行 `/install-overlay` 重新安装，再**完全退出重开一次 ZCode**。[详细步骤 →](docs/user-guide.md#zcode-升级后状态条消失)
+
+**上游有的自动功能，我这里怎么没看到？**
+
+- clean 分叉把后台自动更新、自动压缩阈值注入、本地调试端口、手机中继推送、价表汇率同步、资源与性能中心都改为默认关闭；需要哪个在 ⚙ 面板或 `config.json` 里显式打开。完整清单见 [CLEAN_FORK.md](CLEAN_FORK.md)。
 
 **数字怎么不一直跳？**
 
@@ -170,30 +182,24 @@ python zusage.py --host workbuddy now # 临时查一次 WorkBuddy 用量
 
 [更多排查 →](docs/user-guide.md#排查)
 
-## 💬 交流与反馈
+## 💬 反馈
 
-- QQ 群：**129554306**（[点击加入](https://qm.qq.com/q/WXuISJK3ug)）
-- 微信群：添加微信 **ByteRax** 邀请进群
-
-<p>
-  <img src="docs/contact/qq-group.webp" width="200" alt="QQ 群二维码" />
-  &nbsp;&nbsp;
-  <img src="docs/contact/wechat.webp" width="200" alt="微信二维码（ByteRax）" />
-</p>
+- 本分叉的问题与建议，请提到[本仓 Issues](https://github.com/neoblackxt/zcode-token-usage-statusbar/issues)。
+- 上游项目的 QQ 群、微信群与 LINUX DO 社区属于上游作者，不受理分叉反馈。
 
 ## 一起把 ZCodeBox 做得更好
 
-欢迎修复问题、完善文档、开发扩展，或分享使用建议。感谢每一位贡献者，也感谢帮助定位问题、测试版本和支持项目的人。
+本分叉跟随上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar)，全部功能来自上游作者与贡献者的工作。欢迎修复问题、完善文档、开发扩展，或分享使用建议。
 
 <p align="center">
-  <a href="https://github.com/neoblackxt/zcode-token-usage-statusbar">
-    <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox 代码贡献者头像墙" width="100%">
+  <a href="https://github.com/ByteRax/zcode-token-usage-statusbar">
+    <img src="https://contrib.rocks/image?repo=ByteRax/zcode-token-usage-statusbar" alt="ZCodeBox 代码贡献者头像墙（上游项目）" width="100%">
   </a>
 </p>
 
 ## Star History
 
-如果 ZCodeBox 对你有帮助，欢迎 [点一颗 Star](https://github.com/neoblackxt/zcode-token-usage-statusbar)。
+如果 ZCodeBox 对你有帮助，欢迎到[上游仓库](https://github.com/ByteRax/zcode-token-usage-statusbar)与[本分叉](https://github.com/neoblackxt/zcode-token-usage-statusbar)各点一颗 Star。
 
 [![Star History Chart](https://api.star-history.com/svg?repos=neoblackxt/zcode-token-usage-statusbar&type=Date)](https://www.star-history.com/#neoblackxt/zcode-token-usage-statusbar&Date)
 
@@ -201,7 +207,7 @@ python zusage.py --host workbuddy now # 临时查一次 WorkBuddy 用量
 
 ### 开源许可
 
-本项目已加入并致谢 [LINUX DO](https://linux.do/) 开源社区。
+上游项目已加入并致谢 [LINUX DO](https://linux.do/) 开源社区。
 
 本项目以 [MIT License](LICENSE) 开源。
 

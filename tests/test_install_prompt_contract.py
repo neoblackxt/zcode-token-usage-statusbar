@@ -40,7 +40,7 @@ class InstallPromptContractTests(unittest.TestCase):
         # （参数形如 --force、extra 或中文词，前面隔普通空格、制表符、不换行空格或反斜杠续行都算；
         #   换行、括号、逗号等标点续写不算参数）
         overlay = re.escape(SMOKE.OVERLAY_COMMAND).replace("%s", '[^"]*') + r"(?![^\S\r\n]*[\w\\-])"
-        needles = ("ELECTRON_RUN_AS_NODE=1", "resources/glm/zcode.cjs", SMOKE.CHANNELS["gitcode"],
+        needles = ("ELECTRON_RUN_AS_NODE=1", "resources/glm/zcode.cjs",
                    # 存根机形态（python3/python 是 Microsoft Store 存根、没有 py 启动器）的
                    # zcode-python 替代指引必须在场：旧文案让代理在 python3 静默失败后自行摸索
                    "zcode-python")
@@ -53,6 +53,18 @@ class InstallPromptContractTests(unittest.TestCase):
                 self.assertRegex(prompt, overlay, "%s 的安装文案里没有安装器命令：%s" % (name, SMOKE.OVERLAY_COMMAND))
                 for needle in needles:
                     self.assertIn(needle, prompt, "%s 的安装文案缺少：%s" % (name, needle))
+
+    def test_readmes_never_point_installs_at_upstream_or_gitcode(self):
+        # clean 分叉的安装入口只有本仓的 GitHub 渠道：官方上游包自带本分叉去掉的自动安装与
+        # 上下文注入，GitCode 镜像是上游的渠道。全文（不只是安装文案）都不许出现这两个地址。
+        forbidden = (SMOKE.UPSTREAM_CHANNEL, SMOKE.UPSTREAM_GITCODE_CHANNEL)
+        self.assertNotIn("gitcode", SMOKE.CHANNELS, "冒烟脚本的渠道表里不该再有 gitcode")
+        for name in README:
+            with self.subTest(readme=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                for url in forbidden:
+                    self.assertNotIn(url, text, "%s 里不该出现安装地址：%s" % (name, url))
+                    self.assertNotIn(url, install_prompt(name), "%s 的安装文案里不该出现：%s" % (name, url))
 
     def test_prompt_spells_out_the_overlay_instead_of_naming_a_command(self):
         # 旧文案只说「在对话中执行 /install-overlay」：插件刚装好时当前会话里还没有这条命令，

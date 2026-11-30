@@ -132,6 +132,31 @@ class PluginContractTests(unittest.TestCase):
         self.assertTrue(hasattr(module, "rate_line_enabled"))
         self.assertTrue(hasattr(module, "emit"))
 
+    def test_shipped_docs_point_only_at_this_fork(self):
+        # clean 分叉：随包分发的文档（插件 README、命令、技能）是用户与智能体在市场详情页和
+        # 命令展开时看到的全文。它们不得把人引向上游官方包或渠道——官方包自带本分叉去掉的
+        # 自动安装与上下文注入；也不得承诺分叉没有的自动安装。先例：上游 v1.5.27 新写的
+        # 手机远控段落把油猴脚本链接指向上游 Release，分叉的地址重定向提交没覆盖到插件 README。
+        forbidden = (
+            "gitcode.com/tanranran",                                   # 上游 GitCode 镜像市场 / Release
+            "github.com/ByteRax/zcode-token-usage-statusbar/releases",  # 上游 Release 资产（油猴脚本）
+            "github.com/ByteRax/zcode-token-usage-statusbar#plugin",    # 上游市场地址
+            "ByteRax/zcode-token-usage-statusbar/blob/main/",           # 上游 main 分支文档（分叉文档在 clean）
+            "也会自动安装",                                              # 分叉的 hook 不自动安装
+        )
+        docs = sorted(PLUGIN.rglob("*.md"))
+        self.assertGreaterEqual(len(docs), 8, [str(path.relative_to(PLUGIN)) for path in docs])
+        for doc in docs:
+            text = doc.read_text(encoding="utf-8")
+            for needle in forbidden:
+                self.assertNotIn(needle, text, "%s 里不该出现：%s" % (doc.relative_to(ROOT), needle))
+        # 手机远控脚本链接指与本仓 Release 资产（与 scripts/build_mobile_userscript.py 的 ASSET_BASE 同源）
+        readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+        for name in ("README.md", "README_CN.md"):
+            self.assertIn("https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js",
+                          (PLUGIN / name).read_text(encoding="utf-8"), name)
+        self.assertIn("/install-overlay", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

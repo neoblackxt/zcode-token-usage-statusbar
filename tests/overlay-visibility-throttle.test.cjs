@@ -18,8 +18,9 @@ const { sliceOverlay } = require('./helpers/overlay-extract.cjs');
  * （本夹具不加载 turn-stats.js、也没有消息流容器：桥心跳链不建立，由 overlay-message-observer 的规则 25
  * 用例以真实实现覆盖；轮播定时器只在显式开启后建立，见「rule 21/30」用例）。
  *
- * 资源与性能中心自 v500 起总开关默认开：观测器自带一条模块级 rAF 链与 5 秒采集拍，整源夹具的帧计数因此恒多一帧。
- * 数「一实例一条 track 循环」的用例用 RC_OFF 把它关掉；它自己的门控见「rule 21/22 + resource center」用例（RC_ON）。 */
+ * 资源与性能中心自 v500 起自带一条模块级 rAF 链与 5 秒采集拍，开着时整源夹具的帧计数恒多一帧。上游总开关默认开；
+ * clean 分叉缺省关（分叉维护者 2026-11-30 决定）。数「一实例一条 track 循环」的用例用 RC_OFF 把它关掉（与上游用例
+ * 同形，不依赖缺省值）；它自己的门控见「rule 21/22 + resource center」用例（RC_ON 显式打开）。 */
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'overlay.js'), 'utf8');
 const COMP_SEL = '[data-row-kind="timelineMarker"][data-marker-type="compact"][data-status="success"]';
@@ -59,9 +60,9 @@ class Element {
   getBoundingClientRect() { return { top: 600, bottom: 650, left: 20, right: 520, width: 500, height: 50 }; }
 }
 
-/* RC_OFF：资源中心总开关显式关（其余键缺省）；RC_ON：全新配置，资源中心按默认开 */
+/* RC_OFF：资源中心总开关显式关（其余键缺省）；RC_ON：显式开（clean 分叉缺省关，「全新配置」不再是开） */
 const RC_OFF = key => key === 'zusage3.sysmonCfg' ? JSON.stringify({ schemaVersion: 2, enabled: false }) : null;
-const RC_ON = () => null;
+const RC_ON = key => key === 'zusage3.sysmonCfg' ? JSON.stringify({ schemaVersion: 2, enabled: true }) : null;
 function harness(ls = { getItem: RC_OFF, setItem() {} }) {
   const window = new Element(), body = new Element('body'), root = new Element('html');
   Object.assign(window, { innerWidth: 1000, innerHeight: 800 });
@@ -433,10 +434,10 @@ test('rule 21: track stops arming after a hidden frame, resumes on the 0ms slot,
   assert.equal(h.frames.size, 0);
 });
 
-/* ---------- 规则 21、22 + 资源与性能中心（总开关默认开）：观测链与采集拍隐藏期任务回调为 0 ---------- */
-test('rule 21/22 + resource center (on by default): the observation rAF chain and the 5s collect tick do no work while hidden, and resume as one module-level chain', () => {
+/* ---------- 规则 21、22 + 资源与性能中心（总开关显式开）：观测链与采集拍隐藏期任务回调为 0 ---------- */
+test('rule 21/22 + resource center (switched on explicitly): the observation rAF chain and the 5s collect tick do no work while hidden, and resume as one module-level chain', () => {
   const h = harness({ getItem: RC_ON, setItem() {} }); h.setPanes(['a', 'b'], { toolbar: true }); h.inject(); h.boot();
-  assert.equal(h.window.__zusageRc.master(), true, 'harness sanity: 全新配置下资源中心默认开；master() 不传参数只读，不会把开关改掉');
+  assert.equal(h.window.__zusageRc.master(), true, 'harness sanity: 显式打开的配置下资源中心开着；master() 不传参数只读，不会把开关改掉');
   assert.equal(h.frames.size, 3, 'harness sanity: 两条 track 循环 + 观测链恰一帧（模块级单链，不随实例数增长）');
   assert.equal(h.timeouts(5000).length, 1, 'harness sanity: 5s 采集拍链已建立');
   const regListener = h.window.visTest.listener();
