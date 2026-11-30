@@ -6,11 +6,12 @@
 
 `gh run list --repo neoblackxt/zcode-token-usage-statusbar --limit 5 --json databaseId,status,conclusion,headSha,workflowName` 找到失败的那次，`gh run view <id> --repo neoblackxt/zcode-token-usage-statusbar --log-failed` 看日志。
 
-- **看是哪一步失败**（workflow 共七步：预检 → `build` → `verify` → 油猴脚本 → 创建 Release → 推进渠道清单 → 渠道消费者验收 → 回填 sha256）：
+- **看是哪一步失败**（workflow 依次：预检 → `build` → `verify` → 分叉原则核对 → 油猴脚本 → 创建 Release → 推进渠道清单 → 渠道消费者验收 → 回填 sha256）：
   - **创建 Release 之前**失败：没有产生任何对外的东西。先确认 `gh release view vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --json isDraft` 报「release not found」；若存在且 `isDraft=true`（不该发生），停下报告，按下面的「draft 残留」处理。
   - **创建 Release 之后**失败（渠道推送被拒、消费者验收不过、回填被拒）：Release 已经公开，**不要重新打 tag 或重跑发布**。Release 创建之后的每一步都是幂等的，弄清原因后 `gh run rerun <id>` 即可接着做，不会产生第二个 Release 或重复提交。渠道推送被拒最常见的原因是远端 `plugin-releases` 被别处推进过（CI 只做普通快进）——`git fetch origin plugin-releases` 读清远端 tip 再决定； rerun 仍过不了就按 [post-release.md·补推](post-release.md#补推ci-的渠道或回填步骤失败) 人工补，那次推送单独授权。
 - 常见原因与对应：
   - `sync_plugin.py --check` 红：副本与根文件不一致——本地漏跑 `python sync_plugin.py`。
+  - **分叉原则核对红**（`scripts/release_fork_check.py`）：要发出去的 ZIP 实物里出现了上下文注入、hook 里的安装调用、缺省开的守卫，或随包文档指向官方上游包。这是分叉最高原则的回归，不是发布流程问题：按 AGENTS.md 首节裁剪源码、同步副本、让 `tests/test_release_fork_check.py` 与对应契约测试回绿，在**新提交**上重新打 tag；不要为了过发布去放宽脚本或测试。
   - `清单版本 X ≠ 发布版本 Y`：tag 与 `plugin.json` 版本不一致。
   - `build` / `verify` 报 `marketplace source url repository disagrees with --repo`：根 `marketplace.json` 的资产 URL 不是本仓。
   - 油猴脚本步骤报 `@downloadURL/@updateURL 未指向本仓库 Release`：`scripts/build_mobile_userscript.py` 的 `ASSET_BASE` 没指向本仓。

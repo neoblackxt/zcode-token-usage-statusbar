@@ -16,7 +16,7 @@
 4. **hook 永不修改客户端文件**：一切 `app.asar` 注入行 / 渲染桥 / 引擎补丁的写入仅经显式命令（`/install-overlay`、CLI）或 ⚙ 面板显式动作；`run_hook()` 路径永不触碰。自动安装/自动修复/自动补桥一律禁止。
 5. **自动联网缺省关**：后台更新检查与下载安装、引擎补丁等主动网络/修改行为，缺省一律关闭，须 config 显式 `true` 才发生；配置缺失、损坏视为关闭。
 6. **卸载即还原**：卸载链必须还原对客户端的一切修改（含引擎补丁与备份清理），不得残留。
-7. **测试守护**：`tests/` 中零注入与显式触发的断言（`test_plugin_contract`、`test_token_rate`、`test_plugin_runtime` 等）是本原则的可执行形态；任何让这些断言变红的改动都是回归，不允许以"调整测试"为名放宽为允许注入。
+7. **测试守护**：`tests/` 中零注入与显式触发的断言（`test_plugin_contract`、`test_token_rate`、`test_plugin_runtime` 等）是本原则的可执行形态；任何让这些断言变红的改动都是回归，不允许以"调整测试"为名放宽为允许注入。发版前另由 `scripts/release_fork_check.py` 对要发出去的 ZIP 实物再核一遍（源码对、包不对也要拦）。
 
 维护者备忘：上游把模型回复当作"必定被看见的公告通道"（历史成因见 CLEAN_FORK.md 第三节），其新版本可能继续引入新的注入形态。评审上游 changelog 与合并补丁时，第一件事是 grep `additionalContext`、`hookSpecificOutput`、`systemMessage` 与 hook stdout 的变化。
 
@@ -83,7 +83,7 @@
 | `engine-patch.cjs` | 宿主引擎 bundle 白名单补丁（主进程，热换）：prologue 是两段——自动压缩阈值 hook 与请求抓包 hook（默认关闭，运行目录 `req-capture.json` 开启；只落 system 与工具 schema） |
 | `plugins/zcode-token-usage-statusbar/extension-main.cjs` / `extension-view-*.js` | ZCode 原生扩展（扩展进程）：CommonJS 入口负责激活、焦点会话追踪、视图与工具注册、弹层唤起请求文件桥（主桥 `open-ext-view` 动作）与抓包开关；两张自包含沙箱页面的**内容是 HTML**，放插件顶层并以 `.js` 命名只为兼容在野旧版解包器的放行规则——扩展新增文件只能落顶层 `.py/.cjs/.js` 或 `hooks/*.py`、`commands/*.md`，不要为它放宽 `release_unpack.py`（规格 specs/context-insights-extension.md §5.3） |
 | `runtime_lock.py` / `release_unpack.py` | 跨进程锁、配置事务/可信同步、受限次数临时文件/目录（`bounded_mkstemp`/`bounded_tempdir`，防 Windows ACL 无限挂起）、安全 ZIP 解包 |
-| `sync_plugin.py` / `release_tool.py` | 根源码副本同步、`overlay.js`/`quota-client.cjs`/`model-puller.cjs` 的构建联动及 6 处分发清单一致性校验（`check_manifests` / `--verify-manifests`）；确定性发布包构建、校验、发布预演/发布 |
+| `sync_plugin.py` / `release_tool.py` | 根源码副本同步、`overlay.js`/`quota-client.cjs`/`model-puller.cjs` 的构建联动及 6 处分发清单一致性校验（`check_manifests` / `--verify-manifests`）；确定性发布包构建、校验、发布预演/发布。分叉独有的 `scripts/release_fork_check.py` 对**解包后的 ZIP 实物**核对分叉最高原则（零注入、`run_hook` 不自动安装、六项缺省关守卫、随包文档不指上游），CI 在 `verify` 之后自动跑；它与 `tests/` 冲突时以 `tests/` 为准并修脚本 |
 | `plugins/zcode-token-usage-statusbar/` | 两份 manifest、`.mcp.json`、命令、技能、hooks、专有安装/更新/提醒入口与共享副本 |
 | `plugins/workbuddy-token-usage/` | WorkBuddy 专用构建（`.codebuddy-plugin/plugin.json` 内联 mcpServers + `/usage`，**不含 hooks/asar 链**），`usage_mcp.py`/`zusage.py`/`token_pricing.py` 为 `scripts/sync_workbuddy_plugin.py` 生成的副本；安装用 `scripts/install_workbuddy_plugin.py`（WorkBuddy 运行中时其 CLI 抢不到固定端口） |
 | `tests/` / `docs/` | 隔离回归（含 `tests/helpers/overlay-extract.cjs` 统一 `overlay.js`/`inject-main.cjs` 切片助手与 `tests/helpers/py_test_support.py` Python 公共测试夹具）、宿主 CLI 沙箱/交互演示；使用、设计、维护及宣传资料 |
@@ -287,7 +287,7 @@ python3 -B scripts/check_all.py   # 上面全部的一键跑法：两套测试�
 先读[仓库发布技能](.zcode/skills/zcode-github-release/SKILL.md)及其引用文档（本仓流程），不复制旧操作而跳过校验。[开发与发布](docs/maintaining.md#发布插件)是上游维护者的发布流程（`fork` 远程、`publish`、GitCode 镜像），在本仓不适用，只作阅读上游资料时的参考。
 
 - 本地同步 ≠ 打包 ≠ 校验 ≠ 发布预演 ≠ 提交/tag/Release/渠道推送；源码改版、正式渠道发布、用户安装副本升级是不同步骤。
-- **`plugin-releases` 渠道分支是孤儿单文件分支**（2026-11-23 重构；维护者 2026-11-26、11-30 两次裁定保持）：只有根 `marketplace.json`，宿主登记 `{"source":"git","url":<本仓>,"ref":"plugin-releases"}` 并把远端 ref 的树物化到 `~/.zcode/cli/plugins/marketplaces/zusage-marketplace/`（不是 git 克隆）。**渠道分支只在宿主插件管理器登记或刷新市场时被读**；已安装用户的日常更新（⚙「检查更新」）走插件自带更新器——本仓清单是 `url`+`zip` 形态，判为 Release 渠道，按 GitHub Releases 接口查新与校验，不读渠道分支。本仓发版走 fork 的 CI（推 tag 触发 `release` workflow：`build`→`verify`→油猴脚本→`gh release create`→推进渠道清单→全新克隆验收→回填 sha256；创建 Release 之后各步幂等，推送一律普通快进）。人工只剩：`gh release edit` 详化正文与只读验收，流程细节见[发布技能](.zcode/skills/zcode-github-release/SKILL.md)。
+- **`plugin-releases` 渠道分支是孤儿单文件分支**（2026-11-23 重构；维护者 2026-11-26、11-30 两次裁定保持）：只有根 `marketplace.json`，宿主登记 `{"source":"git","url":<本仓>,"ref":"plugin-releases"}` 并把远端 ref 的树物化到 `~/.zcode/cli/plugins/marketplaces/zusage-marketplace/`（不是 git 克隆）。**渠道分支只在宿主插件管理器登记或刷新市场时被读**；已安装用户的日常更新（⚙「检查更新」）走插件自带更新器——本仓清单是 `url`+`zip` 形态，判为 Release 渠道，按 GitHub Releases 接口查新与校验，不读渠道分支。本仓发版走 fork 的 CI（推 tag 触发 `release` workflow：`build`→`verify`→分叉原则核对→油猴脚本→`gh release create`→推进渠道清单→全新克隆验收→回填 sha256；创建 Release 之后各步幂等，推送一律普通快进）。人工只剩：`gh release edit` 详化正文与只读验收，流程细节见[发布技能](.zcode/skills/zcode-github-release/SKILL.md)。
   - **提交只在远端 tip 之上追加，用普通 `git push`**（快进；实测输出形如 `0cea1a2..bc59a7c`）。被拒即停下重读远端，不加 `-f`/`--force-with-lease`；**再次换根须用户针对该动作明确授权**。换根的后果：孤儿化前的全快照 tip 在现分支上不可达，按快进跟进的市场克隆跟不了（上游 #497 的证据）；换根后宿主管理器能否刷新跟上，本机未观测到（2026-11-30 核对：`lastUpdated` 停在 11-21、物化清单仍是 v1.5.22，11-26 的 v1.5.24 是更新器经 Release 装的）。当时没有老用户，故无影响；事前没做这项取证是顺序错误。改「渠道怎么交付」先拿宿主消费机制的实证（`known_marketplaces.json`、`installed_plugins.json`、市场目录），不从「首次下载能过」推断「已有克隆能跟上」。推送后做消费者验收三项：远端 tip = 本次提交、其父 = 推送前的远端 tip、全新克隆的清单与本次 Release 三方一致；最后在桌面端点一次「检查更新」确认更新器能从 Release 装上新版（这条只验 Release 路径，验证不了就写「未验证」）。
   - 每次只改 `version`/`source.url`/`source.sha256` 三处，清单保持 i18n/icon 完整形态（`release_tool.py build` 生成的 `marketplace-release.json` 是精简形态，不拿它整份覆盖）。上游的 `release_tool.py channel-commit` / `reconcile` / GitCode 镜像代码随上游采纳但本仓不调用：它们假定渠道分支有可快进的历史，拒收孤儿提交属预期。上游发布技能同样按 fork 流程重写（无 `fork` remote、无 GitCode、无 `publish`、每个推送单独授权、不发后合并源码 PR），`tests/test_plugin_package.py` 锁定。
 - 两份 `.zcode-plugin/plugin.json`、`.claude-plugin/plugin.json` 与根 `marketplace.json` 的插件身份/版本须一致；正式渠道清单是生成的 `marketplace-release.json`，不要覆盖源码市场入口；发版前过渡态用目标版本资产 URL + 全零 sha256 占位（`catalog_source_error` 允许，发版后回填真值）。

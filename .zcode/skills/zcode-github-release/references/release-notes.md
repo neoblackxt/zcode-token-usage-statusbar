@@ -6,7 +6,7 @@
 
 ## 核实范围
 
-- 上界是本次目标 commit/tag，下界是**本仓**上一正式 Release 的 tag：只选已发布、非 draft、非 prerelease 的 `vX.Y.Z`，排除 `screenshots-*` 等素材 tag，并确认它是目标提交的祖先（`git merge-base --is-ancestor PREV TARGET`）。本仓的 tag 指向本分叉的提交（不是上游同号 tag 指向的上游提交），所以 `PREV..TARGET` 就是本仓两版之间的真实改动。
+- 上界是本次目标 commit/tag，下界是**本仓**上一正式 Release 的 tag：只选已发布、非 draft、非 prerelease 的 `vX.Y.Z`，排除 `screenshots-*` 等素材 tag。本仓的 tag 指向本分叉的提交（不是上游同号 tag 指向的上游提交）。**本仓靠 rebase 跟进上游，上一版的 tag 不在目标提交的历史里**——分叉提交被线性重放到新上游 tag 之上，`git merge-base --is-ancestor PREV TARGET` 必然不成立，这不是异常、不要去「修」历史。此时本版内容 = 上游 `PREV 同号 tag..TARGET 同号 tag` 的改动（以上游各版 Release 说明为素材，对照本仓裁剪）+ 本仓目标提交上的分叉跟进提交；只有没经过 rebase 的版本才用 `PREV..TARGET` 并核实祖先关系。
 - 本仓直接在 `clean` 分支的跟进提交上打 tag，没有发布分支与发布 PR，下面两段关于「过滤上一版自己的 PR」的做法不适用，保留作对照：
 - 先取完整提交清单，再按 PR 归类。本项目先在发布分支打 tag、发布后才合并发布 PR，所以上一版自己的 PR 合并提交会出现在 `PREV..TARGET` 的首父线里，那不是本版内容，要过滤掉：
 
