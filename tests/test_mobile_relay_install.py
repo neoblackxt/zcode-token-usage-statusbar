@@ -218,28 +218,34 @@ class MobileInstallTests(unittest.TestCase):
         self.assert_no_pending_or_stage()
 
     def test_session_start_commits_bridge_and_relay_in_one_archive(self):
+        # clean 分叉反转（原则 4）：上游断言 SessionStart 把渲染桥与中继钩子一次提交进归档
+        # （就地替换或转存 pending）。分叉的 run_hook 不写任何客户端文件——归档写入只经
+        # /install-overlay 显式链。hook 跑过后：归档逐字节不变、不重打包、不替换、不落标记。
         asset = "/out/main/after.bin"
         replacement = b"bridge fixture replacement"
         updates = mock.Mock()
         for deny_target in (False, True):
             with self.subTest(deny_target=deny_target):
                 self.write_archive(self.with_loader(BODY))
+                before = self.target.read_bytes()
+                marker_before = self.marker.read_bytes() if self.marker.exists() else None
                 planned = ({"status": "planned", "version": "9.9.9"}, {asset: replacement})
-                with mock.patch.object(self.installer, "resolve_paths", return_value=(self.runtime, self.pi)),                         mock.patch.object(self.installer, "sync_runtime"),                         mock.patch.object(self.installer, "dedupe_legacy_mcp", return_value="absent"),                         mock.patch.object(self.bridge, "plan_supplement", return_value=planned),                         mock.patch.object(self.installer, "ensure_renderer_bridge", side_effect=AssertionError("separate deployment")),                         mock.patch.dict(sys.modules, {"plugin_auto_update": updates}),                         self.observe_archive_io(deny_target=deny_target) as (repack, replacements):
+                with mock.patch.object(self.installer, "resolve_paths", return_value=(self.runtime, self.pi)), \
+                        mock.patch.object(self.installer, "sync_runtime"), \
+                        mock.patch.object(self.installer, "dedupe_legacy_mcp", return_value="absent"), \
+                        mock.patch.object(self.bridge, "plan_supplement", return_value=planned), \
+                        mock.patch.object(self.installer, "ensure_archive_patches") as ensure, \
+                        mock.patch.object(self.installer, "ensure_renderer_bridge") as ensure_bridge, \
+                        mock.patch.dict(sys.modules, {"plugin_auto_update": updates}), \
+                        self.observe_archive_io(deny_target=deny_target) as (repack, replacements):
                     self.assertEqual(self.installer.run_hook(), {"suppressOutput": True})
-                repack.assert_called_once()
-                self.assertEqual(len(replacements), 1)
-                product = self.pi.TMP if deny_target else self.target
-                self.assert_installed(product)
-                self.assertEqual(self.assets(product)[asset], replacement)
-                marker = json.loads(self.marker.read_bytes())
-                self.assertEqual(marker["installation"]["entryHash"],
-                                 hashlib.sha256(self.installed_entry()).hexdigest())
-                self.assertEqual("publishedAt" in marker, not deny_target)
-                if deny_target:
-                    self.assertTrue(self.pi.pending_tmp("install", verify_hash=True))
-                    self.assertTrue(self.pi.finalize_tmp(operation="install"))
-                    self.assertEqual(self.assets(self.target)[asset], replacement)
+                ensure.assert_not_called()
+                ensure_bridge.assert_not_called()
+                repack.assert_not_called()
+                self.assertEqual(replacements, [])
+                self.assertEqual(self.target.read_bytes(), before)
+                self.assert_no_pending_or_stage()
+                self.assertEqual(self.marker.read_bytes() if self.marker.exists() else None, marker_before)
 
     def test_session_start_reads_the_already_patched_entry_once(self):
         self.write_archive(self.installed_entry())
