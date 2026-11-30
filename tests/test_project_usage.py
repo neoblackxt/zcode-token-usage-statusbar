@@ -464,6 +464,62 @@ class ProjectSnapshotInjectTests(FixtureBase):
         ghost = next(r for r in snap["recent"] if r["sid"] == "ghost")
         self.assertNotIn("project", ghost)
 
+    def test_snapshot_survives_pool_row_with_empty_project_member_set(self):
+        """clean 分叉（2026-11-30 实测）：宿主把子智能体会话写成「project_id = worktree 项目、
+        directory = 父会话主目录」，按目录过滤后项目成员为空。这样的行进了会话池，整帧快照曾因
+        TypeError 失败（上游出口只兜 sqlite3.Error），所有会话都拿不到数据，泵按 3 秒轮询不停重试。"""
+        con = self.fixture()
+        self.sess(con, "m1")
+        self.sess(con, "m2")
+        self.sess(con, "m3")
+        self.sess(con, "m4")
+        self.sess(con, "w1", project="proj_repo_worktrees-x", directory="/repo/.worktrees/x")
+        self.sess(con, "sess_subagent_wt", parent="m1", project="proj_repo_worktrees-x", directory="/repo")
+        self.usage(con, "r1", "m1", turn="t1", total=100, completed=3000)
+        self.usage(con, "r2", "sess_subagent_wt", turn="t1", total=50)
+        # 完整快照只给前 len(force)+3 行，其后的池行是轻量行（无 models）——毒行必须落在长尾才走轻量路径
+        self.scan_rows = [("m1", 5000), ("m2", 4000), ("m3", 3000), ("m4", 2000), ("sess_subagent_wt", 1000)]
+        snap = self.snapshot_with(con, "m1")
+        by_sid = {r["sid"]: r for r in snap["recent"]}
+        self.assertNotIn("models", by_sid["sess_subagent_wt"], "前提：毒行是轻量行")
+        # 主会话的项目格照常：子行经 parent_id 归入父会话的项目（口径不变，100+50），worktree 项目自身不混入
+        self.assertEqual(by_sid["m1"]["project"]["total"], 150)
+        self.assertNotIn("project", by_sid["sess_subagent_wt"])   # 成员集为空：判空不渲染，不显假 0 也不崩
+
+
+class ProjectUsageEmptyMemberSetTests(FixtureBase):
+    """_project_usage 在项目成员集为空时两条出口都返回 None（内存库就地聚合 / 文件库经缓存）。"""
+
+    POISON = dict(parent="m1", project="proj_repo_worktrees-x", directory="/repo")
+
+    def test_in_memory_exit_returns_none_for_both_row_kinds(self):
+        con = self.fixture()
+        self.sess(con, "m1")
+        self.sess(con, "w1", project="proj_repo_worktrees-x", directory="/repo/.worktrees/x")
+        self.sess(con, "sess_subagent_wt", **self.POISON)
+        self.usage(con, "r1", "m1")
+        self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=True))
+        self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))   # 此前在这里 TypeError
+        self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+        self.assertEqual(zusage._project_usage(con, "w1", with_models=True)["total"], 0)   # 真正的 worktree 项目仍可查
+
+    def test_cached_exit_returns_none_and_keeps_serving_other_projects(self):
+        # Windows 不许删除被占用的 sqlite 文件：连接在 with 内显式关闭（同 test_file_db_cache_key_includes_directory）
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                con = sqlite3.connect(str(Path(td) / "db.sqlite"))
+                con.row_factory = sqlite3.Row
+                con.executescript(SCHEMA)
+                self.sess(con, "m1")
+                self.sess(con, "sess_subagent_wt", **self.POISON)
+                self.usage(con, "r1", "m1")
+                self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))
+                self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))   # 第二次走缓存命中：None 原样返回
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+                self.assertEqual(zusage._project_usage(con, "m1", with_models=True)["total"], 100)
+            finally:
+                con.close()
+
 
 if __name__ == "__main__":
     unittest.main()
