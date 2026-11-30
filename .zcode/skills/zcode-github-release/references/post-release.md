@@ -55,7 +55,7 @@ print("③ 全新克隆：清单版本 / URL / sha256 与本次 Release 一致")
 
 **本仓不验「旧克隆 `pull --ff-only`」**：孤儿分支与 2026-11-23 之前的全快照 tip 没有共同历史，按快进跟进的旧克隆永远快进不了——维护者知情后接受（当时没有老用户）。第 ② 项验的是同一件事在现分支上的形态：自孤儿化以来没有再换过根。
 
-**未观测到的一件事**：换根之后宿主管理器有没有重新读到渠道分支。本机 2026-11-30 核对：`known_marketplaces.json` 的 `lastUpdated` 停在 2026-11-21，宿主物化的市场目录（`~/.zcode/cli/plugins/marketplaces/zusage-marketplace/`，是树快照、不是 git 克隆）里的 `marketplace.json` 仍是 v1.5.22；插件在 2026-11-26 更新到 v1.5.24 是更新器经 Release 完成的，与渠道分支无关。没有证据就不要写结论。
+**宿主管理器读取渠道分支（已实证）**：换根之后宿主管理器刷新市场能读到孤儿分支的新清单。本机 2026-11-30：v1.5.27 的 Release 17:38 创建，维护者 17:46 刷新后 `known_marketplaces.json` 的 `lastUpdated` 更新为 `2026-11-30T09:46:10Z`，宿主物化的市场目录（`~/.zcode/cli/plugins/marketplaces/zusage-marketplace/`，是树快照、不是 git 克隆）里的 `marketplace.json` 变为 v1.5.27、sha256 与 Release ZIP 一致。同日早些时候核对时它还停在 2026-11-21 / v1.5.22，11-26 的 v1.5.24 是更新器经 Release 完成的——发布本身不会触发宿主刷新，渠道清单要等下一次刷新才被读到；已安装用户的日常更新不依赖它。
 
 ## 回填 sha256
 
