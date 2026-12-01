@@ -162,6 +162,8 @@ def _frame(home, gate=True):
     临时目录）、TZ 与最小 PATH，不继承任何 ZCODE_* / ZUSAGE_* 变量，所以发现不了插件配置与真实库。"""
     import subprocess
     env = {"HOME": home, "TZ": "UTC", "PATH": os.defpath, "PYTHONDONTWRITEBYTECODE": "1"}
+    if os.name == "nt":   # clean 分叉：Windows 的 expanduser 只认 USERPROFILE（不读 HOME），不带则 worker 起不来
+        env["USERPROFILE"] = home
     r = subprocess.run([sys.executable, "-B", os.path.abspath(__file__), "--frame-worker", home],
                        capture_output=True, env=env, cwd=ROOT, timeout=120)
     if r.returncode != 0:

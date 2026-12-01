@@ -465,9 +465,10 @@ class ProjectSnapshotInjectTests(FixtureBase):
         self.assertNotIn("project", ghost)
 
     def test_snapshot_survives_pool_row_with_empty_project_member_set(self):
-        """clean 分叉（2026-11-30 实测）：宿主把子智能体会话写成「project_id = worktree 项目、
-        directory = 父会话主目录」，按目录过滤后项目成员为空。这样的行进了会话池，整帧快照曾因
-        TypeError 失败（上游出口只兜 sqlite3.Error），所有会话都拿不到数据，泵按 3 秒轮询不停重试。"""
+        """触发面补充（clean 分叉 2026-11-30 实测；上游 #556 修的是「孤儿项目」形态）：宿主把子智能体会话写成
+        「project_id = worktree 项目、directory = 父会话主目录」，父会话存在但按目录过滤后项目成员为空。这样的行进了
+        会话池走轻量行路径时，曾让整帧快照 TypeError（当时出口只兜 sqlite3.Error），所有会话都拿不到数据，泵按 3 秒
+        轮询不停重试。"""
         con = self.fixture()
         self.sess(con, "m1")
         self.sess(con, "m2")
@@ -488,7 +489,8 @@ class ProjectSnapshotInjectTests(FixtureBase):
 
 
 class ProjectUsageEmptyMemberSetTests(FixtureBase):
-    """_project_usage 在项目成员集为空时两条出口都返回 None（内存库就地聚合 / 文件库经缓存）。"""
+    """_project_usage 在项目成员集为空时两条出口都返回 None（内存库就地聚合 / 文件库经缓存）。
+    触发面是 worktree 子智能体的目录锚点形态；上游 #556 的 4 例守「孤儿项目」形态（父会话缺失）。"""
 
     POISON = dict(parent="m1", project="proj_repo_worktrees-x", directory="/repo")
 

@@ -504,6 +504,7 @@ test('insights-entry action writes insights_entry_enabled, pushes the truth in t
     setInterval: (fn, delay) => { intervals.push({ fn, delay }); },
     setTimeout: () => 1, clearTimeout: () => {},
     require: (id) => {
+      if (id === "https" || id === "net" || id === "tls") return require(id);   // clean 分叉：更新器代理隧道 require
       if (id === "path") return path;
       if (id === "fs") return mockFs;
       if (id === "url") return require("url");

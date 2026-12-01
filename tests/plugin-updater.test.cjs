@@ -501,7 +501,7 @@ test("issue #548: a missing or future checkedAt falls back to lastAttempt as the
   assert.equal(createUpdater(skewed.options).status().installActive, true, "checkedAt 晚于当前时间（被置 0）时同样按 lastAttempt 计时效");
 });
 test("issue #548: installActive stays false for ordinary checks, installs and incomplete intents", async (t) => {
-  const f = fixture(t); const u = createUpdater(f.options);
+  const f = fixture(t, { plugin_auto_update: true }); const u = createUpdater(f.options);   // clean 分叉：自动更新缺省关，显式开才走普通更新流程
   assert.equal(u.status().installActive, false);
   await u.tick();
   assert.equal(u.status().phase, "updated"); assert.equal(u.status().installActive, false);
