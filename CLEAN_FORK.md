@@ -1,6 +1,6 @@
 # clean 分叉：去入侵化改造说明
 
-本分叉跟随上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的正式 tag（当前基线 **v1.5.27**），分支 `clean`——升级方式为 **rebase**（分叉提交线性重放在上游 tag 之上，不产生 merge 提交）。版本号与上游同号（`release_tool` 强制**严格三段 SEMVER**——补丁位第四段如 `1.5.16.1` 会被拒；与上游同版本可原地替换、不触发插件管理器升级提示）。发版走本仓 CI：推 tag 后自动构建并创建 GitHub Release，用户在 ⚙ 面板「检查更新」升级（见 §六）；分叉身份由 `clean` 分支、README 横幅与本文件承载。
+本分叉跟随上游 [ByteRax/zcode-token-usage-statusbar](https://github.com/ByteRax/zcode-token-usage-statusbar) 的正式 tag（当前基线 **v1.5.29**），分支 `clean`——升级方式为 **rebase**（分叉提交线性重放在上游 tag 之上，不产生 merge 提交）。版本号与上游同号（`release_tool` 强制**严格三段 SEMVER**——补丁位第四段如 `1.5.16.1` 会被拒；与上游同版本可原地替换、不触发插件管理器升级提示）。发版走本仓 CI：推 tag 后自动构建并创建 GitHub Release，用户在 ⚙ 面板「检查更新」升级（见 §六）；分叉身份由 `clean` 分支、README 横幅与本文件承载。
 
 目标：**完整保留状态条/用量统计/额度显示等功能，消灭一切未经显式同意的"自动行为"**——
 不向模型上下文注入任何文字、不自动修改客户端文件、不自动联网检查更新、不自动打引擎补丁、
@@ -10,7 +10,7 @@
 本目标已固化为仓库最高规范：[AGENTS.md](AGENTS.md) 首节「分叉最高原则：上下文零入侵」——
 对本仓库工作的任何人（含 AI 助手）具有约束力，与上游合并冲突时按该原则裁剪。
 
-## 一、改造清单（相对上游同版本；基线 v1.5.27）
+## 一、改造清单（相对上游同版本；基线 v1.5.29）
 
 | # | 行为 | 上游 | clean 分叉 | 实现位置 |
 |---|---|---|---|---|
@@ -55,13 +55,33 @@
 | `quota_enabled` / `reset_badge_enabled` | `true` | `true` | 额度/重置卡查询（凭据只发各厂商官方域） |
 | `pricing.fetch` | `true` | **`false`** | 费用预估在线同步（每 12h 拉 models.dev 价表与汇率；关闭时用内置价表离线计算，无汇率显示 $） |
 | `cdp_debug_port` | `true` | **`false`** | CDP 本机调试口 `127.0.0.1:9229`（实机调试/QA 用；插件自身功能不需要它。开启后同机本地进程可读控 ZCode 窗口；env `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 仍优先关闭） |
+| `enhance_context.enabled` | `false` | `false`（随上游，v1.5.29） | 提示词增强是否携带当前会话最近几轮已完成的正文；须显式开启并按目的地授权（`grants`）才发送，发送对象是实际增强供应商；默认只发草稿 |
+| `quota_detail_snapshot` | `false` | `false`（随上游，v1.5.28） | 额度消耗明细的 MCP 每日额度快照（开启后随额度例行刷新顺带读取，写运行目录 `quota-mcp-snapshots.json`，不含凭据）；打开「MCP 明细」弹框本身会向 BigModel / Z.ai 查询当日 MCP 额度，属用户触发 |
+| `insights_entry_enabled` | `true` | `true`（随上游，v1.5.28） | 侧栏「上下文洞察」入口的显隐；纯界面入口，不是自动行为 |
 | 资源与性能中心总开关（⚙ 面板设置，存渲染端偏好 `zusage3.sysmonCfg`，不在 `config.json`） | 开 | **关** | 系统 / ZCode 应用 / 插件三范围资源采样、顶部组件与只读观测；⚙「资源与性能中心 → 启用资源与性能中心」显式打开（v1.5.27 起，改造表 #14） |
 
 安装/卸载状态条：`/install-overlay`、`/uninstall-overlay`（clean 分叉中前者是唯一安装入口，
 后者会还原全部客户端修改包括引擎补丁）。旧键 `plugin_auto_install_overlay` 与环境变量
 `ZUSAGE_PLUGIN_AUTO_INSTALL` 在上游 v1.5.7 起已失效，clean 分叉中无对应行为可开关。
 
-## 三、安全审计结论（v1.5.9 全量 2026-11-01 + v1.5.10~v1.5.27 增量）
+## 三、安全审计结论（v1.5.9 全量 2026-11-01 + v1.5.10~v1.5.29 增量）
+
+**v1.5.28~v1.5.29 增量（2026-12-01 随 rebase 复核）**：①**套餐额度消耗明细**（v1.5.28，v514）——弹框打开时向 BigModel / Z.ai
+查询用量与当日 MCP 额度（用户触发，沿用额度查询的凭据与域名边界）；「本机调用记录 / 会话分析」只读本地用量库 `tool_usage` 表；
+MCP 额度每日快照 `quota_detail_snapshot` **缺省关**（开启后随额度例行刷新顺带读取，写运行目录 `quota-mcp-snapshots.json`，不含凭据）；
+导出只含元数据；②**套餐额度浮窗与固定来源**（v1.5.28）——纯展示层，位置与样式存渲染端偏好；③**项目自定义图标**（v1.5.28）——
+离线内置图标库、无网络请求，配置写运行目录 `project-icons.json`，⚙ → 通用可整体关闭；④**「显示上下文洞察入口」开关**
+（`insights_entry_enabled`，v1.5.28）——只隐藏/显示侧栏入口，缺省开，是界面入口而非自动行为，分叉随上游；⑤**用量查询失败徽标与
+额度隔离**（v1.5.28，v508）——统计链一帧失败不再让额度 chip 消失，状态条显示「用量查询失败」；**孤儿项目聚合修复**（上游 #556，
+v1.5.28）：分叉 2026-11-30 先修的 `_project_usage` 出口（未随 Release 发出的一次性热修）让位给上游版——上游还把快照项目注入的
+捕获面加宽为「单行失败只丢该行」；⑥**资源中心「均衡」预设按 ZCode 版本验收记录放开**（v1.5.28，v505）——用户点击才启用，
+总开关在分叉仍缺省关（#14）；⑦**提示词增强携带会话上下文**（v1.5.29）——`enhance_context.enabled` **缺省关**，开启后还要按目的地
+授权（`grants`）才会把最近几轮已完成的用户/助手正文发给实际增强供应商，不读工具日志 / 项目文件 / 记忆 / 附件；「缺省关 + 显式
+授权」符合原则 5，分叉不裁；⑧**hooks 解释器链以宿主自带 `zcode-python` 打头**（v1.5.29）——本机可执行文件发现顺序变化，不联网；
+⑨**ZCode 4.1.2 引擎指纹登记**（v1.5.29）——只影响缺省关的引擎补丁（#7）；⑩**UI 设计系统 / UI Lab / 视觉回归工具**（v1.5.28~29）——
+本地开发工具；`scripts/ui_lab_build.py` 的帧 worker 在 Windows 上缺 `USERPROFILE` 起不来（分叉补了这一行），分叉 `overlay.js` 与上游
+不同故 `docs/ui/ui-lab.html` 随分叉重新生成（与上游只有 overlay 指纹一处不同）；⑪**更新器 `installActive`**（v1.5.28，issue #548）——
+「重启 ZCode」门同时看 `busy` 与跨实例安装进程存活，纯本地。本段未发现新的缺省开自动行为。
 
 **v1.5.22~v1.5.27 增量（2026-11-21~30 随各版 rebase 复核）**：①**额度与增强链扩张**（千问 Token Plan 设备码登录、
 Ollama Cloud、StepFun Step Plan、团队套餐下的提示词增强计费、峰谷倍率徽标）——查询只发各厂商官方域；设备码登录与
@@ -230,6 +250,7 @@ v375 速度列的 mobile 部分在 v1.5.20 tag 之后**（归下版）。结论�
 
 ## 四、测试状态（Windows 本机；各版数字按时间留档）
 
+- **v1.5.29 跟进后的全量（2026-12-01）**：`python -B scripts/check_all.py`——语法 7 项、构建与副本一致性 8 项（上游 v1.5.29 新增 `ui_lab_build.py --check`）、油猴脚本构建 1 项全过；Python 1866 项 0 失败（63 项按环境跳过）；Node 4335 项 13 红：既有环境红（真机 Chrome 宽度探针族）加上游 v1.5.29 新增的提示词增强上下文用例 10 红（`tests/enhance-context-security.test.cjs` 9 例 + `tests/inject-enhance-context.test.cjs` 1 例；pristine 上游 v1.5.29 导出同红，双侧一致，属上游测试在 Windows 的环境性失败；本机基线 `.git/node_fork_final.txt` 记 14 条），分叉引入的新红 0。本轮分叉适配：上游两个新夹具（insights-entry 动作的整文件 vm 沙箱、issue #548 的 installActive 用例）按既有先例补 https/net/tls 直通与显式 `plugin_auto_update: true`；UI Lab 帧 worker 在 Windows 上缺 `USERPROFILE` 起不来，分叉补一行并随分叉 overlay 指纹重新生成 `docs/ui/ui-lab.html`。
 - **v1.5.27 跟进后的全量（2026-11-30）**：`python -B scripts/check_all.py` 一遍跑完——语法 7 项、构建与副本一致性 6 项、油猴脚本构建 1 项全过；Python 1781 项 0 失败（59 项按环境跳过）；Node 3800 项只剩 2 条既有环境红（真机 Chrome 无头夹具族的宽度探针两条，自 v1.5.24 基线起就红，与改动无关），新红 0。分叉本轮新增/改写的契约：资源中心默认关（注册表 + 整源启动链）、随包文档不得指向上游包或渠道、安装文案不得出现上游/GitCode 地址、`/zusage-doctor` 不承诺自动安装。顺带修掉一处分叉自己的测试缺口：上游 v1.5.22 新增的两个千问额度源沙箱没有给分叉 `inject-main.cjs` 顶层的 `https`/`net`/`tls` 依赖放行，从那时起一直红着、被当成环境红记在基线里。
 - **v1.5.21 零回归证明**：Python 全量 fork 1283 项 2 失败 vs pristine v1.5.21 对照 1235 项
   10 失败——fork 失败集（memory_db、WMI spawn）为对照失败集的**真子集**，fork-only 空。

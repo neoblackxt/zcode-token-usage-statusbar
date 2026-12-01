@@ -43,7 +43,7 @@ A community toolkit for ZCode desktop: generation speed, token usage, context tr
    plugins marketplace add "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases" --json
    plugins install "zcode-token-usage-statusbar@zusage-marketplace" --scope user --json
    第一条失败时（多半是 GitHub 连不上）停下来把错误原样告诉我，不要换成别的地址重试。
-2. 运行 python3 "<第 1 步第二条命令输出里的 installPath>/overlay_install.py" install（Windows 上 python3 不可用就依次换 python、py -3）。
+2. 运行 python3 "<第 1 步第二条命令输出里的 installPath>/overlay_install.py" install（解释器依次尝试 zcode-python、python3、python、py -3；机器没有独立安装 Python 时——Windows 上 python3/python 是静默失败、退出码 9009 的 Microsoft Store 存根且没有 py 启动器——只有宿主自带的 zcode-python 能跑通，此时直接运行 zcode-python "<installPath>/overlay_install.py" install）。
 3. 按第 2 步的输出提醒我：出现重启提醒时，提醒我完全退出 ZCode（从菜单或托盘退出，只关窗口不算）再重新打开；不要自动重启。
 
 任何一步失败都原样转述错误，不要跳过，也不要声称安装成功。
@@ -96,7 +96,7 @@ ZCode 每次官方升级后，状态条可能会暂时消失。clean 分叉**不
 | **重置卡徽标**             | 显示登录账号可用的额度重置卡张数和到期倒计时；悬停可看每张卡到期时间、近 7 天过期记录和上次重置时间（纯 API Key 与团队套餐不可用）             | <a href="docs/promo/features/live/reset-card.webp"><img src="docs/promo/features/live/reset-card.webp" width="224" alt="重置卡徽标"></a> |
 | **模型选择器峰谷倍率徽标** | 在 GLM Coding Plan 模型列表右侧直接标出当前时段消耗倍率（如 `0.67×` / `2.00×`），悬停可看高峰（工作日 14:00–18:00）与非高峰双档倍率           | <a href="docs/promo/features/peak-factor.webp"><img src="docs/promo/features/peak-factor.webp" width="224" alt="模型选择器峰谷倍率徽标"></a><br><sub>演示</sub> |
 | **拉取模型列表与探测**     | 在自定义供应商和套餐源里一键拉取模型列表；支持自动测试连通性与思考档位，顺手补齐上下文窗口和输出上限（测试会发最小请求，可能消耗少量额度）     | <a href="docs/promo/features/model-pull.webp"><img src="docs/promo/features/model-pull.webp" width="224" alt="拉取模型列表与探测"></a><br><sub>演示</sub> |
-| **增强提示词与历史记录**   | 模型按钮左边的 ✦ 按钮：点一下把草稿润色改写，悬停可查看最近增强历史（含原始/增强文本对照、耗时与 Token 消耗），也可指定专门的润色模型          | <a href="docs/promo/features/live/prompt-enhance.webp"><img src="docs/promo/features/live/prompt-enhance.webp" width="224" alt="增强提示词与历史记录"></a> |
+| **增强提示词与历史记录**   | 模型按钮左边的 ✦ 按钮：点一下把草稿润色改写，悬停可查看最近增强历史（含原始/增强文本对照、耗时与 Token 消耗），也可指定专门的润色模型；可选开启「会话上下文」：显式开启并按目的地授权后，点击时随请求携带当前会话最近几轮已完成的用户/助手正式正文，让模型理解「按刚才说的」这类指代（见[用户指南](docs/user-guide.md#提示词增强会话上下文)）          | <a href="docs/promo/features/live/prompt-enhance.webp"><img src="docs/promo/features/live/prompt-enhance.webp" width="224" alt="增强提示词与历史记录"></a> |
 | **预估费用**               | 鼠标悬停本轮、会话、项目、今日或子代理用量，按公开官方价格估算花了多少钱，支持美元（`$`）和人民币（`¥`）切换；clean 分叉默认离线使用内置价表（没有汇率时显示 `$` 原值），`config.json` 写 `pricing.fetch: true` 才联网同步。仅供参考，不是真实账单 | <a href="docs/promo/features/estimated-cost.webp"><img src="docs/promo/features/estimated-cost.webp" width="224" alt="预估费用"></a><br><sub>演示</sub> |
 | **上下文洞察与上下文组成** | ZCode 4.0+：左侧查看跨会话 Token、预估费用、模型和错误趋势；右侧查看当前会话的上下文构成、逐轮消息与压缩记录，也可用 `/context` 查询。移植自 [dsh-context](https://github.com/bowenliang123/dsh-context)。「请求抓包」默认关闭，分叉里还要先开启「调整自动压缩上下文比例」才生效 | <a href="docs/promo/features/live/context-insights.webp"><img src="docs/promo/features/live/context-insights.webp" width="224" alt="上下文洞察面板"></a> |
 | **上下文按钮增强**         | 给原生上下文按钮加上进度圆环、变色预警和百分比；不占状态条格子                                                                                | <a href="docs/promo/features/live/context-ring.webp"><img src="docs/promo/features/live/context-ring.webp" width="80" alt="上下文按钮增强"></a> |
@@ -104,6 +104,7 @@ ZCode 每次官方升级后，状态条可能会暂时消失。clean 分叉**不
 | **一键压缩与分隔线统计**   | 在上下文面板点确认，直接给当前会话发 `/compact` 压缩记忆且不碰输入框草稿；时间线「上下文已压缩」分隔线下方还会标注压缩前后水位变化与耗时       | <a href="docs/promo/features/live/compact.webp"><img src="docs/promo/features/live/compact.webp" width="224" alt="一键压缩与分隔线统计"></a> |
 | **调整自动压缩上下文比例** | 在 ⚙ → 通用里自定义什么时候自动压缩（30%–99% 或直接填 Token 数，如 `100k`），留空则按官方默认。**clean 分叉默认关闭**，需在 ⚙ 显式开启（会给客户端引擎打补丁）；仅支持受支持的内置引擎，首次开启需重开或新会话 | <a href="docs/promo/features/live/auto-compact.webp"><img src="docs/promo/features/live/auto-compact.webp" width="224" alt="调整自动压缩上下文比例"></a> |
 | **项目快捷打开与完整路径** | 在本地项目右键或「…」菜单里加入「在 Finder / 文件资源管理器中打开」；在「编辑项目」弹窗里完整显示文件夹路径，点一下就能打开目录               | <a href="docs/promo/features/project-folder.webp"><img src="docs/promo/features/project-folder.webp" width="224" alt="项目快捷打开与完整路径"></a><br><sub>演示</sub> |
+| **项目自定义图标** | 给本地项目设置 Emoji 或内置 Lucide 图标（数百个精选、中英文搜索、一键恢复默认）：侧栏、编辑项目弹窗、Composer 项目菜单与设置页项目管理同步显示；右键 /「…」菜单直达，⚙ → 通用可整体关闭（不删已保存设置）。首次启用需完全退出并重启 ZCode | ⚙ → 通用<br>右键菜单入口 |
 | **搜索弹框加宽**           | 把命令中心等搜索弹窗放宽加高，长文件名和长标题不用左右滚动就能看全                                                                            | <a href="docs/promo/features/search.webp"><img src="docs/promo/features/search.webp" width="224" alt="搜索弹框加宽"></a><br><sub>演示</sub> |
 | **状态轮播**               | 默认关闭；开启后，AI 思考和生成时会在加载行轮播有趣短语（内置默认词包与日程排程，支持自定义词包），并附上工作耗时和估算速度                   | <a href="docs/promo/features/live/rotator.webp"><img src="docs/promo/features/live/rotator.webp" width="224" alt="状态轮播"></a> |
 | **SSH / WSL 远端会话**     | 连远程服务器或 WSL 时，也能独立查询和显示远端的用量统计（需先按[远程会话指南](docs/user-guide.md#远程会话)在远端放好查询脚本）               | <a href="docs/promo/features/ssh.webp"><img src="docs/promo/features/ssh.webp" width="224" alt="SSH / WSL 远端会话"></a><br><sub>演示</sub> |
@@ -132,7 +133,7 @@ ZCode 每次官方升级后，状态条可能会暂时消失。clean 分叉**不
 
 - **用量与费用**：主要从 ZCode 本地的历史记录数据库（SQLite，只读不改）读取；每次回答完成后刷新，不是逐字滚动。
 - **生成速度**：回答生成中按字数变化估算，回答结束后切换为实际测算速度；更细的算法见[数据口径](docs/user-guide.md#数据如何计算)。
-- **上下文与额度**：上下文占比优先跟随 ZCode 原生显示；套餐额度直接向对应服务商接口查询，不会用本地 Token 数量去反推。
+- **上下文与额度**：上下文占比优先跟随 ZCode 原生显示；套餐额度直接向对应服务商接口查询，不会用本地 Token 数量去反推。悬停「上下文容量」后，「剩余额度」下方有「工具调用明细」「MCP 明细」两个入口，可看额度、本机调用记录与会话分析（见[用户指南](docs/user-guide.md#套餐额度消耗明细)）；本机记录只说明这台电脑调用过什么，不等于已扣额度。
 
 ## 顺带支持 WorkBuddy（可选）
 
@@ -151,7 +152,8 @@ WorkBuddy 输入框底部的状态条属于 WorkBuddy 专用构建，需要从 g
 - **不向对话注入任何内容**：插件的 hook 不会向模型上下文写入任何文字，也不会指示模型「转述」什么；回答末尾的速率行由界面直接渲染。
 - **不自动修改客户端文件**：安装状态条、补渲染桥、打引擎补丁、装手机中继钩子，都只在你执行 `/install-overlay`、`/uninstall-overlay` 或在 ⚙ 面板里显式操作时发生；新开会话不会自动安装或修复。
 - **只想用查询功能**：运行 `/uninstall-overlay` 后不再修改程序文件，插件进入 Zero-Patch 纯原生模式——上下文洞察扩展、`/usage`、MCP 工具与 `/zusage-doctor` 照常可用。上游会在此模式下向对话注入运行模式说明并让模型转述（每个插件版本一次），clean 分叉不注入，运行模式只在 `/zusage-doctor` 的输出里查看。
-- **哪些操作会联网**：本地用量查询完全在本地完成，不上传任何数据。会联网的只有：查询套餐额度 / 重置卡（⚙ 可关）、你点「增强提示词」或「拉取模型 / 探测」时请求对应服务商，以及你手动开启的远程会话或远控页面用量推送。下面两项上游默认开启、clean 分叉**默认关闭**：价表与汇率同步（`config.json` 写 `pricing.fetch: true` 才每 12 小时下载一次公开数据）、插件后台更新检查（`plugin_auto_update: true` 才开启）。各功能开关独立，可随时关闭。
+- **哪些操作会联网**：本地用量查询完全在本地完成，不上传任何数据。会联网的只有：查询套餐额度 / 重置卡（⚙ 可关；打开「工具调用明细 / MCP 明细」时会向 BigModel / Z.ai 查询用量与当日 MCP 额度，MCP 额度每日快照需你手动开启）、你点「增强提示词」或「拉取模型 / 探测」时请求对应服务商（显式开启「会话上下文」并授权后，增强请求还会携带当前会话最近几轮已完成的对话正文，发给实际增强供应商），以及你手动开启的远程会话或远控页面用量推送。下面两项上游默认开启、clean 分叉**默认关闭**：价表与汇率同步（`config.json` 写 `pricing.fetch: true` 才每 12 小时下载一次公开数据）、插件后台更新检查（`plugin_auto_update: true` 才开启）。各功能开关独立，可随时关闭。
+- **提示词增强发送什么**：默认只发送输入框里的草稿。显式开启「会话上下文」并按目的地授权后，增强请求才额外携带当前会话最近几轮已完成的用户/助手正式正文（不读工具日志/项目文件/记忆/附件正文；远端会话与子代理窗格暂不支持；设置页测试恒只发草稿）。开关与按目的地的授权记录存在运行目录 `config.json` 的 `enhance_context` 字段（不含密钥）；增强历史只存元数据与增强前后文本。历史会发给实际增强供应商（可能与聊天供应商不同），会增加用量与等待；更新插件后需完全退出并重开 ZCode 才生效。
 - **远控页面用量推送**：只有显式开启 `mobile_relay.enabled` 后，才会经 ZCode 官方中继向远控页面推送状态栏数据；该通道无端到端加密，中继服务端可读取载荷。下行包括当前远控会话标识及数值统计、所属主机的今日和项目聚合。聚合可能包含其他会话的贡献。载荷不含对话正文、工作区路径或凭据，远控页面上行仅含显示偏好与代际计数。关闭开关不影响宿主自带的远程控制消息。
 - **资源与性能中心**：默认关闭；打开后只在本机读取系统与 ZCode 的资源指标，不上传数据，宿主保护补丁与持久日志默认关闭。
 - **本地调试端口**：clean 分叉**默认不开启**本地调试端口 `9229`（上游默认开启）；需要实机调试时在 `config.json` 显式写 `cdp_debug_port: true`（仅限本机，请勿转发到公网）。启动前设置环境变量 `ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1` 并完全重启可强制关闭。
