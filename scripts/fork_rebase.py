@@ -90,6 +90,8 @@ GUARDS = (
     ("inject-main.cjs", r"function suggestEnabled\(\) \{ return readCfgCached\(\)\.suggest_enabled === true; \}",
      "建议下一条提示词缺省关"),
     ("src/overlay/05-status-rotator-runtime.js", r"if \(!zuRotExtraFetchOptedIn\(\)\) return;", "轮播扩展词包远程下载缺省关"),
+    ("src/overlay/00-boot-state-i18n.js", r"mascotEnabled: 0,", "像素伙伴默认全员休息"),
+    ("src/overlay/00-boot-state-i18n.js", r"mascotHabitat: 0,", "昼夜摆件默认关"),
 )
 # 改到这些源文件就要重跑对应的同步脚本（副本是生成物）
 SYNC_STEPS = (

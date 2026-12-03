@@ -73,6 +73,9 @@ class ReleaseForkCheckTests(unittest.TestCase):
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "extraFetch: false", "extraFetch: true")),
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "raw.extraFetch === true", "raw.extraFetch !== false")),
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "if (!zuRotExtraFetchOptedIn()) return;", "")),
+            ("守卫 像素伙伴默认全员休息", mutated("overlay.js", "mascotEnabled: 0", "mascotEnabled: 1")),
+            ("守卫 昼夜摆件默认关", mutated("overlay.js", "mascotHabitat: 0", "mascotHabitat: 1")),
+            ("守卫 昼夜摆件默认关", mutated("overlay.js", 'ls(LS.mascotHabitat, "") === "1"', 'ls(LS.mascotHabitat, "") === "0"')),
             ("随包文档不指上游", mutated("README.md", "\n", "\n镜像地址 https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode\n")),
         )
         for expected, files in cases:

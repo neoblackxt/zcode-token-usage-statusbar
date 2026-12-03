@@ -732,7 +732,7 @@
 
   /* 昼夜开关（X09）：唯一消费点是 env-fx 的 dayNight 维度；本地摆件交互件已随 V1 自绘链删除。 */
   function zuMascotHabitatEnabled() {
-    return !(typeof state === "object" && state && state.mascotHabitat === 0);
+    return !!(typeof state === "object" && state && state.mascotHabitat === 1);   /* clean 分叉：显式 1 才显示（缺省 0） */
   }
 
   function zuMascotDisplayName(kind) {
@@ -4168,7 +4168,7 @@
         if (stale() || !ev || !ev.key) return;
         if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled" || ev.key === "zusage3.mascotHabitat") {
           try {
-            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "0" ? 0 : 1;
+            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "1" ? 1 : 0;
             if (ev.key === "zusage3.mascotEnabled" && typeof state === "object" && state) {
               state.mascotEnabled = zuMascotMasterOf() ? 1 : 0;   // master 派生唯一入口（§5.1）：第三方在场不被另一窗误杀
             }

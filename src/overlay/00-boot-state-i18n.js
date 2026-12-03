@@ -856,7 +856,7 @@
     mascotEnabled: 0,
     mascotMode: "off",
     mascotRoster: { c: 0, k: 0, d: 0, w: 0, m: 0, g: 0 },
-    mascotHabitat: 1,
+    mascotHabitat: 0,   /* clean 分叉：昼夜摆件默认关，显式存 "1" 才显示（上游缺省开） */
     mascotHabIdx: -1,
     /* v200 「上下文容量」弹层内「压缩上下文」按钮开关（issue #174）：缺省开启，仅显式
        "0" 关闭；纯渲染端展示偏好存 localStorage；自动压缩阈值行不受影响（v179 独立开关） */
@@ -1079,7 +1079,7 @@
     if (ls(LS.qAutorun, "") === "1") state.qAutorun = 1;   // v582：队列卡住自动执行，缺省关仅显式开
     if (ls(LS.smoothCaret, "") === "0") state.smoothCaret = 0;
     if (ls(LS.mascotEnabled, "") === "1") state.mascotEnabled = 1;
-    if (ls(LS.mascotHabitat, "") === "0") state.mascotHabitat = 0;
+    if (ls(LS.mascotHabitat, "") === "1") state.mascotHabitat = 1;   /* clean 分叉：显式 "1" 才开 */
     var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
     if (!isNaN(mhi0) && mhi0 >= -1 && mhi0 < 11) state.mascotHabIdx = mhi0;
     var mhd0 = null;
@@ -1105,10 +1105,8 @@
       else if (state.mascotMode === "five_crabs") state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1, g: 1 };
       else state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1 };
     }
-    if (!mr0 && !mm0 && ls(LS.mascotEnabled, "") === "") {
-      state.mascotRoster.g = 1;
-      state.mascotMode = "custom";
-    }
+    /* clean 分叉：新用户默认「全员休息」——不给从未存过偏好的用户补种 GLM 小智（上游 v538 起补种 g 键）；
+       已存过阵容/模式的用户照旧按存储值恢复，要让宠物上场在 ⚙「像素伙伴」点花名册卡或预设 */
     var rAny = state.mascotRoster.c || state.mascotRoster.k || state.mascotRoster.d || state.mascotRoster.w || state.mascotRoster.m || state.mascotRoster.g;
     state.mascotEnabled = rAny ? 1 : 0;
     if (ls(LS.ctxCpt, "") === "0") state.ctxCpt = 0;

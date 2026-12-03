@@ -856,7 +856,7 @@
     mascotEnabled: 0,
     mascotMode: "off",
     mascotRoster: { c: 0, k: 0, d: 0, w: 0, m: 0, g: 0 },
-    mascotHabitat: 1,
+    mascotHabitat: 0,   /* clean 分叉：昼夜摆件默认关，显式存 "1" 才显示（上游缺省开） */
     mascotHabIdx: -1,
     /* v200 「上下文容量」弹层内「压缩上下文」按钮开关（issue #174）：缺省开启，仅显式
        "0" 关闭；纯渲染端展示偏好存 localStorage；自动压缩阈值行不受影响（v179 独立开关） */
@@ -1079,7 +1079,7 @@
     if (ls(LS.qAutorun, "") === "1") state.qAutorun = 1;   // v582：队列卡住自动执行，缺省关仅显式开
     if (ls(LS.smoothCaret, "") === "0") state.smoothCaret = 0;
     if (ls(LS.mascotEnabled, "") === "1") state.mascotEnabled = 1;
-    if (ls(LS.mascotHabitat, "") === "0") state.mascotHabitat = 0;
+    if (ls(LS.mascotHabitat, "") === "1") state.mascotHabitat = 1;   /* clean 分叉：显式 "1" 才开 */
     var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
     if (!isNaN(mhi0) && mhi0 >= -1 && mhi0 < 11) state.mascotHabIdx = mhi0;
     var mhd0 = null;
@@ -1105,10 +1105,8 @@
       else if (state.mascotMode === "five_crabs") state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1, g: 1 };
       else state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1 };
     }
-    if (!mr0 && !mm0 && ls(LS.mascotEnabled, "") === "") {
-      state.mascotRoster.g = 1;
-      state.mascotMode = "custom";
-    }
+    /* clean 分叉：新用户默认「全员休息」——不给从未存过偏好的用户补种 GLM 小智（上游 v538 起补种 g 键）；
+       已存过阵容/模式的用户照旧按存储值恢复，要让宠物上场在 ⚙「像素伙伴」点花名册卡或预设 */
     var rAny = state.mascotRoster.c || state.mascotRoster.k || state.mascotRoster.d || state.mascotRoster.w || state.mascotRoster.m || state.mascotRoster.g;
     state.mascotEnabled = rAny ? 1 : 0;
     if (ls(LS.ctxCpt, "") === "0") state.ctxCpt = 0;
@@ -32552,7 +32550,7 @@ var zuPetCompanion = (function () {
 
   /* 昼夜开关（X09）：唯一消费点是 env-fx 的 dayNight 维度；本地摆件交互件已随 V1 自绘链删除。 */
   function zuMascotHabitatEnabled() {
-    return !(typeof state === "object" && state && state.mascotHabitat === 0);
+    return !!(typeof state === "object" && state && state.mascotHabitat === 1);   /* clean 分叉：显式 1 才显示（缺省 0） */
   }
 
   function zuMascotDisplayName(kind) {
@@ -35988,7 +35986,7 @@ var zuPetCompanion = (function () {
         if (stale() || !ev || !ev.key) return;
         if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled" || ev.key === "zusage3.mascotHabitat") {
           try {
-            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "0" ? 0 : 1;
+            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "1" ? 1 : 0;
             if (ev.key === "zusage3.mascotEnabled" && typeof state === "object" && state) {
               state.mascotEnabled = zuMascotMasterOf() ? 1 : 0;   // master 派生唯一入口（§5.1）：第三方在场不被另一窗误杀
             }
@@ -59691,6 +59689,9 @@ function zuRcTopMenuKey(e) {
       '<button type="button" class="zu-mascot-preset-btn" data-mpreset="off" aria-pressed="true">' + L("全员休息", "All Off") + '</button>' +
       '</div></div></div>' +
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
+      '</div>' +
+      settingRow('<input type="checkbox" class="zu-mascot-habitat-enable">', L("显示昼夜像素摆件", "Show day/night habitat prop"), L("在输入卡片顶缘最右侧随时间展示 11 款昼夜像素摆件（台灯、灯笼、烛火、篝火、水晶、星光罐、仙人掌、沙漏、热咖啡、书堆、黑胶唱片），单击摆件可切换款式。默认开启。", "Displays 11 time-of-day pixel habitat props on the right edge (lamp, lantern, candle, campfire, crystal, star jar, cactus, hourglass, coffee, books, vinyl). Click the prop to cycle styles. On by default.")) +
+      '</div>' +
       '<div class="zu-settings-card">' +
       '<div class="zu-layout-head"><strong>' + L("动画预览", "Animation preview") + '</strong></div>' +
       '<div class="pnote">' + L("点击姿态按钮预览当前配置的状态动画；可轻戳左右、4 连击挠痒痒（6 连击生气）、拖拽叠 5 层塔（≥3 层触发 Gemini 猫彩虹极光；4 连击 GLM 小智代码星光）。专属按钮只展示对应宠物效果。", "Click a pose to preview it; poke left/right, 4-click to tickle (6-click angry), drag to stack up to 5 tiers (3+ triggers the Gemini aura; 4 clicks give GLM its code sparkles). Exclusive buttons show that pet only.") + '</div>' +
@@ -70530,7 +70531,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         btn.setAttribute("aria-pressed", btn.getAttribute("data-mpreset") === mPreset ? "true" : "false");
       });
       var mascotHabBox = panel.querySelector(".zu-mascot-habitat-enable");
-      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat !== 0;
+      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat === 1;   /* clean 分叉：昼夜摆件缺省关 */
       if (typeof zuPetLibSyncPanel === "function") { try { zuPetLibSyncPanel(panel); } catch (e) { } }   // v554：「我的宠物」卡回填（05-pet-library-ui）
       if (typeof zuPetCenter !== "undefined" && zuPetCenter) { try { zuPetCenter.sync(panel); } catch (ePcSync) { } }   // v574：三 Tab 接线/分页/回填（05-pet-center-ui）
       var cptBox = panel.querySelector(".zu-cpt-btn");
