@@ -1420,6 +1420,7 @@ def _cached_agg(key, fn):
 
 _PROJ_CACHE = {}
 _PROJ_WM = {}
+_PROJ_PWD = {}   # v305 项目范围探测水位：full 键 → 构建时的 max(rowid)；水位变了先探测再决定重算
 
 
 def _db_cache_key(con):
@@ -1452,7 +1453,12 @@ def _cached_project(dbkey, key, fn, con=None):
     （轻量行与详细行共用一次基础聚合，轻量行在出口剥掉 models）——常驻泵
     跨请求复用连接时吃到 2s TTL 的跨帧免重扫（实测无缓存大库单项目聚合 ~40ms，池内多行
     一帧可达数百 ms）。独立于 _AGG_CACHE：项目键随使用增长，混进共享缓存会把它顶过上限
-    触发整体 clear、连带丢掉 scan/today 热条目。"""
+    触发整体 clear、连带丢掉 scan/today 热条目。
+    v305：水位已变时不再无条件整扫——先按项目成员集做 rowid 范围探测（毫秒级），
+    新行不在本项目内则续用旧值。全局水位对多项目帧是过度失效（一处活跃击穿全部
+    项目键），探测按项目粒度放行；命中口径与 run() 的成员枚举同源（_project_member_ids）。
+    翻转（先插运行行后 UPDATE 完成）经 rowid 探测不可见：与 _wm_alive 同款受
+    _WM_MAX_AGE_MS 兜底约束，不超过既有陈旧契约。"""
     now = int(time.time() * 1000)
     full = (dbkey, key)
     hit = _PROJ_CACHE.get(full)
@@ -1461,16 +1467,21 @@ def _cached_project(dbkey, key, fn, con=None):
             return hit[1]
         if _wm_alive(_PROJ_WM, full, hit, con, now):   # 流式期间 model_usage 恒定：水位未变续用（见 _WM_MAX_AGE_MS）
             return hit[1]
+        if con is not None and now - hit[0] < _WM_MAX_AGE_MS and _proj_untouched(con, full):
+            return hit[1]
     wm = _usage_watermark(con) if con is not None else None
     val = fn()
     if len(_PROJ_CACHE) > 64:
         _PROJ_CACHE.clear()   # 保险防膨胀：清空只损失缓存，不损正确性
         _PROJ_WM.clear()
+        _PROJ_PWD.clear()
     _PROJ_CACHE[full] = (now, val)
     if wm is None:
         _PROJ_WM.pop(full, None)
+        _PROJ_PWD.pop(full, None)
     else:
         _PROJ_WM[full] = wm
+        _PROJ_PWD[full] = wm[1]   # 探测基线 = 本次构建时已见的 max(rowid)
     return val
 
 
@@ -1549,6 +1560,26 @@ _SESS_WM = {}
 _INCR_STATES = {}
 _INCR_REBUILD_MS = 5 * 60 * 1000
 _INCR_MAX_STATES = 4
+
+
+def _flip_window_base(con, max_rowid):
+    """fork：翻转检测窗口的起点（最后一张不会再变的行的 rowid）。请求完成是 UPDATE
+    （rowid 不动），已在库里的 running 行之后会翻转，所以起点不能取 max(rowid)，要从尾部
+    向前跳过尚不是终态的行。running 行短命，尾部这样的行通常只有个位数，固定回看 64 行
+    足够；超过或探测失败则取 0（整表进窗口，最保守）。只在建态与水位推进时各调用一次，
+    都不在「未变化 sync」的往返预算内。"""
+    try:
+        rows = con.execute(
+            "select rowid, status from model_usage where rowid <= ? order by rowid desc limit 64",
+            (max_rowid,)).fetchall()
+    except sqlite3.Error:
+        return 0
+    base = max_rowid
+    for rowid, status in rows:
+        if status in ("completed", "cancelled", "error"):
+            break
+        base = rowid - 1
+    return base
 _INCR_DELTA_COLS = (
     "rowid, id, session_id, turn_id, model_id, provider_id, status, query_source, "
     "input_tokens, output_tokens, reasoning_tokens, cache_read_input_tokens, "
@@ -1560,6 +1591,7 @@ _INCR_DELTA_COLS = (
 class _IncrState:
     __slots__ = (
         "dbkey", "built_at", "last_rowid", "last_rowid_id", "row_count",
+        "flip_base_rowid", "flip_done", "_flip_seen",   # fork：翻转检测——窗口起点 / 基线 / 本次采样（见 _flip_settle）
         "today_start_ms", "today_end_ms", "today_date", "covers", "ready",
         "scan_map", "provfbk",
         "today_agg", "today_rate_out", "today_rate_ms", "today_per_model",
@@ -1578,6 +1610,9 @@ class _IncrState:
         self.last_rowid = last_rowid
         self.last_rowid_id = last_rowid_id
         self.row_count = row_count
+        self.flip_base_rowid = last_rowid      # fork：保守值；_incr_get 构造后按尾部 running 行回看并记基线
+        self.flip_done = -1                    # fork：占位；_incr_get 构造后立刻以真实采样覆盖
+        self._flip_seen = 0
         self.today_start_ms = today_start_ms
         self.today_end_ms = today_end_ms
         self.today_date = today_date
@@ -1612,21 +1647,25 @@ class _IncrState:
         anchor_rowid 缺省取建态锚点（max(rowid) 自身）；sync 路径传 last_rowid——旧实现
         先在 max(rowid) 处查锚点又在 sync 里重查 last_rowid 锚点，两次往返白花。删除检测
         依赖 count(*)（覆盖索引全扫，必要成本保留）。"""
+        # fork：第四个标量是翻转检测——窗口内已离开 running 的行数。并入同一条语句，不增加往返
+        # （未变化 sync 的语句条数有契约测试锁定）。窗口见 _flip_window_base。
+        flip = "(select count(*) from model_usage where rowid > ? and status != 'running')"
         if anchor_rowid is None:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage
-                             where rowid = (select max(rowid) from model_usage))""").fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = (select max(rowid) from model_usage)),"
+                " " + flip, (self.flip_base_rowid,)).fetchone()
         else:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage where rowid = ?)""",
-                (anchor_rowid,)).fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = ?), " + flip,
+                (anchor_rowid, self.flip_base_rowid)).fetchone()
         max_rid = (row[0] or 0) if row else 0
         cnt = (row[1] or 0) if row else 0
         rid_id = row[2] if row else None
+        self._flip_seen = (row[3] or 0) if row else 0
         return max_rid, cnt, rid_id
 
     def sync(self, con):
@@ -1651,7 +1690,7 @@ class _IncrState:
                 return False
             if self.last_rowid > 0 and (anchor_id is None or anchor_id != self.last_rowid_id):
                 return False
-            return True
+            return self._flip_settle()
 
         # max_rid > self.last_rowid: 校验旧水位锚点并拉取增量行
         if self.last_rowid > 0 and (anchor_id is None or anchor_id != self.last_rowid_id):
@@ -1676,8 +1715,39 @@ class _IncrState:
             if "speed_days" in self.ready:
                 self._apply_speed_days(delta)
             self.last_rowid_id = delta[-1][1]
+        if max_rid != self.last_rowid:
+            # fork：水位推进——新行已经 delta 路径计入各数据面；翻转窗口按新水位重定、
+            # 基线按新窗口重采（不比对：旧基线与旧窗口绑定，跨窗口不可比）。
+            self.flip_base_rowid = _flip_window_base(con, max_rid)
+            self.flip_done = self._flip_count(con, max_rid)
         self.last_rowid = max_rid
         self.row_count = cnt
+        return True
+
+    def _flip_count(self, con, max_rid):
+        """fork：翻转窗口 (flip_base_rowid, max_rid] 内已离开 running 的行数。未变化 sync 不调它
+        （已并入 _probe 的合并语句，不增加往返）；建态与水位推进两条冷路径用它采基线。
+        探测失败返回 -1：与任何真实计数都不同，下次未变化 sync 的比对必判失效（宁可重建，
+        不让翻转行滞留）。"""
+        try:
+            return con.execute(
+                "select count(*) from model_usage where rowid > ? and rowid <= ? and status != 'running'",
+                (self.flip_base_rowid, max_rid)).fetchone()[0]
+        except sqlite3.Error:
+            return -1
+
+    def _flip_settle(self):
+        """fork：未变化 sync 的翻转检测。上游的失效清单不含 UPDATE——请求完成时宿主把 running 行
+        改成 completed（或 cancelled/error），rowid、count(*)、锚点 id 三者都不变，上面的水位判定
+        会放行。翻转窗口内「已离开 running」的行数（_probe 并入的第四个标量）相对基线变了
+        即判定失效，由 _incr_get 走既有的全量重建路径（不做局部修正：各数据面的累加器不支持
+        回退，重建是上游对 DELETE 等场景的同款处理）。还没有任何数据面就绪时没有需要修正的
+        状态，只对齐基线（各数据面随后首次构建时读的是当前库）。"""
+        if not self.ready:
+            self.flip_done = self._flip_seen
+            return True
+        if self._flip_seen != self.flip_done:
+            return False
         return True
 
     # ---- 1. scan ----
@@ -2481,6 +2551,8 @@ def _incr_get(con):
             _epoch_ms(day), _epoch_ms(day + timedelta(days=1)), day.date(),
             _provider_first_token_cover_rules(con, wm=(dbkey, max_rid)),
         )
+        st.flip_base_rowid = _flip_window_base(con, max_rid)   # fork：已在库的 running 行之后会翻转，起点回看
+        st.flip_done = st._flip_count(con, max_rid)            # fork：建立即记基线——建态到首次 sync 之间的翻转不得漏检
         if len(_INCR_STATES) > _INCR_MAX_STATES:
             _INCR_STATES.clear()
         _INCR_STATES[dbkey] = st
@@ -2517,6 +2589,32 @@ def _cached_session(con, sid, kind, fn):
     else:
         _SESS_WM[full] = wm
     return val
+def _proj_untouched(con, full):
+    """v305：水位变了，但新行是否落在本项目成员集内？成员枚举与 run() 同源
+    （_project_member_ids，含目录过滤与派生会话）。无新行命中则推进探测水位并
+    返回 True（续用缓存）；任何查询异常返回 False（宁可重算，不冒陈旧风险）。
+    v331 全项目聚合键（_ALLPROJ_CACHE_KEY，单元素形态）恒重算：任何项目的新行
+    都改变全局聚合，探测按单项目成员集放行会错误续用（保持上游「仅水位变化帧
+    重算」语义）。"""
+    pwd = _PROJ_PWD.get(full)
+    if pwd is None or len(full[1]) != 2:
+        return False
+    project_id, pkey = full[1]
+    try:
+        ids = _project_member_ids(con, project_id, pkey)
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            qm = ",".join("?" * len(part))
+            if con.execute(
+                    f"select 1 from model_usage where rowid > ? and session_id in ({qm}) limit 1",
+                    (pwd, *part)).fetchone():
+                return False
+        cur = con.execute("select max(rowid) from model_usage").fetchone()[0] or 0
+        # 探测覆盖区间 (pwd, cur] 无命中：推进基线安全（该区间内本项目无新行）
+        _PROJ_PWD[full] = cur
+        return True
+    except sqlite3.Error:
+        return False
 
 
 def _scan_session_ids(con):
@@ -2580,6 +2678,25 @@ def _canon_model_name(existing, candidate):
     return existing
 
 
+def _project_member_ids(con, project_id, pkey):
+    """v305：项目成员会话 id 全集（主会话 + 派生会话），run() 聚合与 _proj_untouched
+    探测同源调用——两处口径由同一实现锁定，探测漏项即聚合漏项（探测只会更保守）。
+    issue #248 目录过滤在 Python 侧做（尾分隔/大小写归一无法可靠下推 SQL）；
+    锚点为空（pkey=""）不过滤。"""
+    rows = con.execute(
+        """select id, directory from session where project_id=?
+           and parent_id is null and substr(id,1,?)!='sess_subagent'""",
+        (project_id, _SUB_PREFIX_LEN)).fetchall()
+    mains = [r[0] for r in rows if not pkey or _norm_path_key(r[1]) == pkey]
+    all_ids = list(mains)
+    for i in range(0, len(mains), 500):
+        part = mains[i:i + 500]
+        qm = ",".join("?" * len(part))
+        all_ids += [r[0] for r in con.execute(
+            f"select id from session where parent_id in ({qm})", part)]
+    return all_ids
+
+
 def _project_usage(con, sid, with_models=False):
     """项目累计（v159）：当前会话所属项目（session.project_id，与宿主 --continue 同一
     项目身份）下全部会话的 completed 用量聚合，口径与 session_usage 一致；计入主会话与
@@ -2609,20 +2726,7 @@ def _project_usage(con, sid, with_models=False):
     pkey = _norm_path_key(pdir)
 
     def run():
-        # issue #248：目录过滤在 Python 侧做（尾分隔/大小写归一无法可靠下推 SQL）；
-        # 一次取回 id+directory，量级=项目主会话数。锚点为空（pkey=""）不过滤。
-        rows = con.execute(
-            """select id, directory from session where project_id=?
-               and parent_id is null and substr(id,1,?)!='sess_subagent'""",
-            (prow[0], _SUB_PREFIX_LEN)).fetchall()
-        mains = [r[0] for r in rows
-                 if not pkey or _norm_path_key(r[1]) == pkey]
-        all_ids = list(mains)
-        for i in range(0, len(mains), 500):
-            part = mains[i:i + 500]
-            qm = ",".join("?" * len(part))
-            all_ids += [r[0] for r in con.execute(
-                f"select id from session where parent_id in ({qm})", part)]
+        all_ids = _project_member_ids(con, prow[0], pkey)
         if not all_ids:
             return None
         sessions = turns = requests = input_t = output_t = reasoning = 0
@@ -3581,6 +3685,11 @@ def _bucket_sub_model_gen(sid_model_gen):
 # 任务名解析缓存（serve 常驻进程内）：like 扫描父会话全部 part 的 data（本会话可达
 # 2456 行大 JSON，实测 29ms/次，泵 1.5s 拉一次全付）。失效键 = 父会话 part 的
 # 行数+最新 time_updated（索引聚合，<1ms）；普通消息 part 新增也会失效，宁多算不漏算。
+# v305：失效后不再整段重扫——part 追加为主，按 time_updated >= 上次扫描水位只取
+# 新增/更新过的 part（data blob 只为这几行读溢出页），解析结果按 part id 累积在
+# 缓存里，任务映射从累积集原样重建（回执关联 + 唯一前缀兜底两段逻辑不变）。
+# 行数收缩（part 被删）时增量不可靠，退回全量扫描自愈。dbkey 一并入缓存值，
+# 防测试夹具跨库同 sid 同戳互串。
 _TASK_CACHE = {}
 _TASK_AT = {}                  # sid → 上次实际扫描时刻（规则 15 的最小重扫间隔判定）
 _TASK_RESCAN_MS = 3000         # 快照热路径最小重扫间隔：任务名最长陈旧 3s
@@ -3666,49 +3775,91 @@ def _sub_models_cost_rows(con, sids):
 
 
 def _sub_agent_tasks(con, sid):
-    stamp = con.execute(
-        "select count(*), coalesce(max(time_updated),0) from part where session_id=?", (sid,)
-    ).fetchone()
-    # dwf_actor 新增/改名不动 part：工作流运行中动态创建 actor 且其 ask 完成落库时，
-    # 父会话可能无新 part 行——失效键补 dwf_actor 维度（greatest 覆盖纯改名只动
-    # time_updated 的形态），旧库无表按 0（同款 fail-closed）。
+    legacy = False
     try:
-        astamp = con.execute(
-            """select coalesce(max(max(a.time_created, coalesce(a.time_updated,0))),0)
-               from dwf_actor a join session s2 on a.session_id = s2.id where s2.parent_id=?""",
-            (sid,)).fetchone()[0]
+        stamp = con.execute(
+            "select count(*), coalesce(max(time_updated),0) from part where session_id=?", (sid,)
+        ).fetchone()
+        # dwf_actor 新增/改名不动 part：工作流运行中动态创建 actor 且其 ask 完成落库时，
+        # 父会话可能无新 part 行——失效键补 dwf_actor 维度（greatest 覆盖纯改名只动
+        # time_updated 的形态），旧库无表按 0（同款 fail-closed）。
+        try:
+            astamp = con.execute(
+                """select coalesce(max(max(a.time_created, coalesce(a.time_updated,0))),0)
+                   from dwf_actor a join session s2 on a.session_id = s2.id where s2.parent_id=?""",
+                (sid,)).fetchone()[0]
+        except sqlite3.Error:
+            astamp = 0
+        key = (stamp[0], stamp[1], astamp)
     except sqlite3.Error:
-        astamp = 0
-    key = (stamp[0], stamp[1], astamp)
+        # 旧库无 time_updated 列：无失效戳可挂，退回 v217 全量扫描且不缓存（每帧重扫，
+        # 口径不变；行为上等同更早的直扫实现）
+        legacy = True
+        stamp = None
+        key = None
+    try:
+        dbkey = _db_cache_key(con)
+    except Exception:
+        dbkey = None   # 桩连接形态：不缓存直接算（同 _usage_watermark 宽容契约）
     hit = _TASK_CACHE.get(sid)
-    if hit and hit[0] == key:
-        return hit[1]
+    if hit and hit[0] == key and hit[1] == dbkey:
+        return hit[2]
+    if legacy:
+        agent_parts = {}
+    elif hit and hit[1] == dbkey and stamp[0] >= hit[4]:
+        agent_parts = dict(hit[3])
+    else:
+        agent_parts = {}
+    floor = hit[5] if (not legacy and hit and hit[1] == dbkey and agent_parts) else 0
+    # 只取上次扫描水位之后的 part：流式期间几百毫秒一新增，增量集恒为个位数行；
+    # 回执落盘把 time_updated 推到最新（> floor 恒真），已完成任务的翻转不会漏。
+    if legacy:
+        rows = [(f"legacy_{i}", r[0], r[1], None) for i, r in enumerate(con.execute(
+            """select data, time_created from part
+               where session_id=? and data like '%"tool":"Agent"%' order by time_created""",
+            (sid,),
+        ).fetchall())]
+    else:
+        try:
+            rows = con.execute(
+                """select id, data, time_created, time_updated from part
+                   where session_id=? and time_updated >= ? order by time_created""",
+                (sid, floor),
+            ).fetchall()
+        except sqlite3.Error:
+            # 列漂移（无 id/time_updated 等）：退回 v217 两列全量扫描，且不缓存；
+            # 携带的旧增量集作废（全量重建，不与旧条目叠加）
+            legacy = True
+            agent_parts = {}
+            rows = [(f"legacy_{i}", r[0], r[1], None) for i, r in enumerate(con.execute(
+                """select data, time_created from part
+                   where session_id=? and data like '%"tool":"Agent"%' order by time_created""",
+                    (sid,),
+            ).fetchall())]
+    for prow in rows:
+        try:
+            o = json.loads(prow[1])
+        except Exception:
+            continue   # 非 JSON/解析失败：维持「跳过该条」语义（不清旧解析结果）
+        if (o.get("type") or "") != "tool" or (o.get("tool") or "") != "Agent":
+            continue
+        st = o.get("state") or {}
+        inp = st.get("input") or {}
+        desc = str(inp.get("description") or "").strip()
+        if not desc:
+            continue
+        agent_parts[prow[0]] = (desc, str(inp.get("prompt") or "").strip(),
+                                str(st.get("output") or ""))
     sub_rows_titles = {r[0]: r[1] for r in con.execute(
         "select id, title from session where parent_id=?", (sid,))}
-    agent_parts = []
-    for prow in con.execute(
-        """select data, time_created from part
-           where session_id=? and data like '%"tool":"Agent"%' order by time_created""",
-        (sid,),
-    ):
-        try:
-            o = json.loads(prow[0])
-            st = o.get("state") or {}
-            inp = st.get("input") or {}
-            desc = str(inp.get("description") or "").strip()
-            if desc:
-                agent_parts.append((desc, str(inp.get("prompt") or "").strip(),
-                                    str(st.get("output") or "")))
-        except Exception:
-            continue   # part.data 解析失败跳过该条，不影响其余
     tasks = {}
-    for desc, _prompt, out in agent_parts:
-        m = re.search(r"(?:^|\n)agentId:\s*([^\s(]+)", out)
+    for pid_, (desc, _prompt, out) in agent_parts.items():
+        m = re.search(r"(?:^|\n)agentId:\s*([^\ns(]+)", out)
         if m:
             tasks["sess_subagent_" + m.group(1)] = desc
     used = set(tasks)
-    for desc, prompt, out in agent_parts:
-        if re.search(r"(?:^|\n)agentId:\s*([^\s(]+)", out):
+    for pid_, (desc, prompt, out) in agent_parts.items():
+        if re.search(r"(?:^|\n)agentId:\s*([^\ns(]+)", out):
             continue   # 已走回执关联
         cands = [s for s, t in sub_rows_titles.items()
                  if s not in used and _prompt_matches(t, prompt)]
@@ -3729,20 +3880,26 @@ def _sub_agent_tasks(con, sid):
     if len(_TASK_CACHE) > 32:   # 防长驻膨胀：会话数有限，正常到不了；超了整表清掉
         _TASK_CACHE.clear()
         _TASK_AT.clear()
-    _TASK_CACHE[sid] = (key, tasks)
+    # v305 六元组统一形态（规则 15 节流依赖缓存恒有值；legacy/桩形态 dbkey=None 也写，
+    # tasks 恒在 hit[2]——上游 hot 包装按此取值；旧库无 part 表时 key=None 每帧重扫不受影响）
+    _TASK_CACHE[sid] = (key, dbkey, tasks, agent_parts,
+                        stamp[0] if stamp else 0, stamp[1] if stamp else 0)
     _TASK_AT[sid] = int(time.time() * 1000)
     return tasks
 
 
 def _sub_agent_tasks_hot(con, sid):
     """快照热路径包装（specs/perf-lag-reduction.md 规则 15）：part 在流式期间持续新增，
-    _sub_agent_tasks 的失效键每帧失配，正文 LIKE 扫描随帧重复。距上次计算不足
+    _sub_agent_tasks 的失效键每帧失配，正文扫描随帧重复。距上次计算不足
     _TASK_RESCAN_MS 时直接复用上次结果（任务名最长陈旧 3s）；无缓存时才走精确路径。
-    CLI 文本报表仍用 _sub_agent_tasks，不受此节流影响。"""
+    CLI 文本报表仍用 _sub_agent_tasks，不受此节流影响。
+    v305 融合：_TASK_CACHE 值结构为 (key, dbkey, tasks, agent_parts, count, stamp)——
+    tasks 取 hit[2]（上游原结构为 (key, tasks) 取 hit[1]）；增量版本身已把流式期
+    重扫降为个位数新行，此节流作为 3s 兜底与增量正交叠加。"""
     hit = _TASK_CACHE.get(sid)
     at = _TASK_AT.get(sid)
     if hit is not None and at is not None and int(time.time() * 1000) - at < _TASK_RESCAN_MS:
-        return hit[1]
+        return hit[2]
     return _sub_agent_tasks(con, sid)
 
 
