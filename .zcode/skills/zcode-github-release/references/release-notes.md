@@ -6,7 +6,8 @@
 
 ## 核实范围
 
-- 上界是本次目标 commit/tag，下界是上一正式 Release 的 tag：只选已发布、非 draft、非 prerelease 的 `vX.Y.Z`，排除 `screenshots-*` 等素材 tag，并确认它是目标提交的祖先（`git merge-base --is-ancestor PREV TARGET`）。
+- 上界是本次目标 commit/tag，下界是**本仓**上一正式 Release 的 tag：只选已发布、非 draft、非 prerelease 的 `vX.Y.Z`，排除 `screenshots-*` 等素材 tag。本仓的 tag 指向本分叉的提交（不是上游同号 tag 指向的上游提交）。**本仓靠 rebase 跟进上游，上一版的 tag 不在目标提交的历史里**——分叉提交被线性重放到新上游 tag 之上，`git merge-base --is-ancestor PREV TARGET` 必然不成立，这不是异常、不要去「修」历史。此时本版内容 = 上游 `PREV 同号 tag..TARGET 同号 tag` 的改动（以上游各版 Release 说明为素材，对照本仓裁剪）+ 本仓目标提交上的分叉跟进提交；只有没经过 rebase 的版本才用 `PREV..TARGET` 并核实祖先关系。
+- 本仓直接在 `clean` 分支的跟进提交上打 tag，没有发布分支与发布 PR，下面两段关于「过滤上一版自己的 PR」的做法不适用，保留作对照：
 - 先取完整提交清单，再按 PR 归类。本项目先在发布分支打 tag、发布后才合并发布 PR，所以上一版自己的 PR 合并提交会出现在 `PREV..TARGET` 的首父线里，那不是本版内容，要过滤掉：
 
 ```bash
@@ -30,7 +31,7 @@ gh pr view N --repo OWNER/REPO --json title,body,mergedAt    # 读 PR 正文（�
 - **重启要求**：按 `pre-publish-checks.md`「重启要求」一节的 diff 命令判定。命中冷文件就在相关条目末尾用逗号或分号补「更新后请完全退出 ZCode 再打开」（涉托盘退出时注明从托盘退出）。
 - **用户可见入口的删除、改名、默认值或配置键变化**（如状态条删一格、设置项或命令改名）：逐条写明，并指出替代入口。
 - **升级路径限制**：已注册来源与渠道不同的用户如何升级、是否需要一次性迁移（切换到 `OWNER/REPO#plugin-releases` 或重装）。
-- **能力成熟度**：额度适配器注册表（`quota-client.cjs` 里带 `unverified: true` 的条目，规则见 `.zcode/rules/quota.md`）以及 `AGENTS.md`、`.zcode/rules/*.md` 里写明未经实机验收的平台，相关条目用「尚未实机验证」等白话标注，不写成「已支持」；详细测试证据留在工作记录。
+- **能力成熟度**：额度适配器注册表（`quota-client.cjs` 里带 `unverified: true` 的条目）以及 `AGENTS.md` 里写明未经实机验收的平台，相关条目用「尚未实机验证」等白话标注，不写成「已支持」；详细测试证据留在工作记录。
 - 自动更新尚无一致渠道清单时，不写「自动升级已可用」。发布完成不等于客户端已安装；SHA256 是下载完整性校验，不是独立安全签名。
 
 ## 正文模板
@@ -87,11 +88,14 @@ gh pr view N --repo OWNER/REPO --json title,body,mergedAt    # 读 PR 正文（�
 - 不使用仅项目名和版本号的占位正文。不要将 GitHub 自动生成的 PR 清单直接作为最终说明；必要时可作为核实线索。
 - 使用 Write 保存为新的 UTF-8 `release-notes.md`，放在独立资产目录或临时目录，不混入 ZIP 或修改用户现有文件。
 
-## 发布工具合同
+## 发布工具合同（本分叉）
 
-- `release_tool.py publish` 在预演和正式发布时都必须提供 `--notes-file`，使用非空 UTF-8 常规文件。说明文件不打包、不作为第三个资产上传。
-- 预演结果展示 `notesFile`、完整 `notes` 及 `--notes-file` 创建命令，供检查；说明有变动必须重新预演。
-- 正式发布读取正文快照，通过 `--notes-file` 传给 GitHub。发布前后检查 draft/正式正文匹配，比较只忽略 CRLF 与末尾空白。缺失/不符则报错，保留 draft，不盲删重建。
+本仓不用 `release_tool.py publish`，正文分两步交付：
+
+1. **标签注解**：`git tag -a vX.Y.Z -m "vX.Y.Z：<一句话>"`。CI（`.github/workflows/release.yml`）把它当 Release 的初始正文，所以 tag 推上去之后 Release 立刻公开，但正文只有这一句。
+2. **完整正文**：CI 成功后 `gh release edit vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --notes-file <release-notes.md>` 换成按本规范写的正文，然后回读 `--json body` 比对（只忽略 CRLF 与末尾空白）。这一步在渠道清单推送之前做——更新日志卡片拉的是 Release 正文。
+
+说明文件不打包、不作为资产上传。正文必须是按「正文模板」两个章节的结构（卡片按 `###` 标题分节渲染）。
 
 ## 修订已发布说明
 
@@ -101,4 +105,4 @@ gh pr view N --repo OWNER/REPO --json title,body,mergedAt    # 读 PR 正文（�
 2. 已有实质说明时保留有效内容，只补充或修正本次范围。依据已发布 tag 的提交撰写，不能把 tag 之后的提交写成本版功能。
 3. 编辑前再次回读正文并与快照比对；若他人已修改，保留双方有效内容、重新核实，不直接覆盖。执行 `gh release edit vX.Y.Z --repo OWNER/REPO --notes-file /absolute/release-notes.md`。
 4. 重新读取 Release，比较正文、正式状态、tag commit 和资产元数据。只有正文按预期变化、其余项不变才算成功。
-5. 按 [修订与最终报告](update-log-delivery.md#6-修订与最终报告) 分别检查已授权的镜像正文及客户端刷新能力。GitHub 正文已修改不等于 GitCode、包内日志或已有缓存同时改变；不得通过覆盖发布资产或删除用户缓存掩盖差异。
+5. 按 [修订与最终报告](update-log-delivery.md#6-修订与最终报告) 检查客户端刷新能力。GitHub 正文已修改不等于包内日志或用户缓存同时改变；不得通过覆盖发布资产或删除用户缓存掩盖差异。
