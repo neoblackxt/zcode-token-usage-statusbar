@@ -1520,7 +1520,9 @@
       if (relaunchConfirmTimer) { clearTimeout(relaunchConfirmTimer); relaunchConfirmTimer = 0; }   // v379 review：5s 确认还原定时器随实例销毁
       if (typeof stopQianwenPoll === "function") stopQianwenPoll();   // issue #399：千问登录状态轮询随实例销毁
       bridgeDetach(bridge.handle);
-      cancelAnimationFrame(frame);
+      /* clean 分叉：无 rAF 的环境（测试夹具关掉 rAF、精简宿主）里 cancelAnimationFrame 不存在——上游这行不设防，
+       * 只是被资源中心缺省开时的 dispose 包装链吞掉了；分叉资源中心缺省关，异常会冒到销毁链上。与 08 分片同款守卫。 */
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
       cancelTipGrace();
       tipHoverCancel();   // v439：悬停门槛排程随实例销毁，不留跨代定时器
       trackArmed = false;   // F-01 规则 21：循环随实例销毁熄火（heavy 自愈与 trackResume 均经 inactive() 自拒）

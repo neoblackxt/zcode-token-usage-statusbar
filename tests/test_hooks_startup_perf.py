@@ -189,7 +189,9 @@ class HookAgentDetectionTests(unittest.TestCase):
                         state = json.loads((root / "state_off.json").read_text(encoding="utf-8"))
                         self.assertEqual(state["sessionId"], "sess_off")
                     else:
-                        self.assertIn("【内部背景·勿展示】", out["hookSpecificOutput"]["additionalContext"])
+                        # clean 分叉反转：上游 answer_rate_line 开启时注入「【内部背景·勿展示】」速率背景行；
+                        # 分叉的 hook 无条件零注入（additionalContext 恒为空串），提问时刻照常记录
+                        self.assertEqual(out["hookSpecificOutput"]["additionalContext"], "")
                         state = json.loads((root / "state_on.json").read_text(encoding="utf-8"))
                         self.assertEqual(state["sessionId"], "sess_on")
                     marker = [line for line in proc.stderr.splitlines() if line.startswith("IMPORTS=")]
@@ -455,7 +457,11 @@ class PatchInstallPerfTests(unittest.TestCase):
 
 
 class AsarReadOnlyCacheTests(unittest.TestCase):
-    """overlay_install 只读归档缓存：稳态免重扫、副作用零跳过、逐维失效。"""
+    """overlay_install 只读归档缓存的机制（键维度、TTL、篡改、重试原语、CLI 清理）。
+
+    clean 分叉反转：分叉的 run_hook 不补桥、不接自愈，所以既不写也不清这份缓存（上游的稳态快路径附带
+    _revive_orphan_pending，不接线）。读写函数随上游保留，这里手工落种后测机制，并用三例锁住「hook 永不写
+    缓存、永不调补桥/自愈、未注入也不自动安装」的分叉契约。"""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="zusage-asar-cache-")
@@ -508,161 +514,134 @@ class AsarReadOnlyCacheTests(unittest.TestCase):
     def cache_file(self):
         return self.runtime / self.installer.ASAR_CACHE_FILE
 
-    def test_steady_cache_skips_archive_scan_while_running_all_side_effects(self):
-        first = self.installer.run_hook()
-        diag_first = dict(self.installer.LAST_DIAG)
-        self.assertEqual(first, {"suppressOutput": True})
-        self.assertEqual(self.snapshot.call_count, 1)
-        self.assertEqual(self.supplement.call_count, 1)
-        self.assertTrue(self.cache_file().is_file())
+    def seed_cache(self, patches_present=True):
+        """手工落种一份有效缓存（分叉里没有生产路径会写它）。"""
+        self.installer._write_asar_cache(self.runtime, self.pi, self.asar, host_build="4.1.2",
+                                         patches_present=patches_present)
+        self.assertTrue(self.cache_file().is_file(), "seed cache written")
 
+    def read_cache(self):
+        return self.installer._read_asar_cache(self.runtime, self.pi, self.asar)
+
+    def test_fork_hook_never_writes_cache_or_self_heals(self):
+        first = self.installer.run_hook()
         second = self.installer.run_hook()
-        diag_second = dict(self.installer.LAST_DIAG)
+        self.assertEqual(first, {"suppressOutput": True})
         self.assertEqual(second, {"suppressOutput": True})
-        # 纯只读归档扫描被跳过
-        self.assertEqual(self.snapshot.call_count, 1)
-        self.assertEqual(self.supplement.call_count, 1)
-        # 全部副作用与自愈契约照常执行
+        # 每次会话都做真实自检（没有稳态快路径）；不补桥、不接孤儿自愈、不落缓存
+        self.assertEqual(self.snapshot.call_count, 2)
+        self.supplement.assert_not_called()
+        self.revive.assert_not_called()
+        self.assertFalse(self.cache_file().exists())
+        # 保留的上游语义照常：同步运行文件、清理遗留 MCP、按配置启动更新检查、已注入时保存运行配置
         self.assertEqual(self.sync.call_count, 2)
         self.assertEqual(self.dedupe.call_count, 2)
         self.assertEqual(self.updater.start_auto_update.call_count, 2)
         self.assertEqual(self.save_cfg.call_count, 2)
-        self.assertEqual(self.revive.call_count, 2)
-        self.assertEqual(diag_second, diag_first)
-        self.assertEqual(diag_second["hostBuild"], "4.1.2")
-        self.assertEqual(diag_second["bridge"], "present")
-        self.assertEqual(diag_second["mobileRelay"], "present")
+        self.assertEqual(self.installer.LAST_DIAG["injected"], True)
+        self.assertEqual(self.installer.LAST_DIAG["hostBuild"], "4.1.2")
+        self.assertNotIn("bridge", self.installer.LAST_DIAG)
+        self.assertNotIn("mobileRelay", self.installer.LAST_DIAG)
 
-    def test_cache_invalidates_on_every_key_dimension_and_pending_artifact(self):
-        self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 1)
+    def test_fork_hook_never_caches_fake_asar_and_never_installs(self):
+        # 未注入的真归档：上游这里会自动安装并落 isZcode 缓存；分叉不安装、不落缓存，输出恒为纯协议 JSON
+        self.write_asar(injected=False, zcode_pkg=True)
+        with mock.patch.object(self.pi, "install", return_value=True) as install_mock:
+            out = self.installer.run_hook()
+        install_mock.assert_not_called()
+        self.assertEqual(out, {"suppressOutput": True})
+        self.assertFalse(self.cache_file().exists())
+        # 非 ZCode 假归档同样不落缓存文件（绝不缓存 isZcode=False）
+        self.write_asar(injected=True, zcode_pkg=False)
+        self.assertEqual(self.installer.run_hook(), {"suppressOutput": True})
+        self.assertFalse(self.cache_file().exists())
 
-        # 1. 磁盘出现 TMP 或 TMP_META：立即旁路缓存
-        self.pi.TMP_META.write_text("{}", encoding="utf-8")
-        self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 2)
-        self.pi.TMP_META.unlink()
-        self.installer.run_hook()  # 重新写入稳态缓存
-        self.assertEqual(self.snapshot.call_count, 3)
+    def test_fork_optout_marker_adds_no_early_exit_and_no_cache(self):
+        (self.runtime / ".plugin-overlay-optout").write_text("1", encoding="utf-8")
+        self.assertEqual(self.installer.run_hook(), {"suppressOutput": True})
+        self.assertFalse(self.cache_file().exists())
+        self.supplement.assert_not_called()
+        self.revive.assert_not_called()
+        # 分叉 hook 没有 Zero-Patch 的 optout 提前返回：已注入时照常保存运行配置
+        self.assertEqual(self.save_cfg.call_count, 1)
 
-        # 2. asar 变更（内容/size/mtime）
+    def test_cache_invalidates_on_every_key_dimension(self):
+        self.seed_cache()
+        record = self.read_cache()
+        self.assertTrue(record["isZcode"])
+        self.assertTrue(record["patchesPresent"])
+        self.assertEqual(record["hostBuild"], "4.1.2")
+
+        # 1. asar 变更（内容 / size / mtime）→ 键变即失效
         self.write_asar(injected=True, extra_bytes=b"/* v2 */")
-        self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 4)
+        self.assertIsNone(self.read_cache())
+        self.seed_cache()
 
-        # 3. 插件版本变化（含空串禁用缓存）
+        # 2. 插件版本变化（含空串禁用缓存）
         with mock.patch.object(self.installer, "plugin_version", return_value="9.9.9"):
-            self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 5)
+            self.assertIsNone(self.read_cache())
         with mock.patch.object(self.installer, "plugin_version", return_value=""):
             self.assertIsNone(self.installer._asar_cache_key(self.pi, self.asar))
-        self.installer.run_hook()  # 恢复真实版本重填缓存
-        self.assertEqual(self.snapshot.call_count, 6)
+        self.assertIsNotNone(self.read_cache())
 
-        # 3b. patch_install.py / renderer_bridge.py 文件身份变化导致缓存失效
+        # 3. patch_install.py / renderer_bridge.py 文件身份变化
         data = json.loads(self.cache_file().read_text(encoding="utf-8"))
         self.assertIn("patchers", data["key"])
         data["key"]["patchers"]["renderer_bridge.py"] = [0, 0]
         self.cache_file().write_text(json.dumps(data), encoding="utf-8")
-        self.assertIsNone(self.installer._read_asar_cache(self.runtime, self.pi, self.asar))
-        self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 7)
+        self.assertIsNone(self.read_cache())
+        self.seed_cache()
 
         # 4. INJECT_LINE 变化
         original_line = self.pi.INJECT_LINE
         with mock.patch.object(self.pi, "INJECT_LINE", original_line + " "):
-            self.assertIsNone(self.installer._read_asar_cache(self.runtime, self.pi, self.asar))
+            self.assertIsNone(self.read_cache())
 
         # 5. UPLINK_GENERATION 变化
         with mock.patch.object(self.pi, "UPLINK_GENERATION", 99):
-            self.assertIsNone(self.installer._read_asar_cache(self.runtime, self.pi, self.asar))
+            self.assertIsNone(self.read_cache())
 
         # 6. TTL 超期、时钟回拨与手工篡改 isZcode=False
         data = json.loads(self.cache_file().read_text(encoding="utf-8"))
         for bad_at in (time.time() - self.installer.ASAR_CACHE_TTL_S - 10, time.time() + 60, True, "bad"):
-            bad = dict(data, at=bad_at)
-            self.cache_file().write_text(json.dumps(bad), encoding="utf-8")
-            self.assertIsNone(self.installer._read_asar_cache(self.runtime, self.pi, self.asar))
+            self.cache_file().write_text(json.dumps(dict(data, at=bad_at)), encoding="utf-8")
+            self.assertIsNone(self.read_cache())
         self.cache_file().write_text(json.dumps(dict(data, isZcode=False)), encoding="utf-8")
-        self.assertIsNone(self.installer._read_asar_cache(self.runtime, self.pi, self.asar))
+        self.assertIsNone(self.read_cache())
 
         # 7. 缓存文件损坏
         self.cache_file().write_text("{broken", encoding="utf-8")
-        self.installer.run_hook()
-        self.assertEqual(self.snapshot.call_count, 8)
+        self.assertIsNone(self.read_cache())
 
-    def test_non_present_patch_clears_stale_cache(self):
-        self.installer.run_hook()
-        self.assertTrue(self.cache_file().is_file())
-        self.write_asar(injected=True, extra_bytes=b"/* changed */")
-        self.supplement.return_value = {
-            "archive": {"status": "present"},
-            "relay": {"status": "present"},
-            "bridge": {"status": "skipped-unknown"},
-        }
-        self.installer.run_hook()
-        self.assertFalse(self.cache_file().exists())
+        # 8. 磁盘出现 TMP_META：快路径的另一个条件（无待替换产物）不成立
+        self.seed_cache()
+        self.pi.TMP_META.write_text("{}", encoding="utf-8")
+        self.assertTrue(self.installer._has_pending_artifacts(self.pi))
 
-    def test_resolve_paths_reuses_is_zcode_cache_and_never_caches_fake_asar(self):
-        # 真实 ZCode 归档（未注入 + 安装失败）写入 isZcode=True, patchesPresent=False
-        self.write_asar(injected=False, zcode_pkg=True)
-        with mock.patch.object(self.pi, "install", return_value=False), \
-                mock.patch.object(self.pi, "pending_tmp", side_effect=Exception("none")), \
-                mock.patch.object(self.installer, "_host_adapted", return_value=True):
-            self.installer.run_hook()
-        record = json.loads(self.cache_file().read_text(encoding="utf-8"))
+    def test_resolve_paths_reuses_is_zcode_cache(self):
+        # 机制随上游保留：resolve_paths 命中 isZcode 缓存时跳过 is_zcode_asar（分叉里没有生产路径写缓存，实际恒未命中）
+        self.seed_cache(patches_present=False)
+        record = self.read_cache()
         self.assertTrue(record["isZcode"])
         self.assertFalse(record["patchesPresent"])
-        # 生产路径 resolve_paths 命中 isZcode 跳过 is_zcode_asar
         with mock.patch.dict(os.environ, {"ZCODE_ASAR": str(self.asar)}), \
                 mock.patch.object(self.installer, "is_zcode_asar", side_effect=AssertionError("cached")):
             os.environ.pop("ZUSAGE_PLUGIN_ASAR", None)
             _rt, resolved_pi = self.installer.resolve_paths(self.runtime)
         self.assertEqual(resolved_pi.ASAR, self.asar)
-        # patchesPresent=False 绝不会让 run_hook 误走稳态快路径
-        with mock.patch.object(self.pi, "install", return_value=False) as install_mock, \
-                mock.patch.object(self.pi, "pending_tmp", side_effect=Exception("none")), \
-                mock.patch.object(self.installer, "_host_adapted", return_value=True):
-            self.installer.run_hook()
-        install_mock.assert_called_once()
-
-        # 非 ZCode 假归档绝不落盘缓存文件（hooks-startup-perf.md（git 历史）：绝不缓存 isZcode=False）
-        self.cache_file().unlink(missing_ok=True)
-        self.write_asar(injected=True, zcode_pkg=False)
-        self.installer.run_hook()
-        self.assertFalse(self.cache_file().exists())
 
     def test_cache_write_and_clear_use_retrying_primitives(self):
         import runtime_lock as rl
         with mock.patch.object(rl, "_replace_retrying", wraps=rl._replace_retrying) as repl, \
                 mock.patch.object(rl, "_unlink_retrying", wraps=rl._unlink_retrying) as unlk:
-            self.installer.run_hook()
+            self.seed_cache()
             self.installer._clear_asar_cache(self.runtime)
         repl.assert_called_once()
         unlk.assert_called_once_with(self.cache_file())
         self.assertFalse(self.cache_file().exists())
 
-    def test_optout_does_not_create_cache_and_respects_early_exit(self):
-        (self.runtime / ".plugin-overlay-optout").write_text("1", encoding="utf-8")
-        (self.runtime / ".plugin-overlay-nudge").write_text(self.installer._plugin_version(), encoding="utf-8")
-        self.installer.run_hook()
-        self.assertFalse(self.cache_file().exists())
-
-        # 先稳态落缓存，再启用 optout：命中缓存仍走 optout 提前退出、不调 save_runtime_config
-        (self.runtime / ".plugin-overlay-optout").unlink()
-        self.installer.run_hook()
-        self.assertTrue(self.cache_file().is_file())
-        self.save_cfg.reset_mock()
-        (self.runtime / ".plugin-overlay-optout").write_text("1", encoding="utf-8")
-        out = self.installer.run_hook()
-        self.assertEqual(out, {"suppressOutput": True})
-        self.save_cfg.assert_not_called()
-        self.assertNotIn("bridge", self.installer.LAST_DIAG)
-        self.assertNotIn("mobileRelay", self.installer.LAST_DIAG)
-
     def test_cli_install_and_remove_clear_asar_cache(self):
-        self.installer.run_hook()
-        self.assertTrue(self.cache_file().is_file())
+        self.seed_cache()
         with mock.patch.object(sys, "argv", ["overlay_install.py", "remove"]), \
                 mock.patch.object(self.pi, "remove", return_value=True), \
                 mock.patch.object(self.installer, "remove_renderer_bridge", return_value={"status": "absent"}), \
@@ -672,9 +651,7 @@ class AsarReadOnlyCacheTests(unittest.TestCase):
         self.assertEqual(exited.exception.code, 0)
         self.assertFalse(self.cache_file().exists())
 
-        (self.runtime / ".plugin-overlay-optout").unlink(missing_ok=True)
-        self.installer.run_hook()
-        self.assertTrue(self.cache_file().is_file())
+        self.seed_cache()
         with mock.patch.object(sys, "argv", ["overlay_install.py", "install"]), \
                 mock.patch.object(self.installer, "_install_overlay", return_value=True), \
                 mock.patch.object(self.installer, "ensure_renderer_bridge", return_value={"status": "present"}), \

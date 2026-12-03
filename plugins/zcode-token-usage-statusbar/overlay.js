@@ -923,7 +923,7 @@
     /* v344 增强提示词按钮开关：真值在 config.json 的 enhance_enabled（主进程动作入口
        fail-closed 校验，并随插件状态推送 enhanceEnabled）；缺省开启，仅显式 false 关闭 */
     enhanceEnabled: !(window.__zusagePluginState && window.__zusagePluginState.enhanceEnabled === false),
-    suggestEnabled: !(window.__zusagePluginState && window.__zusagePluginState.suggestEnabled === false),
+    suggestEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.suggestEnabled === true),   // clean 分叉：只认主进程的显式 true（缺省关）
     /* 移动端推送只认主进程配置与能力的显式 true，缺字段的旧 loader 保持关闭；
        pending 仅保存本窗口各 pane 共享的待确认勾选，不进 localStorage。 */
     mobileRelayEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.mobileRelayEnabled === true),
@@ -11746,12 +11746,14 @@ function zuPctOf(a, b) {
   /* 顺序按实测可用性与时延排（2026-12-01 本机实测：GitCode API raw 0.7s / gcore 3.6s / fastly 5.5s）：
    * GitCode 是仓库既有镜像、Gitee 兼容 raw API 匿名可取（共享匿名额度，用光 429 即快速落到下家）；
    * jsDelivr 三条 CDN 线互为备份；GitHub raw 原源收底。全部匿名 GET 同一份公开静态 JSON。 */
+  /* clean 分叉：远程下载缺省关（05 运行时分片的 extraFetch 显式 true 才发请求），且只从本分叉仓库取——上游的
+   * GitCode 镜像是上游作者的仓库，不分发本分叉的归档。顺序：jsDelivr 三条 CDN 线互为备份，GitHub raw 原源收底；
+   * 全部匿名 GET 同一份公开静态 JSON。 */
   var ZU_ROTATOR_EXTRA_PACK_URLS = [
-    "https://gitcode.com/api/v5/repos/tanranran/zcode-token-usage-statusbar/raw/docs/rotator-packs/extra-packs.json?ref=main",
-    "https://cdn.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://gcore.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://fastly.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://raw.githubusercontent.com/ByteRax/zcode-token-usage-statusbar/main/docs/rotator-packs/extra-packs.json"
+    "https://cdn.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://gcore.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://fastly.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://raw.githubusercontent.com/neoblackxt/zcode-token-usage-statusbar/clean/docs/rotator-packs/extra-packs.json"
   ];
   var ZU_ROTATOR_EXTRA_TTL_MS = 24 * 3600 * 1000;   /* 远程查新周期：1 天（24 小时；2026-12-06 由 7 天调短，用户要求更快自动跟进）；注入/导航时惰性检查，零定时器 */
   var ZU_ROTATOR_EXTRA_LS_KEY = "zusage3.rotatorExtra";
@@ -15768,6 +15770,7 @@ function zuPerfDisposeChain() {
     /* 链顶是自己时复刻 03 分片 disposeOverlay 的句柄自删（O8）：被本环包住的 disposeOverlay 与资源中心的 rcDispose
      * 都只认「链顶是自己」，而观测一启动链顶恒为本环——不复刻的话八个别名会连同旧代闭包留在 window 上
      * （总开关 2026-11-30 起默认开，这条成了默认路径）。仍有第三方包在本环之上时不删，与基线语义一致。 */
+    /* clean 分叉：总开关缺省关，这条只在用户显式打开过资源中心后走到；其余语义不变。 */
     if (window.__zusageDispose === zuPerfDisposeChain) {
       try {
         delete window.__zusageDispose;
@@ -42616,8 +42619,13 @@ var zuPetCompanion = (function () {
     m.mem = m.memory; m.disk = m.storage;   // 旧键别名（V1 读路径零改动）
     for (i = 0; i < ZU_RC_PATCH_KEYS.length; i++) patches[ZU_RC_PATCH_KEYS[i]] = false;
     for (i = 0; i < ZU_RC_OBS_KEYS.length; i++) obs[ZU_RC_OBS_KEYS[i]] = !ZU_RC_OBS_OFF[ZU_RC_OBS_KEYS[i]];
-    return {
-      schemaVersion: 2, enabled: true, skin: "C", format: "auto",
+      /* clean 分叉：资源与性能中心总开关缺省关（上游缺省开）。它一开就在标题栏嵌组件、按 5 秒档
+       * 采样系统资源并做只读的 lagfix 扫描——不联网，但属于默认就在跑的自动行为；按分叉「自动行为
+       * 改显式」的初衷（同 auto_compact_patch / cdp_debug_port / mobile_relay），要用的人在 ⚙ 的
+       * 「启用资源与性能中心」里打开。已存过该键的用户配置不受影响。缺省值只在本函数这一处：
+       * zuRcRegNormalize 的兜底读 dflt.enabled，不另写死。 */
+      return {
+        schemaVersion: 2, enabled: false, skin: "C", format: "auto",
       enabledScopes: ["system", "electron", "plugin"], activeScope: "system", compareScopes: ["system", "electron"],
       metricOrder: order, metricPriority: prio,
       metrics: m, autoCollapse: true, alertPriority: true,
@@ -42697,10 +42705,11 @@ var zuPetCompanion = (function () {
     var collect = Number(c.collectSec);
     out = Object.assign(out, {
       schemaVersion: 2,
-      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：默认开（2026-11-30 用户决定）——
-       * 显式布尔照用，缺键或其它值按开；只有显式关才关，关过一次就一直保持关。
+      /* 总开关（2026-11-29 起与状态条「系统状态」格的开关 state.show.sysmon 分开）：显式布尔照用，缺键或
+       * 其它值按缺省——上游缺省开（2026-11-30 用户决定），clean 分叉缺省关（同日分叉维护者决定，见
+       * zuRcDefaultCfg）：没有存过这个键（新装、旧 V1 配置、V2 缺键）就是关，打开过的保留。
        * 原 location 键（顶部 / 原状态栏位置）同时删除：顶栏只挂标题栏，读到的旧值一律忽略。 */
-      enabled: bool(c.enabled, true),
+      enabled: bool(c.enabled, dflt.enabled),
       skin: inList(c.skin, ["A", "B", "C"], "C"),
       enabledScopes: scopes, activeScope: active, compareScopes: pair,
       metricOrder: order, metricPriority: prio, metrics: metrics,
@@ -44270,7 +44279,7 @@ function zuRcSetCfgSafe() {
     try { var c = zuRcCfg(); if (c && typeof c === "object") return c; } catch (eCfg) { zuRcSetFail("cfg"); }
   }
   var base = (typeof normalizeSysmonCfg === "function") ? normalizeSysmonCfg(null) : { metrics: { cpu: 1, mem: 1, disk: 1 }, format: "auto", intervalMs: 5000, diskIntervalMs: 60000, warnColors: 1, projectVol: 1, systemVol: 1, thresholds: { cpuWarn: 80, cpuCrit: 90, memWarn: 85, memCrit: 90, diskFreeWarn: 15, diskFreeCrit: 10 } };
-  base.schemaVersion = 2; base.enabled = true; base.skin = "C";
+  base.schemaVersion = 2; base.enabled = false; base.skin = "C";   /* clean 分叉：总开关缺省关，与 zuRcDefaultCfg 一致 */
   base.enabledScopes = ["system", "electron", "plugin"]; base.activeScope = "system"; base.compareScopes = ["system", "electron"];
   base.metricOrder = (typeof ZU_RC_METRICS !== "undefined" && ZU_RC_METRICS) ? ZU_RC_METRICS.map(function (m) { return m.id; }) : [];
   base.metricPriority = {}; base.metrics = { cpu: true, memory: true, storage: true, network: true };
@@ -50441,6 +50450,10 @@ function zuRcTopMenuKey(e) {
       /* 2026-11-09 用户规格：默认关闭（新用户/未写过设置的用户不自动启用；
        * 显式开/关过的存量配置经 loadRotatorConfig 的布尔覆盖原样保留） */
       enabled: false,
+      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 7 天 TTL 匿名 GET 仓库归档 JSON（渲染端首条
+       * 外链，不看轮播开关）；分叉里 extraFetch 显式 true 才联网（⚙「自动下载扩展词包」，勾选即取一次），
+       * 「导入词包 JSON」是不联网的装载路径。 */
+      extraFetch: false,
       labelSource: "phrases", // "phrases" | "host"
       /* 2026-11-14 用户规格：轮播接管 label 时在其后
        * 追加宿主同款「工作中 X 分 X 秒」时长文案；默认开启（显式 false 过的存量配置经布尔守卫
@@ -50519,6 +50532,7 @@ function zuRcTopMenuKey(e) {
       var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
       if (!raw || typeof raw !== "object") return base;
       if (typeof raw.enabled === "boolean") base.enabled = raw.enabled;
+      if (typeof raw.extraFetch === "boolean") base.extraFetch = raw.extraFetch;
       if (raw.labelSource === "phrases" || raw.labelSource === "host") base.labelSource = raw.labelSource;
       if (typeof raw.appendWorkDuration === "boolean") base.appendWorkDuration = raw.appendWorkDuration;
       if (typeof raw.appendLiveSpeed === "boolean") base.appendLiveSpeed = raw.appendLiveSpeed;
@@ -50760,7 +50774,16 @@ function zuRcTopMenuKey(e) {
       if (st.src === "import") return;
       if (st.at && Date.now() - st.at < ZU_ROTATOR_EXTRA_TTL_MS) return;
     }
+    /* clean 分叉：远程下载缺省关——此刻 rotatorCfg 还没装载，直接读 LS 的 extraFetch（显式 true 才联网）；
+     * 缺键、损坏、false 都不发请求，⚙「导入词包 JSON」照常可用。 */
+    if (!zuRotExtraFetchOptedIn()) return;
     zuRotFetchExtraPacks();
+  }
+  function zuRotExtraFetchOptedIn() {
+    try {
+      var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
+      return !!(raw && typeof raw === "object" && raw.extraFetch === true);
+    } catch (e) { return false; }
   }
   zuRotBootExtraPacks();
 
@@ -52159,6 +52182,10 @@ function zuRcTopMenuKey(e) {
         var f = JSON.parse(ls(ZU_ROTATOR_EXTRA_FAIL_LS_KEY, "null"));
         if (f && typeof f === "object" && f.msg) msg = String(f.msg).slice(0, 80);
       } catch (e) { }
+      if (!msg && !(typeof rotatorCfg === "object" && rotatorCfg && rotatorCfg.extraFetch === true)) {
+        /* clean 分叉：远程下载缺省关，未开启时不谈「自动下载失败」 */
+        return L("扩展词包未载入（远程下载缺省关：勾选「自动下载扩展词包」联网获取，或用「导入词包 JSON」离线装载）", "Extra packs not loaded (auto-download is off: tick Auto-download extra packs, or use Import packs JSON)");
+      }
       return msg
         ? L("扩展词包未载入（自动下载失败：" + msg + "；可用「导入词包 JSON」手动装载）", "Extra packs not loaded (download failed: " + msg + "; use Import packs JSON)")
         : L("扩展词包未载入（自动下载失败时可用「导入词包 JSON」）", "Extra packs not loaded (import a JSON file if auto-download failed)");
@@ -52271,6 +52298,8 @@ function zuRcTopMenuKey(e) {
           '<button type="button" class="zu-rot-btn zu-rot-packs-all">' + L("全选词包", "Select all") + '</button>' +
           '<button type="button" class="zu-rot-btn zu-rot-packs-default">' + L("恢复默认词包", "Default packs") + '</button>' +
           '<label><input type="checkbox" class="zu-rot-schedule-enable"> ' + L("按工作时段/深夜自动切换预设", "Auto-switch preset by schedule") + '</label>' +
+          /* clean 分叉：远程下载缺省关（上游每次注入自动联网），开关落 rotator 配置的 extraFetch */
+          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 7 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (7-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
         '</div>' +
         '<div class="zu-rot-pack-grid">' + zuRotPackGridHtml() + '</div>' +
         '<div class="zu-rot-extra-row">' +
@@ -52320,6 +52349,7 @@ function zuRcTopMenuKey(e) {
 
     setVal(".zu-rot-preset", rotatorCfg.activePreset);
     setCb(".zu-rot-schedule-enable", rotatorCfg.scheduleEnabled);
+    setCb(".zu-rot-extra-fetch", rotatorCfg.extraFetch === true);   // clean 分叉：缺省关
 
     panelEl.querySelectorAll(".zu-rot-pack-cb").forEach(function (cb) {
       cb.checked = (rotatorCfg.enabledPacks || []).indexOf(cb.getAttribute("data-pack")) >= 0;
@@ -52483,6 +52513,7 @@ function zuRcTopMenuKey(e) {
     var t = e.target;
     if (!t || !t.classList) return false;
     var cl = t.classList;
+    var rotFetchAfterSave = false;   // clean 分叉：勾选「自动下载扩展词包」即联网取一次（用户动作）
     if (cl.contains("zu-rot-extra-file")) {
       /* 导入词包文件（按钮在 zuRotatorPanelClick 里触发 input.click()，本函数经 09 分片 change 转发到达）：
        * 接受 {packs:[...]} 归档格式或裸数组；单包内任一条目不合法整包拒收，集合层不合法成员静默丢弃。
@@ -52534,6 +52565,7 @@ function zuRcTopMenuKey(e) {
       zuRotatorSyncPanel(panelEl);
     }
     else if (cl.contains("zu-rot-schedule-enable")) { rotatorCfg.scheduleEnabled = !!t.checked; }
+    else if (cl.contains("zu-rot-extra-fetch")) { rotatorCfg.extraFetch = !!t.checked; rotFetchAfterSave = !!t.checked; }   // clean 分叉
     else if (cl.contains("zu-rot-pack-cb")) {
       var pid = t.getAttribute("data-pack");
       var list = (rotatorCfg.enabledPacks || []).slice();
@@ -52567,6 +52599,7 @@ function zuRcTopMenuKey(e) {
       return false;
     }
     saveRotatorConfig();
+    if (rotFetchAfterSave) zuRotFetchExtraPacks();
     updateRotatorStylesheet();
     rotatorMasterTick();
     /* 全设置联动：任何变更（开关/下拉/数字/textarea）都即时重渲染底部实时预览。 */
@@ -59581,13 +59614,13 @@ function zuRcTopMenuKey(e) {
       (typeof mobileMode !== "undefined" && mobileMode ? "" :
         settingRow('<input type="checkbox" class="zu-heal-second-jump">', L("更新后自动重启以装载状态栏", "Auto-restart once after updates to load the status bar"), L("ZCode 更新自动重启后，状态栏有时要再启动一次才出现。开启后，插件会等会话静默约 5 分钟后温和地自动重启一次 ZCode 补上（会提前弹通知）。默认关闭；关闭时更新后需手动再启动一次 ZCode。", "Sometimes the status bar needs one more launch after a ZCode update. When enabled, the plugin gently restarts ZCode once after your sessions have been quiet for about five minutes to bring it back (with a notification first). Off by default; when off, start ZCode once more manually after an update.")) +
         '<div class="pnote zu-heal-second-jump-status" role="status" aria-live="polite"></div>') +
-      settingRow('<input type="checkbox" class="zu-cost-enable">', L("预估费用", "Estimated cost"), L("悬停本轮/会话累计/项目累计/今日合计时显示按 models.dev 官方模型价格估算的费用（USD×汇率折 ¥；无汇率时显示 $ 原值；模型匹配不到价格按默认均价估算）。启动后每 12 小时静默同步一次价表与汇率，只下载不上传，可在配置文件关闭。默认开启。", "Shows estimated cost when hovering the stat cells, priced at official models.dev rates (USD × exchange rate as ¥; falls back to $ without a rate; unmatched models use a default average). The price table and FX rate sync silently every 12h after startup — download only, nothing uploaded; can be disabled in the config file. On by default.")) +
+      settingRow('<input type="checkbox" class="zu-cost-enable">', L("预估费用", "Estimated cost"), L("悬停本轮/会话累计/项目累计/今日合计时显示按 models.dev 官方模型价格估算的费用（USD×汇率折 ¥；无汇率时显示 $ 原值；模型匹配不到价格按默认均价估算）。clean 分叉联网同步缺省关：离线用内置价表，config pricing.fetch:true 才开启每 12 小时静默同步（只下载不上传）。费用显示本身默认开启。", "Shows estimated cost when hovering the stat cells, priced at official models.dev rates (USD × exchange rate as ¥; falls back to $ without a rate; unmatched models use a default average). In the clean fork the network sync is off by default: it uses the built-in price table offline; set pricing.fetch:true in the config to enable the silent 12h sync (download only, nothing uploaded). The cost display itself is on by default.")) +
       settingRow('<input type="checkbox" class="zu-tip-click">', L("点击激活悬浮窗口", "Click to open popups"), L("开启后状态条统计卡与子代理面板改为点击才打开（再点同一格、按 Escape、点击空白处或移出条面收起）；关闭时按下方「悬停显示延迟」悬停显示。键盘 Tab 聚焦两种模式下都即时打开。默认关闭。", "On: bar stat cards and the sub-agent panel open on click only (click the same cell again, press Escape, click blank space or move off the bar to close); off: they show on hover after the delay set below. Keyboard Tab focus opens immediately in both modes. Off by default.")) +
       settingRow('<select class="zu-tip-hover-ms" aria-label="' + L("悬停显示延迟", "Hover popup delay") + '"><option value="100">' + L("100 毫秒", "100 ms") + '</option><option value="500">' + L("500 毫秒（默认）", "500 ms (default)") + '</option><option value="1000">' + L("1000 毫秒", "1000 ms") + '</option><option value="1500">' + L("1500 毫秒", "1500 ms") + '</option><option value="2000">' + L("2000 毫秒", "2000 ms") + '</option></select>', L("悬停显示延迟", "Hover popup delay"), L("鼠标停在格子上满该时长才弹出悬停明细，快速划过不再误触发。默认 500 毫秒，可选 100/500/1000/1500/2000。条面统计格与子代理预览、工具行的 Git/额度/重置卡/增强记录/系统状态/速率 chip、消息流内的子代理速率、工作流卡与状态面板行提示同受此门槛；键盘 Tab 聚焦不受影响。", "The tooltip opens only after the pointer rests this long, so sweeping past no longer triggers it. Default 500 ms; options are 100/500/1000/1500/2000. Covers the bar stat cells and sub-agent preview, the toolbar Git/quota/reset/enhance/system/speed chips, and the in-flow sub-agent rate, workflow-card and status-panel-row hints; keyboard Tab focus is unaffected.")) +
       /* v179 自动压缩阈值注入 → v188 按验收反馈简化：只留百分比（留空=跟随引擎默认），
-         开关默认开（主进程 auto_compact_patch 缺省开）；标题带「上下文」限定。 */
+         clean 分叉：开关缺省关（主进程 auto_compact_patch === true 才打）；标题带「上下文」限定。 */
       (zuFeatOn("autoCompactThreshold") ?
-      settingRow('<input type="checkbox" class="zu-ac-enable">', L("自动压缩上下文阈值注入", "Auto-compact context threshold injection"), L("给客户端引擎打补丁，把「到达阈值自动压缩上下文」的触发点改为可配置（引擎内置约在窗口 83% 处）。默认开启；补丁按引擎版本白名单注入，不支持的版本自动跳过并提示，关闭开关即还原引擎。开关对新会话生效；下方数值改完即生效（留空=跟随引擎默认）。只影响桌面客户端内置引擎，终端 CLI 不受影响。", "Patches the client engine so the auto-compact trigger point becomes configurable (the built-in engine fires around 83% of the window). On by default; patching is allow-listed per engine build, unsupported builds are skipped with a notice, and turning the switch off restores the engine. New sessions pick up the patch; the value below applies immediately (leave empty to follow the engine default). Only the desktop client's built-in engine is affected; the terminal CLI is not.")) +
+      settingRow('<input type="checkbox" class="zu-ac-enable">', L("自动压缩上下文阈值注入", "Auto-compact context threshold injection"), L("给客户端引擎打补丁，把「到达阈值自动压缩上下文」的触发点改为可配置（引擎内置约在窗口 83% 处）。clean 分叉默认关闭：勾选本开关或 config auto_compact_patch:true 才打补丁；补丁按引擎版本白名单注入，不支持的版本自动跳过并提示，关闭开关即还原引擎。开关对新会话生效；下方数值改完即生效（留空=跟随引擎默认）。只影响桌面客户端内置引擎，终端 CLI 不受影响。", "Patches the client engine so the auto-compact trigger point becomes configurable (the built-in engine fires around 83% of the window). Off by default in the clean fork: enable via this switch or config auto_compact_patch:true; patching is allow-listed per engine build, unsupported builds are skipped with a notice, and turning the switch off restores the engine. New sessions pick up the patch; the value below applies immediately (leave empty to follow the engine default). Only the desktop client's built-in engine is affected; the terminal CLI is not.")) +
       settingRow('<span class="zu-ac-pair"><select class="zu-ac-mode" aria-label="' + L("阈值模式", "Threshold mode") + '"><option value="percent">' + L("百分比（%）", "Percent (%)") + '</option><option value="tokens">' + L("Token 数", "Tokens") + '</option></select><input type="text" class="zu-ac-value" inputmode="numeric" aria-label="' + L("压缩上下文阈值数值", "Context compaction threshold value") + '" placeholder="' + L("留空=跟随引擎默认", "Empty = engine default") + '"></span>', L("压缩上下文阈值", "Context compaction threshold"), L("百分比取 30-99（占总窗口）；Token 数取 ≥100k，支持 k/M 后缀（如 300k=300,000 token，窗口更小的模型不会提前压缩）；留空=跟随引擎默认。任何形式都会被钳到不早于有效窗口的 1%，避免连环压缩。切换模式按当前会话窗口自动换算（未知按 100 万）。", "Percent: 30-99 of the full window. Tokens: at least 100k, k/M suffix allowed (e.g. 300k = 300,000 tokens; models with smaller windows won't compact early). Empty = engine default. Any form is clamped to no earlier than 1% of the effective window to prevent compaction loops. Switching modes converts the value using the current session window (1,000,000 if unknown).")) +
       '<div class="zu-ac-status" role="status"></div>' : "") +
       /* 万/亿开关只在中文界面出现（英文始终 K/M/B，见 fmt），因此文案不走 L() */
@@ -59730,7 +59763,7 @@ function zuRcTopMenuKey(e) {
         : L("默认开启。关闭后隐藏输入框工具栏的增强按钮，并禁用新测试。", "On by default. Turning it off hides the composer button and prevents new tests.")) +
       settingRow('<input type="checkbox" class="zu-suggest-enable">', L("建议下一条提示词", "Suggest next prompt"), typeof mobileMode !== "undefined" && mobileMode
         ? L("请在桌面端修改此开关。", "Change this switch on the desktop.")
-        : L("AI 回复完成且输入框为空时，自动在输入框内以幽灵文本预测下一条提示词（按 Tab 填入，Esc 隐藏）。复用下方增强模型配置，默认开启。", "When the AI finishes replying and the input box is empty, predicts your next prompt as ghost text inside the composer (Tab to accept, Esc to dismiss). Reuses the enhance model settings below. On by default.")) +
+        : L("AI 回复完成且输入框为空时，自动在输入框内以幽灵文本预测下一条提示词（按 Tab 填入，Esc 隐藏）。复用下方增强模型配置。clean 分叉默认关闭：开启后每次回答完成都会把最近几轮对话发给模型供应商（联网、消耗额度），勾选本开关才启用。", "When the AI finishes replying and the input box is empty, predicts your next prompt as ghost text inside the composer (Tab to accept, Esc to dismiss). Reuses the enhance model settings below. Off by default in the clean fork: when on, every finished answer sends your recent turns to the model provider (network, uses quota); tick this switch to enable.")) +
       '</div>' +
       /* v521 会话上下文卡（issue #553；prompt-enhance.md（git 历史）「会话上下文」）：总开关卡之后、配置来源之前。
        * 开启后才显示子控件；控件变更即时保存（enhance-context-save，pending → 确认/回滚，主开关同款）；
@@ -59845,7 +59878,7 @@ function zuRcTopMenuKey(e) {
       (zuSectionVisible("market") && typeof zuMktSettingsHtml === "function" ? zuMktSettingsHtml() : "") +
       '</section>' +
       '<section class="zu-settings-section" data-sec="update"' + secHiddenAttr("update") + '><div class="cap">' + L("插件更新", "Plugin updates") + '</div><div class="zu-settings-card">' +
-      settingRow('<input type="checkbox" class="zu-auto-update">', L("自动更新", "Automatic updates"), L("每 1 小时检查并安装新版，默认开启", "Check and install every hour; on by default")) +
+      settingRow('<input type="checkbox" class="zu-auto-update">', L("自动更新", "Automatic updates"), L("每 1 小时检查并安装新版，clean 分叉默认关闭（勾选后生效）", "Check and install every hour; off by default in the clean fork")) +
       settingRow('<input type="checkbox" class="zu-restart-notice">', L("更新后在状态条显示红点提醒", "Show a status bar badge after updates"), L("插件的更新包含需重启 ZCode 的文件时，状态条 ⚙ 与左侧「插件更新」项显示红点，点进「插件更新」分区后消失；关闭后不再显示。更新成功且无需重启（已自动热重载）不显示红点。", "When an update includes files that need a ZCode restart, the status bar gear and the Plugin updates entry show a red dot until you open that section; turn off to hide. No dot when an update finished without a restart (hot-reloaded automatically).")) +
       '<div class="pnote">' + L("更新器变更需完全退出并重开 ZCode 后生效；客户端关闭期间不检查。", "Updater changes take effect after fully quitting and reopening ZCode; no checks run while the app is closed.") + '</div>' +
       '<div class="zu-settings-detail"><div class="zu-upd-banner" hidden></div><div class="zu-update-actions"><button type="button" data-update="check">' + L("检查更新", "Check for updates") + '</button><button type="button" data-update="update">' + L("立即更新", "Update now") + '</button><button type="button" data-update="relaunch">' + L("重启 ZCode", "Restart ZCode") + '</button></div>' +
@@ -59881,7 +59914,7 @@ function zuRcTopMenuKey(e) {
         settingRow('<input type="checkbox" class="zu-mobile-relay">', L("推送状态栏数据到远控页", "Push status bar data to Remote Control"), L("默认关闭。仅控制插件统计推送，不影响宿主远控；安装下方脚本后仍需在此开启。", "Off by default. Controls only the plugin's statistics push; the host's remote control is unaffected. Installing the script below does not enable this switch.")) +
         '<div class="pnote zu-mobile-relay-status" role="status" aria-live="polite"></div>' : "") +
       (zuFeatOn("mobileScriptLink") ?
-        '<label><span>' + L("正式版脚本链接", "Regular userscript URL") + '</span><input type="url" class="zu-src-field zu-mobile-script" readonly aria-label="' + L("正式版脚本链接", "Regular userscript URL") + '" value="https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js"></label><div class="pnote">' + L("选择并复制链接，在打开远控页的浏览器中通过脚本管理器安装；此处仅提供链接，不会自动安装或打开外链。", "Select and copy the URL, then install it with a userscript manager in the browser that opens Remote Control. This field only provides the URL; it does not install the script or open an external page.") + '</div>' : "") +
+        '<label><span>' + L("正式版脚本链接", "Regular userscript URL") + '</span><input type="url" class="zu-src-field zu-mobile-script" readonly aria-label="' + L("正式版脚本链接", "Regular userscript URL") + '" value="https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js"></label><div class="pnote">' + L("选择并复制链接，在打开远控页的浏览器中通过脚本管理器安装；此处仅提供链接，不会自动安装或打开外链。", "Select and copy the URL, then install it with a userscript manager in the browser that opens Remote Control. This field only provides the URL; it does not install the script or open an external page.") + '</div>' : "") +
       '</div></section>' +
       '<section class="zu-settings-section" data-sec="about"' + secOpen("about") + '><div class="cap">' + L("关于数据", "About the data") + '</div><div class="pnote">' +
       L("数据库统计：只读本地用量库（默认 ~/.zcode/cli/db/db.sqlite，跟随宿主 dataBaseDir 迁移），请求完成后入库；总 token 为输入加输出，缓存已含在输入中，思考已含在输出中。", "Database statistics: read-only from the local usage database (default ~/.zcode/cli/db/db.sqlite; follows the host dataBaseDir migration), written after requests complete. Total tokens = input + output; cache is included in input and thinking in output.") + '</div><div class="pnote">' +
@@ -60709,9 +60742,7 @@ function zuRcTopMenuKey(e) {
       }
       if (!e || e.key !== LS.updSeen) return;
       instances.forEach(function (inst) { try { inst.syncUpdate(); } catch (e) { } });
-    });
-
-    /* ---------- 渲染 ---------- */
+    });    /* ---------- 渲染 ---------- */
     function fmt(n, count) {
       if (typeof mobileMode !== "undefined" && mobileMode && (typeof n !== "number" || !isFinite(n))) return "—";
       n = n || 0;
@@ -67170,7 +67201,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var suggestToggle = panel.querySelector(".zu-suggest-enable");
       if (suggestToggle) {
         var suggestPending = state.suggestPending;
-        suggestToggle.checked = enabled && (suggestPending ? suggestPending.enabled : state.suggestEnabled !== false);
+        suggestToggle.checked = enabled && (suggestPending ? suggestPending.enabled : state.suggestEnabled === true);   // clean 分叉：缺省关
         suggestToggle.disabled = !enabled || !!suggestPending;
       }
       var run = panel.querySelector(".zu-ep-test-run");
@@ -67404,8 +67435,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (u && u.restartRequired && relaunchDead) text += "\n" + L("主进程或关闭热更新的文件已更新，需重启 ZCode", "Restart ZCode to load main-process updates or files with hot reload disabled");
       if (relaunchDead) text += "\n" + L("「重启 ZCode」需要新版主进程支持：当前主进程是旧版本，请完全退出 ZCode 后重新打开。", "Restarting ZCode needs a newer main process: the running main process is outdated — quit ZCode completely and reopen it.");
       if (u && u.skipped && u.skipped.length) text += "\n" + L("保留本地热修（未覆盖）：", "Local edits preserved (not overwritten): ") + u.skipped.join(", ");
-      /* v140 API 限流兜底也失败时引导显式切 GitCode 渠道（错误签名在 plugin-updater catalogFallback） */
-      if (u && u.phase === "error" && /渠道清单回退/.test(u.error || "")) text += "\n" + L("GitHub API 不可达且清单回退失败；可改用国内 GitCode 镜像渠道：安装或更新 zcode 插件 https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode", "GitHub API is unreachable and the catalog fallback failed; switch to the GitCode mirror: install or update the zcode plugin https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode");
+      /* v140 API 限流兜底也失败时引导重试（clean 分叉：上游 GitCode 镜像渠道已移除，
+       * 不引导用户安装官方包——那会重新引入全部入侵行为） */
+      if (u && u.phase === "error" && /渠道清单回退/.test(u.error || "")) text += "\n" + L("GitHub API 不可达且清单回退失败；请稍后重试，或安装/更新 zcode 插件 https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases", "GitHub API is unreachable and the catalog fallback failed; retry later, or install or update the zcode plugin from https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases");
       if (relaunchSent) text += "\n" + L("已发出重启请求：ZCode 正在退出全部窗口并自动重新打开；等待会话与扩展子进程退出通常需要几秒到几十秒，请稍候。", "Restart request sent: ZCode is closing all windows and will reopen automatically; waiting for session and extension child processes to exit can take a few seconds to tens of seconds.");
       /* v523 生效方式说明：与用户指南「更新与热加载的生效方式」同口径。普通模块热重载无需刷新，
        * 注入壳等冷文件需完全退出 ZCode 再打开；放在状态行末尾，所有更新相位都能看到。 */
@@ -70811,8 +70843,8 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       }
       if (e.target.closest && e.target.closest(".zu-mascot-guide")) {
         var guideUrl = state.lang === "en"
-          ? "https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.en.md#how-do-i-interact-with-the-pets"
-          : "https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.md#怎么和宠物互动";
+          ? "https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.en.md#how-do-i-interact-with-the-pets"
+          : "https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.md#怎么和宠物互动";
         var zg = window.zcode;
         if (zg && typeof zg.openExternal === "function") zg.openExternal(guideUrl);
         else window.open(guideUrl, "_blank", "noopener");
@@ -70920,7 +70952,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (e.target.closest && e.target.closest(".zu-settings-feedback")) {
         /* 优先走客户端 zcode 桥（IPC → 主进程 shell.openExternal，系统默认浏览器）；
            window.open 会被客户端内置浏览器接管，仅作无桥环境兜底 */
-        var issuesUrl = "https://github.com/ByteRax/zcode-token-usage-statusbar/issues";
+        var issuesUrl = "https://github.com/neoblackxt/zcode-token-usage-statusbar/issues";
         openHelpUrl(issuesUrl);
         return;
       }
@@ -78849,7 +78881,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (relaunchConfirmTimer) { clearTimeout(relaunchConfirmTimer); relaunchConfirmTimer = 0; }   // v379 review：5s 确认还原定时器随实例销毁
       if (typeof stopQianwenPoll === "function") stopQianwenPoll();   // issue #399：千问登录状态轮询随实例销毁
       bridgeDetach(bridge.handle);
-      cancelAnimationFrame(frame);
+      /* clean 分叉：无 rAF 的环境（测试夹具关掉 rAF、精简宿主）里 cancelAnimationFrame 不存在——上游这行不设防，
+       * 只是被资源中心缺省开时的 dispose 包装链吞掉了；分叉资源中心缺省关，异常会冒到销毁链上。与 08 分片同款守卫。 */
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
       cancelTipGrace();
       tipHoverCancel();   // v439：悬停门槛排程随实例销毁，不留跨代定时器
       trackArmed = false;   // F-01 规则 21：循环随实例销毁熄火（heavy 自愈与 trackResume 均经 inactive() 自拒）

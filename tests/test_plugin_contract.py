@@ -42,11 +42,12 @@ class PluginContractTests(unittest.TestCase):
         self.assertEqual(translations["zh-CN"], entry["description"])
         self.assertIn("app.asar", translations["en"])
         self.assertIn("quit", translations["en"])
-        # v172 起自动安装恒开、旧开关不读：英文文案必须表达 always-on 与卸载豁免，
-        # 不得再出现「By default / opt-out respected」的旧开关语义（review 2026-10-31）。
-        self.assertIn("always on", translations["en"])
-        self.assertIn("/uninstall-overlay", translations["en"])
-        self.assertNotIn("opt-out", translations["en"])
+        # clean 分叉：不自动安装——英文文案必须表达显式安装（no auto-install +
+        # /install-overlay）与零上下文注入，不得再出现上游「always on」自动安装语义。
+        self.assertIn("no auto-install", translations["en"])
+        self.assertIn("/install-overlay", translations["en"])
+        self.assertIn("never inject", translations["en"])
+        self.assertNotIn("always on", translations["en"])
         for directory in (".zcode-plugin", ".claude-plugin"):
             manifest = json.loads((PLUGIN / directory / "plugin.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest.get("description_i18n"), translations)
@@ -58,7 +59,9 @@ class PluginContractTests(unittest.TestCase):
         tool = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool)
         with tempfile.TemporaryDirectory(prefix="zusage-contract-release-") as temporary:
-            result = tool.build(ROOT, "ByteRax/zcode-token-usage-statusbar", Path(temporary) / "out")
+            # clean 分叉：清单 source 为 url 形态（仓库段 neoblackxt），build 的仓库归属校验
+            # 要求 --repo 与清单一致；上游 CI（ByteRax 仓库）跑的是上游源码形态清单，不受影响
+            result = tool.build(ROOT, "neoblackxt/zcode-token-usage-statusbar", Path(temporary) / "out")
             catalog = json.loads(Path(result["catalog"]).read_text(encoding="utf-8"))
             market = json.loads((ROOT / "marketplace.json").read_text(encoding="utf-8"))
             self.assertEqual(catalog["plugins"][0]["description_i18n"],
@@ -69,9 +72,10 @@ class PluginContractTests(unittest.TestCase):
                              market["plugins"][0].get("icon"))
             # URL 内容与仓库路径强绑定（docs.md §3 路径冻结规则的可执行形态）：
             # 改仓库名/分支/图标路径任一环都应显式改这里，而不是静默 404。
+            # clean 分叉：图标 CDN 指向分叉仓库 clean 分支（上游 @main 不再使用）。
             icon = market["plugins"][0].get("icon", "")
             self.assertEqual(icon,
-                             "https://cdn.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/promo/icon.webp")
+                             "https://cdn.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/promo/icon.webp")
             self.assertTrue((ROOT / "docs/promo/icon.webp").is_file(), icon)
 
     def test_hook_matcher_and_timeouts_match_host_contract(self):
@@ -155,19 +159,18 @@ class PluginContractTests(unittest.TestCase):
                 self.assertFalse(name.endswith(".lock"), f"{list_name}: {name}")
 
     def test_prompt_hook_no_longer_injects_model_instruction(self):
-        # 统计行已改为确定性渲染（overlay.js 经 renderer 只读桥插入），hook 不再要求
-        # 模型自跑 token_rate.py；背景行 / 开关判断通道保留，重启提醒改走
-        # SessionStart 会话级通道（issue #108），prompt-submit 不再注入任何提醒。
+        # clean 分叉：hook 无条件零注入——统计行由前端确定性渲染（overlay.js 经
+        # renderer 只读桥插入），速率背景行注入彻底移除（answer_rate_line 只控制
+        # 纯 UI 统计行），重启提醒由 ⚙ 齿轮红点承载，prompt-submit 不注入任何文字。
         source = (PLUGIN / "hooks/prompt-submit.py").read_text(encoding="utf-8")
         module = prompt_hook()
         self.assertFalse(hasattr(module, "turn_stats_instruction"), source[:200])
         # "restart_notice" 用于捕捉 verbatim 回退：导入行会被 except 静默吞掉、行为
         # 与修复版一致，只有源码文本契约能在那种形态下转红——不要当误报删掉。
         for banned in ("本轮统计指令", "运行一次:", "Markdown 引用块", "RATE_SCRIPT",
-                       "base64", "shlex", "restart_notice"):
+                       "base64", "shlex", "restart_notice", "【内部背景·勿展示】"):
             self.assertNotIn(banned, source, banned)
-        for required in ("【内部背景·勿展示】", "answer_rate_line",
-                         "write_session_state", "emit"):
+        for required in ("answer_rate_line", "write_session_state", "emit"):
             self.assertIn(required, source, required)
         self.assertTrue(hasattr(module, "rate_line_enabled"))
         self.assertTrue(hasattr(module, "emit"))
@@ -183,6 +186,31 @@ class PluginContractTests(unittest.TestCase):
                        for a, b in hunks)
         self.assertEqual([], [k for k in found if k not in USAGE_DOC_DIVERGENCES], "两份 /usage 正文出现了未登记的差异")
         self.assertEqual([], [k for k in USAGE_DOC_DIVERGENCES if k not in found], "已登记的差异块消失了：同步后把摘要从登记表删掉")
+
+    def test_shipped_docs_point_only_at_this_fork(self):
+        # clean 分叉：随包分发的文档（插件 README、命令、技能）是用户与智能体在市场详情页和
+        # 命令展开时看到的全文。它们不得把人引向上游官方包或渠道——官方包自带本分叉去掉的
+        # 自动安装与上下文注入；也不得承诺分叉没有的自动安装。先例：上游 v1.5.27 新写的
+        # 手机远控段落把油猴脚本链接指向上游 Release，分叉的地址重定向提交没覆盖到插件 README。
+        forbidden = (
+            "gitcode.com/tanranran",                                   # 上游 GitCode 镜像市场 / Release
+            "github.com/ByteRax/zcode-token-usage-statusbar/releases",  # 上游 Release 资产（油猴脚本）
+            "github.com/ByteRax/zcode-token-usage-statusbar#plugin",    # 上游市场地址
+            "ByteRax/zcode-token-usage-statusbar/blob/main/",           # 上游 main 分支文档（分叉文档在 clean）
+            "也会自动安装",                                              # 分叉的 hook 不自动安装
+        )
+        docs = sorted(PLUGIN.rglob("*.md"))
+        self.assertGreaterEqual(len(docs), 8, [str(path.relative_to(PLUGIN)) for path in docs])
+        for doc in docs:
+            text = doc.read_text(encoding="utf-8")
+            for needle in forbidden:
+                self.assertNotIn(needle, text, "%s 里不该出现：%s" % (doc.relative_to(ROOT), needle))
+        # 手机远控脚本链接指与本仓 Release 资产（与 scripts/build_mobile_userscript.py 的 ASSET_BASE 同源）
+        readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+        for name in ("README.md", "README_CN.md"):
+            self.assertIn("https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js",
+                          (PLUGIN / name).read_text(encoding="utf-8"), name)
+        self.assertIn("/install-overlay", readme)
 
 
 if __name__ == "__main__":

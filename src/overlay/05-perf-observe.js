@@ -388,6 +388,7 @@ function zuPerfDisposeChain() {
     /* 链顶是自己时复刻 03 分片 disposeOverlay 的句柄自删（O8）：被本环包住的 disposeOverlay 与资源中心的 rcDispose
      * 都只认「链顶是自己」，而观测一启动链顶恒为本环——不复刻的话八个别名会连同旧代闭包留在 window 上
      * （总开关 2026-11-30 起默认开，这条成了默认路径）。仍有第三方包在本环之上时不删，与基线语义一致。 */
+    /* clean 分叉：总开关缺省关，这条只在用户显式打开过资源中心后走到；其余语义不变。 */
     if (window.__zusageDispose === zuPerfDisposeChain) {
       try {
         delete window.__zusageDispose;

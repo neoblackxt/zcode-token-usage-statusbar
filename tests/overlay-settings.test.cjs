@@ -974,8 +974,8 @@ test('mobile relay failure retains the newest broadcast and detached panes relea
   assert.equal(b.get('.zu-mobile-relay').checked, false);
 });
 
-const ISSUES_URL = 'https://github.com/ByteRax/zcode-token-usage-statusbar/issues';
-const MOBILE_SCRIPT_URL = 'https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js';
+const ISSUES_URL = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/issues';
+const MOBILE_SCRIPT_URL = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js';
 test('mobile settings owns the localized script entry and relay disclosure stays in about', () => {
   const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
@@ -1568,9 +1568,9 @@ test('mascot guide opens the localized README through the host bridge or fallbac
   vm.runInNewContext(clickSource, context);
   const click = () => handler({ target: { closest: sel => sel === '.zu-mascot-guide' ? {} : null } });
   click();
-  assert.equal(bridged[0], 'https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.md#怎么和宠物互动');
+  assert.equal(bridged[0], 'https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.md#怎么和宠物互动');
   context.state.lang = 'en'; context.window.zcode = null; click();
-  assert.equal(opened[0][0], 'https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.en.md#how-do-i-interact-with-the-pets');
+  assert.equal(opened[0][0], 'https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.en.md#how-do-i-interact-with-the-pets');
   assert.deepEqual(opened[0].slice(1), ['_blank', 'noopener']);
 });
 
