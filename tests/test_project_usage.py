@@ -185,31 +185,35 @@ class ProjectUsageAggTests(FixtureBase):
     def test_file_db_ttl_cache(self):
         # v177：缓存挂库文件身份（内存库不缓存）——命中省重扫（大库单项目聚合 ~40ms/次）、
         # TTL 过期重算、不同库文件天然隔离。
-        td = tempfile.TemporaryDirectory()
-        self.addCleanup(td.cleanup)   # LIFO：先关连接再删目录（Windows 文件占用）
-        dbpath = str(Path(td.name) / "db.sqlite")
-        con = sqlite3.connect(dbpath)
-        self.addCleanup(con.close)
-        con.row_factory = sqlite3.Row
-        con.executescript(SCHEMA)
-        self.sess(con, "m1")
-        self.usage(con, "r1", "m1", total=100)
-        p1 = zusage._project_usage(con, "m1")
-        self.assertEqual(p1["total"], 100)
-        full = (zusage._db_cache_key(con), ("proj_repo", "/repo"))   # 键含目录（issue #248）；v502 起不再带 with_models 位（轻/重行共用一条）
-        self.assertIn(full, zusage._PROJ_CACHE)
-        self.usage(con, "r2", "m1", turn="t2", total=200)
-        self.assertEqual(zusage._project_usage(con, "m1")["total"], 100, "TTL 内命中旧值")
-        ts, val = zusage._PROJ_CACHE[full]
-        zusage._PROJ_CACHE[full] = (ts - zusage._AGG_TTL_MS - 1, val)
-        self.assertEqual(zusage._project_usage(con, "m1")["total"], 300, "TTL 过期重算")
-        # 内存库不缓存：同一数据每次就地聚合
-        mem = self.fixture()
-        self.sess(mem, "m1")
-        self.usage(mem, "r1", "m1", total=42)
-        self.assertIsNone(zusage._db_cache_key(mem))
-        self.assertEqual(zusage._project_usage(mem, "m1")["total"], 42)
-        self.assertNotIn(zusage._db_cache_key(mem), zusage._PROJ_CACHE)
+        # 连接必须在 with 内显式关闭：Windows 不许删除被占用的 sqlite 文件，
+        # addCleanup 会在临时目录清理之后才执行，目录就删不掉了。
+        with tempfile.TemporaryDirectory() as td:
+            dbpath = str(Path(td) / "db.sqlite")
+            con = sqlite3.connect(dbpath)
+            try:
+                con.row_factory = sqlite3.Row
+                con.executescript(SCHEMA)
+                self.sess(con, "m1")
+                self.usage(con, "r1", "m1", total=100)
+                p1 = zusage._project_usage(con, "m1")
+                self.assertEqual(p1["total"], 100)
+                full = (zusage._db_cache_key(con), ("proj_repo", "/repo"))   # 键含目录（issue #248）；v502 起不带 with_models 位
+                self.assertIn(full, zusage._PROJ_CACHE)
+                self.usage(con, "r2", "m1", turn="t2", total=200)
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 100, "TTL 内命中旧值")
+                ts, val = zusage._PROJ_CACHE[full]
+                zusage._PROJ_CACHE[full] = (ts - zusage._AGG_TTL_MS - 1, val)
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 300, "TTL 过期重算")
+            finally:
+                con.close()
+            # 内存库不缓存：同一数据每次就地聚合
+            mem = self.fixture()
+            self.addCleanup(mem.close)
+            self.sess(mem, "m1")
+            self.usage(mem, "r1", "m1", total=42)
+            self.assertIsNone(zusage._db_cache_key(mem))
+            self.assertEqual(zusage._project_usage(mem, "m1")["total"], 42)
+            self.assertNotIn(zusage._db_cache_key(mem), zusage._PROJ_CACHE)
 
     def test_file_db_orphan_project_returns_none(self):
         # 同 #547 的缓存路径：真实运行库是文件库，_cached_project 会缓存 None 并原样返回；
@@ -329,20 +333,22 @@ class ProjectSlugCollisionTests(FixtureBase):
 
     def test_file_db_cache_key_includes_directory(self):
         # 同 project_id 两个碰撞项目先后查询：TTL 内第二查不得命中甲的缓存值（键含目录）
-        td = tempfile.TemporaryDirectory()
-        self.addCleanup(td.cleanup)   # LIFO：先关连接再删目录（Windows 文件占用）
-        con = sqlite3.connect(str(Path(td.name) / "db.sqlite"))
-        self.addCleanup(con.close)
-        con.row_factory = sqlite3.Row
-        con.executescript(SCHEMA)
-        self.sess(con, "m1", project=self.COLLID, directory="D:\\Projects\\Shared\\项目甲")
-        self.sess(con, "m2", project=self.COLLID, directory="D:\\Projects\\Shared\\项目乙")
-        self.usage(con, "r1", "m1", total=100)
-        self.usage(con, "r2", "m2", total=500)
-        self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
-        self.assertEqual(zusage._project_usage(con, "m2")["total"], 500)
-        self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
-
+        # clean 分叉补：连接在 with 内显式关闭（Windows 不许删除被占用的 sqlite 文件，
+        # addCleanup 会在临时目录清理之后才执行——与 test_file_db_ttl_cache 同款修法）。
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                con = sqlite3.connect(str(Path(td) / "db.sqlite"))
+                con.row_factory = sqlite3.Row
+                con.executescript(SCHEMA)
+                self.sess(con, "m1", project=self.COLLID, directory="D:\\Projects\\Shared\\项目甲")
+                self.sess(con, "m2", project=self.COLLID, directory="D:\\Projects\\Shared\\项目乙")
+                self.usage(con, "r1", "m1", total=100)
+                self.usage(con, "r2", "m2", total=500)
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+                self.assertEqual(zusage._project_usage(con, "m2")["total"], 500)
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+            finally:
+                con.close()
 
 class ProjectSnapshotInjectTests(FixtureBase):
     def snapshot_with(self, con, force_sid, routes=None):
@@ -457,6 +463,64 @@ class ProjectSnapshotInjectTests(FixtureBase):
         self.assertEqual(scoped[0]["project"]["total"], 150)   # 项目累计=m1+m2 全项目
         ghost = next(r for r in snap["recent"] if r["sid"] == "ghost")
         self.assertNotIn("project", ghost)
+
+    def test_snapshot_survives_pool_row_with_empty_project_member_set(self):
+        """触发面补充（clean 分叉 2026-11-30 实测；上游 #556 修的是「孤儿项目」形态）：宿主把子智能体会话写成
+        「project_id = worktree 项目、directory = 父会话主目录」，父会话存在但按目录过滤后项目成员为空。这样的行进了
+        会话池走轻量行路径时，曾让整帧快照 TypeError（当时出口只兜 sqlite3.Error），所有会话都拿不到数据，泵按 3 秒
+        轮询不停重试。"""
+        con = self.fixture()
+        self.sess(con, "m1")
+        self.sess(con, "m2")
+        self.sess(con, "m3")
+        self.sess(con, "m4")
+        self.sess(con, "w1", project="proj_repo_worktrees-x", directory="/repo/.worktrees/x")
+        self.sess(con, "sess_subagent_wt", parent="m1", project="proj_repo_worktrees-x", directory="/repo")
+        self.usage(con, "r1", "m1", turn="t1", total=100, completed=3000)
+        self.usage(con, "r2", "sess_subagent_wt", turn="t1", total=50)
+        # 完整快照只给前 len(force)+3 行，其后的池行是轻量行（无 models）——毒行必须落在长尾才走轻量路径
+        self.scan_rows = [("m1", 5000), ("m2", 4000), ("m3", 3000), ("m4", 2000), ("sess_subagent_wt", 1000)]
+        snap = self.snapshot_with(con, "m1")
+        by_sid = {r["sid"]: r for r in snap["recent"]}
+        self.assertNotIn("models", by_sid["sess_subagent_wt"], "前提：毒行是轻量行")
+        # 主会话的项目格照常：子行经 parent_id 归入父会话的项目（口径不变，100+50），worktree 项目自身不混入
+        self.assertEqual(by_sid["m1"]["project"]["total"], 150)
+        self.assertNotIn("project", by_sid["sess_subagent_wt"])   # 成员集为空：判空不渲染，不显假 0 也不崩
+
+
+class ProjectUsageEmptyMemberSetTests(FixtureBase):
+    """_project_usage 在项目成员集为空时两条出口都返回 None（内存库就地聚合 / 文件库经缓存）。
+    触发面是 worktree 子智能体的目录锚点形态；上游 #556 的 4 例守「孤儿项目」形态（父会话缺失）。"""
+
+    POISON = dict(parent="m1", project="proj_repo_worktrees-x", directory="/repo")
+
+    def test_in_memory_exit_returns_none_for_both_row_kinds(self):
+        con = self.fixture()
+        self.sess(con, "m1")
+        self.sess(con, "w1", project="proj_repo_worktrees-x", directory="/repo/.worktrees/x")
+        self.sess(con, "sess_subagent_wt", **self.POISON)
+        self.usage(con, "r1", "m1")
+        self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=True))
+        self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))   # 此前在这里 TypeError
+        self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+        self.assertEqual(zusage._project_usage(con, "w1", with_models=True)["total"], 0)   # 真正的 worktree 项目仍可查
+
+    def test_cached_exit_returns_none_and_keeps_serving_other_projects(self):
+        # Windows 不许删除被占用的 sqlite 文件：连接在 with 内显式关闭（同 test_file_db_cache_key_includes_directory）
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                con = sqlite3.connect(str(Path(td) / "db.sqlite"))
+                con.row_factory = sqlite3.Row
+                con.executescript(SCHEMA)
+                self.sess(con, "m1")
+                self.sess(con, "sess_subagent_wt", **self.POISON)
+                self.usage(con, "r1", "m1")
+                self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))
+                self.assertIsNone(zusage._project_usage(con, "sess_subagent_wt", with_models=False))   # 第二次走缓存命中：None 原样返回
+                self.assertEqual(zusage._project_usage(con, "m1")["total"], 100)
+                self.assertEqual(zusage._project_usage(con, "m1", with_models=True)["total"], 100)
+            finally:
+                con.close()
 
 
 if __name__ == "__main__":
