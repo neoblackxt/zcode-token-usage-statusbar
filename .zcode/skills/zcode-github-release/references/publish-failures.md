@@ -1,66 +1,54 @@
 # 发布失败与回退
-下面这些动作各自需要用户针对**该具体动作**的明确授权，不能由默认全链推出：删除 Release 或 draft、移动或删除已推送的 tag、重新发布、手动转正、重推渠道清单。agent 汇报事实并给出可行的做法，但不替用户选择、不自行执行；移动已推送的 tag（需要 force push）不在主动提出的做法之内，只有用户自己提出时才讨论。
+
+本页只适用于本分叉。上游同名文档围绕 `release_tool.py publish`（建 draft、上传、核验、转正）与 GitCode 镜像展开；本仓不用 `publish`，Release 由 `.github/workflows/release.yml` 在推 tag 后一步创建。处置由用户决定：agent 汇报事实并给出可行的做法，不替用户选择、不自行执行。下面这些动作各自需要用户针对**该具体动作**的明确授权：删除 Release、移动或删除已推送的 tag、重新发布、重推渠道清单。移动已推送的 tag（需要 force push）不在主动提出的做法之内，只有用户自己提出时才讨论。
+
+## CI 失败
+
+`gh run list --repo neoblackxt/zcode-token-usage-statusbar --limit 5 --json databaseId,status,conclusion,headSha,workflowName` 找到失败的那次，`gh run view <id> --repo neoblackxt/zcode-token-usage-statusbar --log-failed` 看日志。
+
+- **看是哪一步失败**（workflow 依次：预检 → `build` → `verify` → 分叉原则核对 → 油猴脚本 → 创建 Release → 推进渠道清单 → 渠道消费者验收 → 回填 sha256）：
+  - **创建 Release 之前**失败：没有产生任何对外的东西。先确认 `gh release view vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --json isDraft` 报「release not found」；若存在且 `isDraft=true`（不该发生），停下报告，按下面的「draft 残留」处理。
+  - **创建 Release 之后**失败（渠道推送被拒、消费者验收不过、回填被拒）：Release 已经公开，**不要重新打 tag 或重跑发布**。Release 创建之后的每一步都是幂等的，弄清原因后 `gh run rerun <id>` 即可接着做，不会产生第二个 Release 或重复提交。渠道推送被拒最常见的原因是远端 `plugin-releases` 被别处推进过（CI 只做普通快进）——`git fetch origin plugin-releases` 读清远端 tip 再决定； rerun 仍过不了就按 [post-release.md·补推](post-release.md#补推ci-的渠道或回填步骤失败) 人工补，那次推送单独授权。
+- 常见原因与对应：
+  - `sync_plugin.py --check` 红：副本与根文件不一致——本地漏跑 `python sync_plugin.py`。
+  - **分叉原则核对红**（`scripts/release_fork_check.py`）：要发出去的 ZIP 实物里出现了上下文注入、hook 里的安装调用、缺省开的守卫，或随包文档指向官方上游包。这是分叉最高原则的回归，不是发布流程问题：按 AGENTS.md 首节裁剪源码、同步副本、让 `tests/test_release_fork_check.py` 与对应契约测试回绿，在**新提交**上重新打 tag；不要为了过发布去放宽脚本或测试。
+  - `清单版本 X ≠ 发布版本 Y`：tag 与 `plugin.json` 版本不一致。
+  - `build` / `verify` 报 `marketplace source url repository disagrees with --repo`：根 `marketplace.json` 的资产 URL 不是本仓。
+  - 油猴脚本步骤报 `@downloadURL/@updateURL 未指向本仓库 Release`：`scripts/build_mobile_userscript.py` 的 `ASSET_BASE` 没指向本仓。
+  - 回填步骤提示「根清单不是本次版本（clean 已前进到别的版本）」：这不是失败，是正常跳过——`clean` 在打 tag 之后已经有别的提交。
+  - 确定性：同一次 tag 重跑 workflow 结果相同；修不了说明源码有问题，不是 CI 偶发。
+- **创建 Release 之前**发现的问题，修好后在**新提交**上打**新 tag**（或同一个版本号、由用户决定移动 tag——见下节）。已推送的 tag 不移动是默认；若用户决定同版本号重来，移动 tag 需要用户明确授权 `git push --force origin vX.Y.Z`，并先确认没有 Release 已经基于旧 tag 创建。
 
 ## draft 残留
-- 删 draft 不带 `--cleanup-tag`（它会连远端 tag 一起删）；只删 draft 不会动 tag。
 
-```bash
-gh api 'repos/OWNER/REPO/releases?per_page=100' --paginate --jq '.[] | select(.tag_name=="vX.Y.Z") | "draft=\(.draft) prerelease=\(.prerelease)", (.assets[] | "  id=\(.id) name=\(.name) size=\(.size) state=\(.state)")'
-```
+正常流程不产生 draft。只有在「`gh release create` 成功但后续被人工改成 draft」或用户手动建了 draft 的情况下出现：
 
-- 先 gh release view 确认 isDraft；仅 isDraft=true 走 draft 残留流程，false 转已公开节。
-- 删除 draft 用 gh release delete --yes，且只在确认 isDraft=true 后执行（对已公开 Release 同样不再确认）。
-- 手动转正前先逐项重做 publish 的核验，全部通过再转正。
-- 转正前置判定：恰好一个 draft、prerelease=false、资产名集合恰为四资产且 state 均 uploaded。
-- 其余核验：远端 tag 指向发布提交、正文一致、逐资产 cmp 字节、转正用 --draft=false --verify-tag、转正后重读。
+1. 汇报现状：`gh release view vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --json isDraft,body,assets,targetCommitish`。**`isDraft` 必须为 true 才继续本节；为 false 说明已经公开。**
+2. 由用户决定：删除 draft 后重跑，还是手动转正。
+3. 删除 draft 用 `gh release delete vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --yes`。`--yes` 跳过确认，所以只在第 1 步确认了 `isDraft` 为 true 之后才执行。**不要加 `--cleanup-tag`**，它会连远端 tag 一起删。
+4. 手动转正（用户决定转正时）：先逐项核对——恰好一个 draft、`prerelease` 为 false、四个资产（插件 ZIP、`release-manifest.json`、`zusage-mobile.user.js`、`zusage-mobile.debug.user.js`）`state` 都是 `uploaded`、远端 tag 仍指向发布提交、正文与说明一致、资产字节与本地构建一致——再 `gh release edit vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --draft=false --verify-tag`。转正后重新读取确认。
 
 ## 已公开但核验不符
-- 资产不符：停下，由用户决策。
-- 补镜像做法（直接调用 `gitcode_mirror`，或在 GitCode 手动建同 tag Release 并上传四个资产（ZIP、`release-manifest.json` 与两份油猴脚本））由用户决定；绝不为此删除 GitHub Release。
 
-- 已公开但不符：不重跑（preflight 拒绝）；汇报实际内容并区分「GitHub 已公开」与「GitCode 镜像失败」；前两种不符发生在镜像步骤之前。
-- 正文不符按 release-notes.md「修订已发布说明」用 gh release edit --notes-file 修订。
-- 补镜像前先按本文件「GitCode tag 闸门」确认镜像已有同 tag 且指向发布提交（创建请求不带 target_commitish；GitCode 缺省行为未实测）。
-- 补镜像序列：带令牌只读查询确认 404→快照两份油猴脚本→按 publish 参数调 gitcode_mirror→带令牌回读→推进 E。
+Release 已是公开状态，验收时发现正文或资产与预期不符：
+
+- 不重跑 CI（tag 已推、Release 已存在），不删除重发。
+- 汇报 `gh release view vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --json url,body,isDraft,assets` 的实际内容。
+- **正文不符**（CI 用标签注解当正文，只有一句话）：这是常态，按 [更新说明规范](release-notes.md#修订已发布说明) 用 `gh release edit --notes-file` 换成完整正文。
+- **资产不符**（缺油猴脚本、ZIP 内容与本地构建的成员不一致）：停下，由用户决策。不要用 `gh release upload`/`delete-asset` 自行修补已公开 Release 的资产——渠道清单的 sha256 必须对应一份稳定托管的 ZIP。
 
 ## tag 或提交需要变更
-- 已推送的 tag 不许移动或删除；要改就升版本号，用新的提交与新 tag 重来。
+
+推 tag 之前就应发现的问题（版本没对齐、文件没提交、副本漂移）在 CI 的预检步骤会失败，不产生 Release——这是本仓流程比上游多的一道保险。万一 tag 已推送且 Release 已创建后才发现要改提交：
+
+- 停下来向用户说明，推荐升版本号，用新的提交与新 tag 重来。
+- 移动该 tag 需要 force push：只有用户自己明确要求并授权时才讨论和执行，agent 不主动建议，更不要自行 `git tag -f` 后强推。
+- 本地打 tag 时就核实指向：`git rev-parse 'vX.Y.Z^{commit}'` 必须是本仓的发布提交（不是 fetch 带来的上游同名 tag 指向的上游提交）。
 
 ## 要求替换已发布版本
-- 替换流程：存快照 JSON→说明对已下载旧资产用户的影响（旧 ZIP SHA256 与新渠道清单不一致）→停止等每步分别授权。
 
-## 推 tag 之前的闸门
-阶段 B 第 2 步。命令都在发布 worktree 里执行；本节是 SKILL.md 该步骤的完整版。
+替换意味着删除并重建 Release、移动 tag、重推渠道清单，每一步都需要用户逐步授权。先例：无。
 
-```bash
-git status --porcelain --untracked-files=all          # 必须为空
-R=$(mktemp -d)
-python3 -B scripts/build_mobile_userscript.py --out-dir "$R/userscripts" && node --check "$R/userscripts/zusage-mobile.user.js" && node --check "$R/userscripts/zusage-mobile.debug.user.js" && python3 -B scripts/build_mobile_userscript.py --check --out-dir "$R/userscripts"   # 在临时目录构建并校验两份油猴脚本；任一步失败就不打 tag
-python3 -B release_tool.py build --root /abs/.worktrees/release-vX.Y.Z --repo OWNER/REPO --out "$R/recheck"
-cmp /new/artifact-directory/zcode-token-usage-statusbar-vX.Y.Z.zip "$R/recheck/zcode-token-usage-statusbar-vX.Y.Z.zip" && echo "ZIP 与重新构建的一致"   # build 是确定性的
-git ls-remote fork 'refs/tags/vX.Y.Z' 'refs/tags/vX.Y.Z^{}' | tail -n 1 | cut -f1   # 必须无输出（远端还没有这个 tag）；有输出就停，别往下走
-git tag vX.Y.Z                                        # 上一行确认无输出之后才执行；只打本地 tag，尚未推送
-python3 -B release_tool.py publish --root /abs/.worktrees/release-vX.Y.Z --zip /new/artifact-directory/zcode-token-usage-statusbar-vX.Y.Z.zip --manifest /new/artifact-directory/release-manifest.json --repo OWNER/REPO --notes-file /absolute/release-notes.md --dry-run
-gh api 'repos/OWNER/REPO/releases?per_page=100' --paginate --jq '.[] | select(.tag_name=="vX.Y.Z") | .tag_name'   # 必须无输出：没有同名 Release 或 draft
-```
-
-- `git ls-remote` 的 stderr 有报错（网络、认证）说明没查成，不等于「远端没有这个 tag」，先修好再继续。
-- 预期这次 `--dry-run` 恰好在查远端 tag 处失败（`Not Found (HTTP 404)`）：说明此前的检查（相关文件含油猴脚本的构建输入已提交且与 HEAD 逐字节一致、ZIP 等于当前源码、两份油猴脚本已按发布源码构建、GitHub 远程匹配、本地 tag 指向 HEAD、gh 登录与推送权限）都通过了；`gh` 未登录或网络故障会在更早一步以别的错误停下。
-- 更早失败（`dirty or untracked`、`ZIP is not the current repository source`、权限等）：修好、重新 build，再来一遍。本地 tag 需要重打时，先用上面的 `git ls-remote` 确认远端没有（无输出且 stderr 干净），再 `git tag -f vX.Y.Z`。
-- 远端已经有这个 tag 但不指向 HEAD，或预演报 `remote tag does not point to HEAD`：停下来报告，不要 `git tag -f`、不要再推送——已推送的 tag 不能移动，处置见本文件「tag 或提交需要变更」。
-- 远端 tag 已指向 HEAD 且还没有 Release（预演意外完整通过）：此前推送过，不要重推，报告用户，由用户决定是否直接进入阶段 C/D。
-- 已有同名 Release 或 draft（预演报 `release already exists (including drafts)`，或上面 `gh api … releases` 那行有输出）：停下来报告，按本文件各节处理，不要重发。
-- 放弃发布（用户叫停，或闸门失败后放弃）：`git tag -d vX.Y.Z` 删掉本地 tag（仅限远端没有它）。
-
-## GitCode tag 闸门
-阶段 D 之前（仅本次带 `--gitcode-repo` 时）先核对：
-
-```bash
-git remote get-url gitcode                                                              # 须是 --gitcode-repo 指向的仓库
-git ls-remote gitcode 'refs/tags/vX.Y.Z' 'refs/tags/vX.Y.Z^{}' | tail -n 1 | cut -f1   # 镜像上该 tag 指向的提交
-git rev-parse 'vX.Y.Z^{commit}'                                                         # 必须与上一行相同
-```
-
-- 第 1 条与 `--gitcode-repo` 指向的仓库不符：停下报告，不改 remote 配置、不补推。
-- 第 2 条 stderr 有报错（远程缺失、网络或认证）：这是「无法核对」不是「镜像缺 tag」，不执行 D、不补推，报告用户。
-- 第 2 条干净地输出为空（镜像上确实没有这个 tag）：阶段 B 推送时 GitCode 段多半失败了。不执行 D，报告用户；补好 HTTPS 凭据后优先重跑 SKILL.md 阶段 B 步骤 3 的 `git push fork …`（两段推送都幂等，只补缺的一端，不移动 tag；用户只授权了 D、tag 是用户自己或更早的会话推的，先问用户、等答复再推）。仍补不上再单独推镜像端。镜像上同名 tag 指向别处（SHA 不同）：不得移动，停下报告。
+1. 存快照：`gh release view vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --json body,assets,tagName,targetCommitish,url > <临时目录>/release-vX.Y.Z-before.json`。
+2. 说明对已下载旧资产的用户的影响（旧 ZIP 的 SHA256 与新渠道清单会不一致；已装旧包的用户下次检查更新会看到同版本号但 sha256 不同的包）。
+3. 停止，等用户对每一步分别授权：删除 Release、移动 tag（用户已经提出替换，才把它列为待授权的一步）、重新触发 CI、重推渠道清单。
