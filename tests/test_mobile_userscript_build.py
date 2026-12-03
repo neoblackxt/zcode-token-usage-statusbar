@@ -17,7 +17,7 @@ from pathlib import Path
 from tests.helpers.py_test_support import load_module
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSET_BASE = "https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/"
+ASSET_BASE = "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/"   # clean 分叉：本仓 Release
 RELEASE, DEBUG = "zusage-mobile.user.js", "zusage-mobile.debug.user.js"
 FIXTURE_DESCRIPTION = "// @description  临时构建夹具\n"
 META = (
@@ -208,7 +208,10 @@ class MobileUserscriptBuildTests(unittest.TestCase):
         shard = (ROOT / "src" / "overlay" / "06-instance-dom-and-styles.js").read_text(encoding="utf-8")
         self.assertEqual(shard.count('value="' + mod.RELEASE_URL + '"'), 1, "设置页「正式版脚本链接」")
         for text, name in ((meta, "00-meta.js"), (shard, "06 分片")):
+            # 旧的 raw 地址（上游 main 的，以及本分叉 clean 分支的）都不得回来：v1.5.27 起随 Release 分发
             self.assertNotIn("raw.githubusercontent.com/ByteRax/zcode-token-usage-statusbar/main/zusage", name)
+            self.assertNotIn("raw.githubusercontent.com/neoblackxt/zcode-token-usage-statusbar/clean/zusage", name)
+            self.assertNotIn("github.com/ByteRax/zcode-token-usage-statusbar/releases", name)
 
     def test_embedded_literal_roundtrips_quotes_backslashes_unicode_and_html(self):
         text = '// </script> quotes " ` ${doNotRun()} \\\\ \u2028 \u2029 中文\n(() => {})();\n'
