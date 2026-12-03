@@ -94,39 +94,47 @@ class SessionStartChannelTests(unittest.TestCase):
             self.assertGreater(record["time"], 0)
         return output, stderr.getvalue()
 
-    def context(self, output):
-        specific = output.get("hookSpecificOutput")
-        self.assertIsInstance(specific, dict, "SessionStart 提示不能只留在 systemMessage")
-        self.assertEqual(specific["hookEventName"], "SessionStart")
-        self.assertIsInstance(specific["additionalContext"], str)
-        self.assertIn(output["systemMessage"], specific["additionalContext"])
-        self.assertNotIn("additionalContext", output, "避免同一提示通过两个有效通道重复注入")
-        return specific["additionalContext"]
+    def failure_message(self, output):
+        """clean 分叉：故障提示只走 systemMessage（stderr + UI 展示），模型上下文零注入。"""
+        self.assertNotIn("hookSpecificOutput", output, "clean 分叉不得向模型上下文注入文字")
+        self.assertNotIn("additionalContext", output)
+        message = output.get("systemMessage")
+        self.assertIsInstance(message, str, "故障提示必须落在 systemMessage")
+        return message
 
     def test_run_hook_resolution_sync_and_install_errors_reach_context_and_diagnostic(self):
-        for target in ("resolve_paths", "sync_runtime", "_install_overlay"):
+        # clean 分叉反转：resolve/sync 异常 → systemMessage（原 additionalContext 通道移除）；
+        # _install_overlay 根本不被 hook 调用（无安装行为，也就没有安装错误路径）。
+        for target in ("resolve_paths", "sync_runtime"):
             with self.subTest(target=target), mock.patch.object(
                     self.installer, target, side_effect=OSError("fixture denied: " + target)):
                 before = self.asar.read_bytes()
                 output, errors = self.invoke()
-                self.assertIn("自检失败（已忽略）", self.context(output))
-                self.assertIn("fixture denied: " + target, self.context(output))
+                self.assertIn("自检失败（已忽略）", self.failure_message(output))
+                self.assertIn("fixture denied: " + target, self.failure_message(output))
                 self.assertEqual(self.asar.read_bytes(), before)
-                self.assertEqual(errors, "")
+                self.assertIn("fixture denied: " + target, errors)   # stderr 同步诊断
                 self.assertTrue((self.runtime / "plugin-session-start.json").is_file())
+        with mock.patch.object(self.installer, "_install_overlay",
+                               side_effect=AssertionError("hook must not install")):
+            before = self.asar.read_bytes()
+            output, errors = self.invoke()
+        self.assertEqual(output, {"suppressOutput": True})
+        self.assertEqual(self.asar.read_bytes(), before)
+        self.assertTrue((self.runtime / "plugin-session-start.json").is_file())
         self.assertEqual(self.rate.write_session_state.call_count, 3)
 
     def test_entry_catches_unexpected_run_hook_failure_with_context_and_diagnostic(self):
         with mock.patch.object(self.installer, "run_hook", side_effect=RuntimeError("fixture bootstrap failed")):
             output, errors = self.invoke()
-        self.assertIn("fixture bootstrap failed", self.context(output))
-        self.assertEqual(errors, "")
+        self.assertIn("fixture bootstrap failed", self.failure_message(output))
+        self.assertIn("fixture bootstrap failed", errors)
         self.assertTrue((self.runtime / "plugin-session-start.json").is_file())
 
     def test_entry_import_failure_keeps_json_and_context_without_notice_helper(self):
         with mock.patch.dict(sys.modules, {"overlay_install": None, "restart_notice": None}):
             output, errors = self.invoke()
-        self.assertIn("自检失败（已忽略）", self.context(output))
+        self.assertIn("自检失败（已忽略）", self.failure_message(output))
         self.assertIn("会话启动诊断写入失败", errors)
         self.assertFalse((self.runtime / "plugin-session-start.json").exists())
 
@@ -134,186 +142,92 @@ class SessionStartChannelTests(unittest.TestCase):
         self.sync.side_effect = ValueError("fixture corrupt record")
         with mock.patch.object(self.installer, "_atomic_write", side_effect=OSError("fixture diagnostic denied")):
             output, errors = self.invoke()
-        self.assertIn("fixture corrupt record", self.context(output))
+        self.assertIn("fixture corrupt record", self.failure_message(output))
         self.assertIn("会话启动诊断写入失败", errors)
         self.assertIn("fixture diagnostic denied", errors)
         self.assertFalse((self.runtime / "plugin-session-start.json").exists())
 
     def test_uninstalled_attempts_auto_install_and_preserves_config(self):
-        # v172：自动安装不再有开关——未注入时 hook 一律尝试安装，失败走重试提示；
-        # 用户其余配置与旧 nudge 标记不被触碰。
+        # clean 分叉反转：未注入时 hook 不安装也不提示——install 零调用、配置零写入，
+        # 用户其余配置与旧 nudge 标记原样保留；未注入说明只走 stderr 日志行。
         self.config.write_text('{"plugin_auto_update": false, '
                                '"python_path": "custom", "other": 7}', encoding="utf-8")
         legacy = self.runtime / ".plugin-overlay-nudge"
         legacy.write_text("1", encoding="utf-8")
         for _ in range(2):
-            output, _ = self.invoke()
-            self.assertIn("自动安装未完成", self.context(output))
-            self.assertIn("install-overlay", self.context(output))
-        self.assertEqual(self.install.call_count, 2)
+            output, errors = self.invoke()
+            self.assertEqual(output, {"suppressOutput": True})
+            self.assertIn("不自动安装", errors)
+        self.assertEqual(self.install.call_count, 0)
         config = json.loads(self.config.read_text(encoding="utf-8"))
         self.assertIs(config["plugin_auto_update"], False)
         self.assertEqual(config["python_path"], "custom")
         self.assertEqual(config["other"], 7)
-        self.assertEqual(config["asar_path"], str(self.asar))
+        self.assertNotIn("asar_path", config)
         self.assertEqual(legacy.read_text(encoding="utf-8"), "1")
 
     def test_corrupt_config_still_attempts_auto_install(self):
-        # v172：损坏/异常配置不再静默跳过安装尝试（旧行为「损坏→不装」随开关一起移除）；
-        # 损坏配置保持原样不重建，合法配置只合并所需键。
+        # clean 分叉反转：损坏/异常配置不再触发安装尝试（本就没有安装行为）；
+        # 损坏配置保持原样不重建，合法配置原样保留不被合并改写。
         for raw in ("{broken", "null", '{"plugin_auto_install_overlay": "false"}'):
             with self.subTest(raw=raw):
                 self.config.write_text(raw, encoding="utf-8")
                 output, _ = self.invoke()
-                self.assertIn("自动安装未完成", self.context(output))
-                self.install.assert_called()
+                self.assertEqual(output, {"suppressOutput": True})
+                self.install.assert_not_called()
                 if raw in ("{broken", "null"):
                     self.assertEqual(self.config.read_text(encoding="utf-8"), raw)
                 else:
                     self.assertEqual(json.loads(self.config.read_text())["plugin_auto_install_overlay"], "false")
 
     def test_unfinished_auto_install_nudge_restores_monitor_flags_and_redirects_logs(self):
-        def unfinished(before_publish, extra_modify):
-            self.assertEqual(os.environ["ZUSAGE_NO_MONITOR"], "1")
-            self.assertEqual(os.environ["ZUSAGE_MONITOR_QUIET"], "1")
-            print("fixture install unfinished")
-            return False
+        # clean 分叉反转：hook 不运行安装器，监控静默标志全程不被设置也不需还原；
+        # 安装器 stdout（人类可读日志）自然无从混入 hook stdout。
+        def unfinished(before_publish):
+            raise AssertionError("hook must not auto-install in the clean fork")
         self.install.side_effect = unfinished
         with mock.patch.dict(os.environ, {"ZUSAGE_NO_MONITOR": "custom", "ZUSAGE_MONITOR_QUIET": "0"}):
             for _ in range(2):
-                output, errors = self.invoke()
-                self.assertIn("自动安装未完成", self.context(output))
-                self.assertIn("install-overlay", self.context(output))
-                self.assertIn("fixture install unfinished", errors)
+                output, _ = self.invoke()
+                self.assertEqual(output, {"suppressOutput": True})
                 self.assertEqual(os.environ["ZUSAGE_NO_MONITOR"], "custom")
                 self.assertEqual(os.environ["ZUSAGE_MONITOR_QUIET"], "0")
 
     def test_pending_install_failure_nudges_full_quit_instead_of_retry(self):
-        # issue #120：客户端运行中、待收尾包已排定的失败，重试 /install-overlay 无法
-        # 前进（只会再 repack 一次再失败）；提示必须指向「完全退出 ZCode 等自动收尾」，
-        # 并保留卸载豁免出口，不能继续引导无效重试。
-        self.install.side_effect = lambda before_publish, extra_modify: False
+        # clean 分叉反转：issue #120 的「已排定/完全退出」承诺随自动安装一起消失——
+        # hook 不安装、不判定待收尾状态、不给任何重试或退出指引。
+        self.install.side_effect = lambda before_publish: False
         with mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}) as pending, \
                 mock.patch.object(self.pi, "client_running", return_value=True):
             output, _ = self.invoke()
-        pending.assert_called_with("install")   # 变异 M15 补强：操作类型必须锁死为 install
-        context = self.context(output)
-        self.assertIn("已排定", context)
-        self.assertIn("完全退出 ZCode", context)
-        # issue #185：关窗常被当成退出，Windows 驻留托盘/后台时收尾等不到空档，
-        # nudge 必须点名「关窗不等于退出」并给出核对办法。
-        self.assertIn("关闭窗口不等于退出", context)
-        self.assertIn("任务管理器", context)
-        self.assertNotIn("install-overlay 重试", context)
-        self.assertIn("uninstall-overlay", context)
+        pending.assert_not_called()   # 不再判定待收尾包
+        self.assertEqual(output, {"suppressOutput": True})
+        self.install.assert_not_called()
 
-    def test_pending_nudge_names_host_incompatibility_when_build_unregistered(self):
-        # issue #247：已装版本未登记适配当前宿主 build 时，反复「已排定」必须讲清为什么
-        # 排定也修不好（需要升级插件），且自动更新绕过 1h 限频立即尝试。
-        # 夹具归档不是宿主包、预判只能得到 None；这里钉的是「推导被拒」的文案，所以显式喂 False。
-        self.install.side_effect = lambda before_publish, extra_modify: False
+    def test_unregistered_host_no_nudge_but_force_update_signal_kept(self):
+        # clean 分叉反转（原上游 issue #247 三个 nudge 用例合并）：已装版本未登记适配
+        # 当前宿主 build 时，上游会在「已排定/受保护目录/安装失败」三条 nudge 里补兼容性
+        # 说明并注入上下文——分叉 run_hook 无这些路径，hook 输出恒纯协议 JSON（零注入），
+        # 兼容性信息只经 LAST_DIAG 落本地 plugin-session-start.json；唯一保留的上游语义
+        # 是 force 更新信号：未登记且未注入时 start_auto_update 收到 force=True（缺省关
+        # 门控仍由 plugin_auto_update.py 守住，force 只对显式开启者加速）。
+        for extra in ({}, {"target_writable": False}):
+            with self.subTest(extra=extra):
+                self.updater.reset_mock()
+                self.install.side_effect = lambda before_publish: False
+                with mock.patch.object(self.installer, "_host_build", return_value="3.17.2"),                         mock.patch.object(self.installer, "_host_registered", return_value=False),                         mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}),                         mock.patch.object(self.pi, "client_running", return_value=True),                         mock.patch.object(self.pi, "target_writable", return_value=extra.get("target_writable", True)):
+                    output, _ = self.invoke()
+                self.assertEqual(output, {"suppressOutput": True})
+                self.install.assert_not_called()
+                self.updater.start_auto_update.assert_called_once_with(self.runtime, self.pi, force=True)
+
+    def test_registered_host_starts_update_without_force(self):
+        # 对照：宿主版本已登记时 force=False（正常 1h 限频口径），不因预判旁路。
         with mock.patch.object(self.installer, "_host_build", return_value="3.17.2"), \
-                mock.patch.object(self.installer, "_host_registered", return_value=False), \
-                mock.patch.object(importlib.import_module("renderer_bridge"), "bridge_applicable",
-                                  return_value=False), \
-                mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                mock.patch.object(self.pi, "client_running", return_value=True):
+                mock.patch.object(self.installer, "_host_registered", return_value=True):
             output, _ = self.invoke()
-        context = self.context(output)
-        self.assertIn("已排定", context)
-        self.assertIn("未登记适配 ZCode 3.17.2", context)
-        self.assertIn("状态条才会恢复", context)
-        self.updater.start_auto_update.assert_called_once_with(self.runtime, self.pi, force=True)
-
-    def test_protected_dir_nudge_also_carries_the_compat_note(self):
-        # issue #247 review：受保护目录提示分支同样要补兼容性说明
-        self.install.side_effect = lambda before_publish, extra_modify: False
-        with mock.patch.object(self.installer, "_host_build", return_value="3.17.2"), \
-                mock.patch.object(self.installer, "_host_registered", return_value=False), \
-                mock.patch.object(importlib.import_module("renderer_bridge"), "bridge_applicable",
-                                  return_value=False), \
-                mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                mock.patch.object(self.pi, "client_running", return_value=True), \
-                mock.patch.object(self.pi, "target_writable", return_value=False):
-            output, _ = self.invoke()
-        context = self.context(output)
-        self.assertIn("受保护目录", context)
-        self.assertIn("未登记适配 ZCode 3.17.2", context)
-
-    def test_generic_retry_nudge_also_carries_the_compat_note(self):
-        # issue #247 review：普通安装失败提示分支同样要补兼容性说明
-        self.install.side_effect = lambda before_publish, extra_modify: False
-        with mock.patch.object(self.installer, "_host_build", return_value="3.17.2"), \
-                mock.patch.object(self.installer, "_host_registered", return_value=False), \
-                mock.patch.object(importlib.import_module("renderer_bridge"), "bridge_applicable",
-                                  return_value=False):
-            output, _ = self.invoke()
-        context = self.context(output)
-        self.assertIn("自动安装未完成", context)
-        self.assertIn("未登记适配 ZCode 3.17.2", context)
-
-    def test_pending_nudge_drops_compat_note_when_unregistered_host_is_derivable(self):
-        # issue #592：宿主版本不在指纹表 ≠ 未适配——4.x 起按设计不登记、由安装链 derive。
-        # 未注入分支的兼容性尾注与强制更新只在只读预判确认「装上也带不动」时成立：
-        # 可推导的宿主只剩正常的「已排定」提示（完全退出即装回），不再让人空等插件新版。
-        # 预判失败同样强制更新（issue #247 的 fail-safe），但文案只说「暂时无法确认」，
-        # 不下「升级到新版才会恢复」的结论。
-        bridge = mock.Mock(spec=["bridge_applicable"])
-        self.install.side_effect = lambda before_publish, extra_modify: False
-        for applicable in (True, False, None):
-            with self.subTest(applicable=applicable), \
-                    mock.patch.dict(sys.modules, {"renderer_bridge": bridge}), \
-                    mock.patch.object(self.installer, "_host_build", return_value="4.1.2"), \
-                    mock.patch.object(self.installer, "_host_registered", return_value=False), \
-                    mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                    mock.patch.object(self.pi, "client_running", return_value=True):
-                bridge.bridge_applicable.return_value = applicable
-                self.updater.start_auto_update.reset_mock()
-                output, _ = self.invoke()
-            unsupported = applicable is not True
-            context = self.context(output)
-            self.assertIn("已排定", context)
-            self.assertIn("完全退出 ZCode", context)
-            self.assertEqual("未登记适配" in context, applicable is False)
-            self.assertEqual("状态条才会恢复" in context, applicable is False)
-            self.assertEqual("暂时无法确认能否适配 ZCode 4.1.2" in context, applicable is None)
-            self.updater.start_auto_update.assert_called_once_with(self.runtime, self.pi, force=unsupported)
-            self.assertEqual(bridge.bridge_applicable.call_args.args, (self.asar,))
-
-    def test_host_adapted_fails_safe_when_the_probe_is_unavailable(self):
-        # 预判导出缺失（旧副本）或自身抛错都返回 None，调用方据此按未适配处理，绝不冒充
-        # 「已适配」；表内版本不探测，直接算适配。
-        with mock.patch.object(self.installer, "_host_registered", return_value=False):
-            stale = mock.Mock(spec=[])   # 旧副本没有 bridge_applicable
-            with mock.patch.dict(sys.modules, {"renderer_bridge": stale}):
-                self.assertIsNone(self.installer._host_adapted(self.pi, "4.1.2"))
-            broken = mock.Mock(spec=["bridge_applicable"])
-            broken.bridge_applicable.side_effect = OSError("fixture denied")
-            with mock.patch.dict(sys.modules, {"renderer_bridge": broken}):
-                self.assertIsNone(self.installer._host_adapted(self.pi, "4.1.2"))
-                broken.bridge_applicable.assert_called_once_with(self.asar)
-        table = mock.Mock(spec=["bridge_applicable", "HOST_TARGETS"])
-        table.HOST_TARGETS = [{"version": "3.19.0"}]
-        with mock.patch.dict(sys.modules, {"renderer_bridge": table}):
-            self.assertIs(self.installer._host_adapted(self.pi, "3.19.0"), True)
-            table.bridge_applicable.assert_not_called()
-
-    def test_pending_nudge_stays_plain_when_host_build_is_undetectable(self):
-        # 宿主版本读不出（夹具无 package.json → hostBuild=None）不算「未登记」：不预判、
-        # 不带兼容性尾注、不强制更新——探测失败不得被当成「未适配」。
-        self.install.side_effect = lambda before_publish, extra_modify: False
-        probe = mock.Mock(side_effect=AssertionError("宿主版本不明不预判"))
-        with mock.patch.object(importlib.import_module("renderer_bridge"), "bridge_applicable", probe), \
-                mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                mock.patch.object(self.pi, "client_running", return_value=True):
-            output, _ = self.invoke()
-        context = self.context(output)
-        self.assertIn("已排定", context)
-        self.assertNotIn("未登记适配", context)
+        self.assertEqual(output, {"suppressOutput": True})
         self.updater.start_auto_update.assert_called_once_with(self.runtime, self.pi, force=False)
-        probe.assert_not_called()
-        record = json.loads((self.runtime / "plugin-session-start.json").read_text(encoding="utf-8"))
-        self.assertIsNone(record["host"]["hostBuild"])
 
     def test_session_record_carries_host_diagnostic(self):
         # issue #247：plugin-session-start.json 带 host 诊断，排障不再只有「补丁已排定」；
@@ -326,30 +240,34 @@ class SessionStartChannelTests(unittest.TestCase):
         self.assertIs(record["host"]["injected"], False)
         self.assertNotIn("bridge", record["host"])   # 安装未成功：如实缺省，不冒充桥状态
 
-    def test_session_record_carries_bridge_status_when_injected(self):
-        # 已注入分支的桥状态进诊断（变异 B-8a：此前只走安装成功分支测不到）
+    def test_session_record_injected_has_no_bridge_field_in_clean_fork(self):
+        # clean 分叉反转：已注入分支不自动补桥（ensure_renderer_bridge 不被调用），
+        # LAST_DIAG 只记 hostBuild/pluginVersion/injected，无 bridge 键——补桥属
+        # /install-overlay 显式链，SessionStart 不碰。
         self.make_asar(injected=True)
-        self.supplement.return_value["bridge"] = {"status": "skipped-unknown", "version": None}
-        self.invoke()
+        with mock.patch.object(self.installer, "ensure_renderer_bridge",
+                               return_value={"status": "skipped-unknown", "version": None}) as bridge:
+            self.invoke()
+        bridge.assert_not_called()
         record = json.loads((self.runtime / "plugin-session-start.json").read_text(encoding="utf-8"))
         self.assertIs(record["host"]["injected"], True)
-        self.assertEqual(record["host"]["bridge"], "skipped-unknown")
+        self.assertNotIn("bridge", record["host"])
 
     def test_pending_without_running_client_keeps_retry_hint(self):
-        # 待收尾包有效但客户端未在跑（如杀软瞬时占用的 POSIX 场景）：重试仍然有意义，
-        # 维持原有提示。
-        self.install.side_effect = lambda before_publish, extra_modify: False
+        # clean 分叉反转：待收尾包 + 客户端未运行同样零动作零提示。
+        self.install.side_effect = lambda before_publish: False
         with mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
                 mock.patch.object(self.pi, "client_running", return_value=False):
             output, _ = self.invoke()
-        context = self.context(output)
-        self.assertIn("自动安装未完成", context)
-        self.assertIn("install-overlay", context)
+        self.assertEqual(output, {"suppressOutput": True})
+        self.install.assert_not_called()
 
     def test_install_exception_restores_previously_absent_monitor_flags(self):
+        # clean 分叉反转：安装器异常无从发生（不会被调用）；标志保持进入前缺失状态。
         self.install.side_effect = OSError("fixture install denied")
         output, _ = self.invoke()
-        self.assertIn("fixture install denied", self.context(output))
+        self.assertEqual(output, {"suppressOutput": True})
+        self.install.assert_not_called()
         self.assertNotIn("ZUSAGE_NO_MONITOR", os.environ)
         self.assertNotIn("ZUSAGE_MONITOR_QUIET", os.environ)
 
@@ -364,25 +282,23 @@ class SessionStartChannelTests(unittest.TestCase):
         output, _ = self.invoke()
         self.assertEqual(output, {"suppressOutput": True})
         self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), before)
+        # clean 分叉反转：hook 不补手机钩子（原则 4——归档写入只经 /install-overlay 显式链）
         self.install.assert_not_called()
-        self.supplement.assert_called_once()
+        self.supplement.assert_not_called()
 
     def test_successful_auto_install_stays_silent(self):
-        # v172：自动安装成功同样不注入文字（红点由 marker → restartRequired 推送驱动）。
-        def install(before_publish, extra_modify):
-            # 真实 patch_install 模块带并入能力：hook 链会把桥钩子交给安装器（specs/asar-single-transaction.md）
-            self.assertTrue(callable(extra_modify), "支持并入能力的模块应收到桥钩子")
-            import runtime_lock
-            installation = {"asar": str(self.asar), "entryHash": "a" * 64}
-            before_publish(installation)
-            with runtime_lock.publish_install(self.runtime, installation):
-                self.make_asar(injected=True)
-            print("fixture installed")
-            return True
+        # clean 分叉反转：不存在"自动安装成功"路径——hook 零安装，asar 保持官方字节，
+        # 未注入说明只走 stderr 日志行，stdout 仍为纯 hook JSON。
+        def install(before_publish):
+            raise AssertionError("hook must not auto-install in the clean fork")
         self.install.side_effect = install
+        before = self.asar.read_bytes()
         output, errors = self.invoke()
         self.assertEqual(output, {"suppressOutput": True})
-        self.assertIn("fixture installed", errors)
+        self.install.assert_not_called()
+        self.assertEqual(self.asar.read_bytes(), before)
+        self.assertIn("不自动安装", errors)
+        self.assertIn("install-overlay", errors)
 
     def test_incomplete_restart_record_stays_silent_in_session(self):
         # v172：已注入时记录不可验证也不注入文字；修复文案只由 /install-overlay CLI 反馈。
@@ -399,14 +315,16 @@ class SessionStartChannelTests(unittest.TestCase):
             output, _ = self.invoke()
         self.assertEqual(output, {"suppressOutput": True})
         self.install.assert_not_called()
-        revive_pending.assert_called_once_with(self.pi)
+        # clean 分叉反转（改造表 #11）：孤儿待收尾包自愈不接线，恢复路径是重跑 /install-overlay
+        revive_pending.assert_not_called()
 
     def test_injected_client_without_restart_marker_supplements_mobile_silently(self):
         self.make_asar(injected=True)
         output, _ = self.invoke()
         self.assertEqual(output, {"suppressOutput": True})
+        # clean 分叉反转：无重启标记也不补手机钩子——hook 零归档写入
         self.install.assert_not_called()
-        self.supplement.assert_called_once()
+        self.supplement.assert_not_called()
 
     def test_unreadable_client_stays_silent_and_skips_mobile_supplement(self):
         self.asar.write_bytes(b"fixture unreadable asar")
@@ -415,6 +333,8 @@ class SessionStartChannelTests(unittest.TestCase):
         self.install.assert_not_called()
 
     def test_optout_suppresses_normal_and_failed_selfcheck_without_config_changes(self):
+        # clean 分叉反转：豁免标记不再压制诊断——失败照样 systemMessage + stderr；
+        # 正常路径与失败路径都不写 config（未注入不补 asar_path）、不动豁免标记。
         optout = self.runtime / ".plugin-overlay-optout"
         optout.write_text("1", encoding="utf-8")
         # Zero-Patch 纯原生模式的一次性运行模式说明（specs/zero-patch-mode.md §4）是 optout 下唯一允许的
@@ -428,26 +348,35 @@ class SessionStartChannelTests(unittest.TestCase):
             with self.subTest(fail=fail):
                 self.sync.side_effect = OSError("fixture opted-out failure") if fail else None
                 output, errors = self.invoke()
-                self.assertEqual(output, {"suppressOutput": True})
-                self.assertEqual("fixture opted-out failure" in errors, fail)
+                if fail:
+                    self.assertIn("fixture opted-out failure", self.failure_message(output))
+                    self.assertIn("fixture opted-out failure", errors)
+                else:
+                    self.assertEqual(output, {"suppressOutput": True})
+                    self.assertIn("不自动安装", errors)
                 self.assertEqual(self.config.read_bytes(), before)
                 self.assertEqual(optout.read_text(encoding="utf-8"), "1")
                 self.assertEqual(nudge.read_text(encoding="utf-8"), self.installer._plugin_version())
         self.install.assert_not_called()
 
     def test_optout_suppresses_entry_and_import_failures(self):
+        # clean 分叉反转：optout 不改变入口失败的行为——systemMessage 照发、诊断照写。
         (self.runtime / ".plugin-overlay-optout").write_text("1", encoding="utf-8")
         with mock.patch.object(self.installer, "run_hook", side_effect=RuntimeError("fixture entry denied")):
             output, errors = self.invoke()
-        self.assertEqual(output, {"suppressOutput": True})
+        self.assertIn("fixture entry denied", self.failure_message(output))
         self.assertIn("fixture entry denied", errors)
         self.assertTrue((self.runtime / "plugin-session-start.json").is_file())
+        # import 失败分支写不了诊断文件：先清掉上一分支的记录，避免陈旧内容干扰比对
+        (self.runtime / "plugin-session-start.json").unlink()
         with mock.patch.dict(sys.modules, {"overlay_install": None}):
             output, errors = self.invoke()
-        self.assertEqual(output, {"suppressOutput": True})
+        self.assertIn("自检失败", self.failure_message(output))
         self.assertIn("自检失败", errors)
+        self.assertFalse((self.runtime / "plugin-session-start.json").exists())
 
     def test_unreadable_optout_in_entry_failure_keeps_legal_json(self):
+        # clean 分叉：hook/入口不再读豁免标记——stat 失败与入口失败互不相干，输出仍合法 JSON。
         stat = Path.stat
         def unreadable(path, *args, **kwargs):
             if path.name == ".plugin-overlay-optout":
@@ -456,7 +385,7 @@ class SessionStartChannelTests(unittest.TestCase):
         with mock.patch.object(self.installer, "run_hook", side_effect=RuntimeError("fixture entry denied")), \
                 mock.patch.object(Path, "stat", unreadable):
             output, errors = self.invoke()
-        self.assertEqual(output, {"suppressOutput": True})
+        self.assertIn("fixture entry denied", self.failure_message(output))
         self.assertIn("fixture entry denied", errors)
 
     def test_background_update_failure_is_stderr_only(self):
@@ -484,9 +413,10 @@ class SessionStartChannelTests(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         output = json.loads(process.stdout)
         self.assertEqual(process.stdout, json.dumps(output, ensure_ascii=False) + "\n")
-        self.assertIn("fixture sync rejected", self.context(output))
+        self.assertIn("fixture sync rejected", self.failure_message(output))
         self.assertTrue(output["suppressOutput"])
         self.assertNotIn("decision", output)
+        self.assertNotIn("hookSpecificOutput", output)
         record = json.loads((self.runtime / "plugin-session-start.json").read_text(encoding="utf-8"))
         self.assertEqual(record["result"], output)
         self.assertEqual(record["source"], "startup")

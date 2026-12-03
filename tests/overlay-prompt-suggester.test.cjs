@@ -278,9 +278,10 @@ test('Escape is never swallowed while the turn is running (host stop key must re
 test('wires suggest controls and lifecycle across overlay and inject-main', () => {
   const injectSrc = fs.readFileSync(path.join(__dirname, '..', 'inject-main.cjs'), 'utf8');
   assert.match(injectSrc, /prompt-suggest/);
-  assert.match(injectSrc, /suggest_enabled !== false/);
+  assert.match(injectSrc, /suggest_enabled === true/);   // clean 分叉：缺省关（显式 true 才启用）
 
-  assert.match(readOverlayPart('00-boot-state-i18n.js'), /suggestEnabled: !\(window\.__zusagePluginState && window\.__zusagePluginState\.suggestEnabled === false\)/);
+  assert.match(readOverlayPart('00-boot-state-i18n.js'), /suggestEnabled: !!\(window\.__zusagePluginState && window\.__zusagePluginState\.suggestEnabled === true\)/);   // clean 分叉
+  assert.match(readOverlayPart('09-instance-settings-and-notes.js'), /state\.suggestEnabled === true/);   // clean 分叉：⚙ 开关缺省不勾选
   assert.match(readOverlayPart('00-ui-a-tokens-and-icons.js'), /\.zu-ghost-overlay/);
   assert.match(readOverlayPart('01-git-and-doc-tooltips.js'), /zuSuggestSyncEnabled/);
   assert.match(readOverlayPart('03-deterministic-turns-and-verbs.js'), /zuSuggestDispose/);

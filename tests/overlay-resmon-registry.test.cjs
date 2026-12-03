@@ -53,7 +53,7 @@ test('默认配置：仅观测、补丁与实验默认关、日志默认关、�
   const c = api.zuRcDefaultCfg();
   assert.equal(c.schemaVersion, 2);
   assert.equal(c.skin, 'C');
-  assert.equal(c.enabled, true, '资源中心总开关默认开（2026-11-30 用户决定；2026-11-29 起与状态条「系统状态」格的开关分开）');
+  assert.equal(c.enabled, false, 'clean 分叉：资源中心总开关默认关（上游 2026-11-30 起默认开；分叉把自动行为一律改显式，2026-11-30 维护者决定）');
   assert.equal('location' in c, false, '没有「展示位置」键');
   assert.equal(c.enabledScopes.join(), 'system,electron,plugin');
   assert.equal(c.activeScope, 'system');
@@ -383,17 +383,26 @@ test('图标几何：全部图标统一 viewBox/stroke 口径、无内联宽高�
 });
 
 /* 资源中心总开关（2026-11-29 起）：cfg.enabled，与状态条「系统状态」格的开关 state.show.sysmon 分开；「展示位置」删除。
- * 2026-11-30 用户决定默认开：缺键（无配置 / v1 / v2）与其它值一律按开，只有显式关才关。 */
-test('总开关 enabled：显式布尔与 0/1 照用；缺键（无配置 / v1 / v2）与其它值按开；没有 location 键', () => {
+ * 上游 2026-11-30 起缺省开；clean 分叉缺省关（分叉维护者同日决定：默认就在跑的自动行为一律改显式）——
+ * 显式布尔与 0/1 照用（打开过的保留、关过一次就一直保持关）；缺键（无配置 / v1 / v2）、非对象与其它取值按缺省。
+ * 缺省值只在 zuRcDefaultCfg 一处，归一化的兜底读它：两处断言一起锁定，防再出现「默认配置改了、归一化仍写死开」。 */
+test('总开关 enabled：显式布尔与 0/1 照用；缺键（无配置 / v1 / v2）、非对象与其它值按缺省（clean 分叉：关）；没有 location 键', () => {
   const { api } = load();
-  assert.equal(api.zuRcNormalizeCfg(null).enabled, true, '没有配置 → 开');
-  assert.equal(api.zuRcNormalizeCfg({ metrics: { cpu: true, mem: false, disk: true }, intervalMs: 3000 }).enabled, true, 'v1 配置（状态条那一格的老用户）缺键 → 开');
-  assert.equal(api.zuRcNormalizeCfg({ schemaVersion: 2, skin: 'A' }).enabled, true, 'v2 配置缺 enabled → 开');
+  assert.equal(api.zuRcNormalizeCfg(null).enabled, false, '没有配置 → 缺省关');
+  assert.equal(api.zuRcNormalizeCfg(null).enabled, api.zuRcDefaultCfg().enabled, '归一化的兜底 = zuRcDefaultCfg 的缺省（单一事实源）');
+  assert.equal(api.zuRcNormalizeCfg(undefined).enabled, false, 'undefined → 缺省关');
+  for (const raw of ['garbage', 0, false, [1, 2]]) {
+    assert.equal(api.zuRcNormalizeCfg(raw).enabled, false, '非对象（' + JSON.stringify(raw) + '）→ 缺省关');
+  }
+  assert.equal(api.zuRcNormalizeCfg({ metrics: { cpu: true, mem: false, disk: true }, intervalMs: 3000 }).enabled, false, 'v1 配置（状态条那一格的老用户）缺键 → 缺省关，不强开');
+  assert.equal(api.zuRcNormalizeCfg({ schemaVersion: 2, skin: 'A' }).enabled, false, 'v2 配置缺 enabled → 缺省关');
   assert.equal(api.zuRcNormalizeCfg({ schemaVersion: 2, enabled: false }).enabled, false);
-  assert.equal(api.zuRcNormalizeCfg({ schemaVersion: 2, enabled: true }).enabled, true);
+  assert.equal(api.zuRcNormalizeCfg({ schemaVersion: 2, enabled: true }).enabled, true, '显式开照用');
   assert.equal(api.zuRcNormalizeCfg({ enabled: false }).enabled, false, '显式关照用，不看 schema 版本');
   assert.equal(api.zuRcNormalizeCfg({ enabled: 0 }).enabled, false, '0 与 false 同义');
-  assert.equal(api.zuRcNormalizeCfg({ enabled: 'no' }).enabled, true, '非布尔异常值不当显式值，按默认开');
+  assert.equal(api.zuRcNormalizeCfg({ enabled: 1 }).enabled, true, '1 与 true 同义');
+  assert.equal(api.zuRcNormalizeCfg({ enabled: 'no' }).enabled, false, '非布尔异常值不当显式值，按缺省（关）');
+  assert.equal(api.zuRcNormalizeCfg({ enabled: null }).enabled, false, 'null 不当显式值，按缺省（关）');
   for (const raw of [null, { schemaVersion: 2, location: 'legacy' }, { schemaVersion: 2, enabled: true, location: 'header' }]) {
     assert.equal('location' in api.zuRcNormalizeCfg(raw), false, '没有「展示位置」键：旧的 location 值一律丢弃');
   }

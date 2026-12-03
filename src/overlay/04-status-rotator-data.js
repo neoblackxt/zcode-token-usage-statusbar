@@ -317,12 +317,14 @@
   /* 顺序按实测可用性与时延排（2026-12-01 本机实测：GitCode API raw 0.7s / gcore 3.6s / fastly 5.5s）：
    * GitCode 是仓库既有镜像、Gitee 兼容 raw API 匿名可取（共享匿名额度，用光 429 即快速落到下家）；
    * jsDelivr 三条 CDN 线互为备份；GitHub raw 原源收底。全部匿名 GET 同一份公开静态 JSON。 */
+  /* clean 分叉：远程下载缺省关（05 运行时分片的 extraFetch 显式 true 才发请求），且只从本分叉仓库取——上游的
+   * GitCode 镜像是上游作者的仓库，不分发本分叉的归档。顺序：jsDelivr 三条 CDN 线互为备份，GitHub raw 原源收底；
+   * 全部匿名 GET 同一份公开静态 JSON。 */
   var ZU_ROTATOR_EXTRA_PACK_URLS = [
-    "https://gitcode.com/api/v5/repos/tanranran/zcode-token-usage-statusbar/raw/docs/rotator-packs/extra-packs.json?ref=main",
-    "https://cdn.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://gcore.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://fastly.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://raw.githubusercontent.com/ByteRax/zcode-token-usage-statusbar/main/docs/rotator-packs/extra-packs.json"
+    "https://cdn.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://gcore.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://fastly.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://raw.githubusercontent.com/neoblackxt/zcode-token-usage-statusbar/clean/docs/rotator-packs/extra-packs.json"
   ];
   var ZU_ROTATOR_EXTRA_TTL_MS = 7 * 24 * 3600 * 1000;   /* 远程查新周期：7 天；注入/导航时惰性检查，零定时器 */
   var ZU_ROTATOR_EXTRA_LS_KEY = "zusage3.rotatorExtra";

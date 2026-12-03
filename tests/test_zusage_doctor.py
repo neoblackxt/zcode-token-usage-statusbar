@@ -293,7 +293,9 @@ class DoctorTests(unittest.TestCase):
         report, counts = self.run_doctor()
         self.assertGreaterEqual(counts["FAIL"], 1)
         self.assertLine(report, "FAIL", "状态条注入", "未注入")
-        self.assertEqual(self.actions(report), ["1. 运行 /install-overlay；新建或恢复会话也会自动安装"], report)
+        # clean 分叉不自动安装：建议动作只给手动入口，不许承诺「新建或恢复会话也会自动安装」
+        self.assertEqual(self.actions(report), ["1. 需要状态条时运行 /install-overlay"], report)
+        self.assertNotIn("自动安装", "\n".join(self.actions(report)))
 
     def test_loader_pointing_elsewhere_is_a_warning(self):
         elsewhere = (self.root / "old-runtime" / "inject-main.cjs").as_uri()
@@ -475,7 +477,8 @@ class DoctorTests(unittest.TestCase):
         report, _ = self.run_doctor()
         actions = self.actions(report)
         self.assertRegex(actions[0], r"^1\. 在 ZCode 设置的插件管理里启用")
-        self.assertRegex(actions[1], r"^2\. 运行 /install-overlay")
+        # clean 分叉：未注入的建议动作只给手动入口，不承诺自动安装（与第 3 条的措辞也不同）
+        self.assertRegex(actions[1], r"^2\. 需要状态条时运行 /install-overlay$")
         self.assertRegex(actions[2], r"^3\. 运行 /install-overlay 重新同步运行目录")
         self.assertEqual(len(actions), 3)
         self.assertEqual(len(actions), len(set(actions)))

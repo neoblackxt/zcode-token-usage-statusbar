@@ -4,6 +4,10 @@
       /* 2026-11-09 用户规格：默认关闭（新用户/未写过设置的用户不自动启用；
        * 显式开/关过的存量配置经 loadRotatorConfig 的布尔覆盖原样保留） */
       enabled: false,
+      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 7 天 TTL 匿名 GET 仓库归档 JSON（渲染端首条
+       * 外链，不看轮播开关）；分叉里 extraFetch 显式 true 才联网（⚙「自动下载扩展词包」，勾选即取一次），
+       * 「导入词包 JSON」是不联网的装载路径。 */
+      extraFetch: false,
       labelSource: "phrases", // "phrases" | "host"
       /* 2026-11-14 用户规格（specs/status-rotator-work-duration.md）：轮播接管 label 时在其后
        * 追加宿主同款「工作中 X 分 X 秒」时长文案；默认开启（显式 false 过的存量配置经布尔守卫
@@ -82,6 +86,7 @@
       var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
       if (!raw || typeof raw !== "object") return base;
       if (typeof raw.enabled === "boolean") base.enabled = raw.enabled;
+      if (typeof raw.extraFetch === "boolean") base.extraFetch = raw.extraFetch;
       if (raw.labelSource === "phrases" || raw.labelSource === "host") base.labelSource = raw.labelSource;
       if (typeof raw.appendWorkDuration === "boolean") base.appendWorkDuration = raw.appendWorkDuration;
       if (typeof raw.appendLiveSpeed === "boolean") base.appendLiveSpeed = raw.appendLiveSpeed;
@@ -319,7 +324,16 @@
       if (st.src === "import") return;
       if (st.at && Date.now() - st.at < ZU_ROTATOR_EXTRA_TTL_MS) return;
     }
+    /* clean 分叉：远程下载缺省关——此刻 rotatorCfg 还没装载，直接读 LS 的 extraFetch（显式 true 才联网）；
+     * 缺键、损坏、false 都不发请求，⚙「导入词包 JSON」照常可用。 */
+    if (!zuRotExtraFetchOptedIn()) return;
     zuRotFetchExtraPacks();
+  }
+  function zuRotExtraFetchOptedIn() {
+    try {
+      var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
+      return !!(raw && typeof raw === "object" && raw.extraFetch === true);
+    } catch (e) { return false; }
   }
   zuRotBootExtraPacks();
 
@@ -1703,6 +1717,10 @@
         var f = JSON.parse(ls(ZU_ROTATOR_EXTRA_FAIL_LS_KEY, "null"));
         if (f && typeof f === "object" && f.msg) msg = String(f.msg).slice(0, 80);
       } catch (e) { }
+      if (!msg && !(typeof rotatorCfg === "object" && rotatorCfg && rotatorCfg.extraFetch === true)) {
+        /* clean 分叉：远程下载缺省关，未开启时不谈「自动下载失败」 */
+        return L("扩展词包未载入（远程下载缺省关：勾选「自动下载扩展词包」联网获取，或用「导入词包 JSON」离线装载）", "Extra packs not loaded (auto-download is off: tick Auto-download extra packs, or use Import packs JSON)");
+      }
       return msg
         ? L("扩展词包未载入（自动下载失败：" + msg + "；可用「导入词包 JSON」手动装载）", "Extra packs not loaded (download failed: " + msg + "; use Import packs JSON)")
         : L("扩展词包未载入（自动下载失败时可用「导入词包 JSON」）", "Extra packs not loaded (import a JSON file if auto-download failed)");
@@ -1815,6 +1833,8 @@
           '<button type="button" class="zu-rot-btn zu-rot-packs-all">' + L("全选词包", "Select all") + '</button>' +
           '<button type="button" class="zu-rot-btn zu-rot-packs-default">' + L("恢复默认词包", "Default packs") + '</button>' +
           '<label><input type="checkbox" class="zu-rot-schedule-enable"> ' + L("按工作时段/深夜自动切换预设", "Auto-switch preset by schedule") + '</label>' +
+          /* clean 分叉：远程下载缺省关（上游每次注入自动联网），开关落 rotator 配置的 extraFetch */
+          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 7 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (7-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
         '</div>' +
         '<div class="zu-rot-pack-grid">' + zuRotPackGridHtml() + '</div>' +
         '<div class="zu-rot-extra-row">' +
@@ -1864,6 +1884,7 @@
 
     setVal(".zu-rot-preset", rotatorCfg.activePreset);
     setCb(".zu-rot-schedule-enable", rotatorCfg.scheduleEnabled);
+    setCb(".zu-rot-extra-fetch", rotatorCfg.extraFetch === true);   // clean 分叉：缺省关
 
     panelEl.querySelectorAll(".zu-rot-pack-cb").forEach(function (cb) {
       cb.checked = (rotatorCfg.enabledPacks || []).indexOf(cb.getAttribute("data-pack")) >= 0;
@@ -2027,6 +2048,7 @@
     var t = e.target;
     if (!t || !t.classList) return false;
     var cl = t.classList;
+    var rotFetchAfterSave = false;   // clean 分叉：勾选「自动下载扩展词包」即联网取一次（用户动作）
     if (cl.contains("zu-rot-extra-file")) {
       /* 导入词包文件（按钮在 zuRotatorPanelClick 里触发 input.click()，本函数经 09 分片 change 转发到达）：
        * 接受 {packs:[...]} 归档格式或裸数组；单包内任一条目不合法整包拒收，集合层不合法成员静默丢弃。
@@ -2078,6 +2100,7 @@
       zuRotatorSyncPanel(panelEl);
     }
     else if (cl.contains("zu-rot-schedule-enable")) { rotatorCfg.scheduleEnabled = !!t.checked; }
+    else if (cl.contains("zu-rot-extra-fetch")) { rotatorCfg.extraFetch = !!t.checked; rotFetchAfterSave = !!t.checked; }   // clean 分叉
     else if (cl.contains("zu-rot-pack-cb")) {
       var pid = t.getAttribute("data-pack");
       var list = (rotatorCfg.enabledPacks || []).slice();
@@ -2111,6 +2134,7 @@
       return false;
     }
     saveRotatorConfig();
+    if (rotFetchAfterSave) zuRotFetchExtraPacks();
     updateRotatorStylesheet();
     rotatorMasterTick();
     /* 全设置联动：任何变更（开关/下拉/数字/textarea）都即时重渲染底部实时预览。 */

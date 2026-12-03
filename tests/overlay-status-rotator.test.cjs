@@ -2284,11 +2284,13 @@ test('extra packs boot gate: TTL-fresh remote and import stores skip the downloa
   const packs = [extraPack('deepseek')];
   const body = JSON.stringify(Object.assign({}, EXTRA_ARCHIVE, { packs }));
   const NOW0 = 1700000000000;
-  const mk = (store, src) => {
+  const mk = (store, src, optIn) => {
     let calls = 0;
     const env = makeRotatorEnv('zh', null, null, {
       beforeEval: ({ storage, ctx }) => {
         if (store) storage['zusage3.rotatorExtra'] = JSON.stringify(Object.assign({}, EXTRA_ARCHIVE, store));
+        // clean 分叉：远程下载缺省关，rotator 配置 extraFetch 显式 true 才恢复上游的注入时自动查新
+        if (optIn) storage['zusage3.rotator2'] = JSON.stringify({ extraFetch: true });
         ctx.fetch = () => { calls++; return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body) }); };
       }
     });
@@ -2303,7 +2305,17 @@ test('extra packs boot gate: TTL-fresh remote and import stores skip the downloa
     assert.equal(c.calls(), 0, c.src + ' store within gate: no download');
     assert.equal(vm.runInContext('ZU_ROTATOR_EXTRA_PACKS.length', c.env.ctx), 1, c.src + ' packs registered from cache');
   }
+  // clean 分叉：未 opt-in 时缓存陈旧或缺失也不发请求（渲染端缺省零外联；上游这两例各拉一次）
   for (const c of [staleRemote, none]) {
+    await new Promise(r => setImmediate(r));
+    assert.equal(c.calls(), 0, c.src + ': remote download stays off unless extraFetch is opted in');
+  }
+  assert.equal(vm.runInContext('ZU_ROTATOR_EXTRA_PACKS.length', staleRemote.env.ctx), 1, 'stale remote cache still registers');
+  assert.equal(vm.runInContext('ZU_ROTATOR_EXTRA_PACKS.length', none.env.ctx), 0, 'no store and no opt-in: nothing registered');
+  // 显式 opt-in（⚙「自动下载扩展词包」）才恢复上游行为：陈旧或缺失各拉一次
+  const staleRemoteOn = mk({ at: NOW0 - 8 * 24 * 3600 * 1000, src: 'remote', packs }, 'stale remote opted in', true);
+  const noneOn = mk(null, 'missing store opted in', true);
+  for (const c of [staleRemoteOn, noneOn]) {
     await new Promise(r => setImmediate(r));
     assert.equal(c.calls(), 1, c.src + ': fetched once at boot');
     assert.equal(vm.runInContext('ZU_ROTATOR_EXTRA_PACKS.length', c.env.ctx), 1, 'arrival registered');
@@ -2315,6 +2327,36 @@ test('extra packs boot gate: TTL-fresh remote and import stores skip the downloa
   assert.deepEqual(
     JSON.parse(JSON.stringify(vm.runInContext('ZU_ROTATOR_EXTRA_PACKS.map(function(p){return p.id;})', keptImport.env.ctx))),
     ['daily'], 'imported set kept intact');
+});
+
+test('clean fork: extra-pack remote download is opt-in (extraFetch defaults off; the switch persists it and fetches once when ticked)', async () => {
+  const env = makeRotatorEnv('zh');
+  assert.equal(vm.runInContext('loadRotatorConfig().extraFetch', env.ctx), false, 'defaultRotatorConfig.extraFetch is false');
+  // 面板文案：未 opt-in 且无失败标记时不说「自动下载失败」
+  assert.match(vm.runInContext('zuRotExtraStatusText()', env.ctx), /缺省关/);
+  let calls = 0;
+  env.ctx.fetch = () => { calls++; return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('{}') }); };
+  const panel = makeFakeElement('div');
+  const stage = makeFakeElement('div'); stage.className = 'zu-rot-prev-stage';
+  panel.appendChild(stage);
+  // 勾选：写回配置并立刻联网取一次（用户动作）
+  const on = makeFakeElement('input');
+  on.className = 'zu-rot-extra-fetch'; on.checked = true;
+  env.window.__efOn = on;
+  assert.equal(vm.runInContext('zuRotatorPanelChange({ target: window.__efOn }, window.__efPanel)', env.ctx), true, 'change handled');
+  assert.equal(JSON.parse(env.storage['zusage3.rotator2']).extraFetch, true, 'opt-in persisted through saveRotatorConfig');
+  assert.equal(vm.runInContext('rotatorCfg.extraFetch', env.ctx), true, 'in-memory config updated');
+  await new Promise(r => setImmediate(r));   // 桩响应是不合形状的载荷：下载链会把全部源走完
+  const afterOn = calls;
+  assert.ok(afterOn >= 1, 'ticking the switch fetches right away');
+  // 取消勾选：只落盘，不再联网
+  const off = makeFakeElement('input');
+  off.className = 'zu-rot-extra-fetch'; off.checked = false;
+  env.window.__efOff = off;
+  vm.runInContext('zuRotatorPanelChange({ target: window.__efOff }, window.__efPanel)', env.ctx);
+  assert.equal(JSON.parse(env.storage['zusage3.rotator2']).extraFetch, false, 'opt-out persisted');
+  await new Promise(r => setImmediate(r));
+  assert.equal(calls, afterOn, 'turning it off never fetches');
 });
 
 test('extra packs boot: window sticky short-circuits cross-generation reloads (no refetch, registration from sticky)', async () => {

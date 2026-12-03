@@ -23,7 +23,6 @@
   "quota_detail_snapshot": false,
   "quota_detail_retention_days": 90,
   "quota_detail_cache_min": 10,
-  "enhance_enabled": true,
   "enhance_context": {
     "enabled": false,
     "turns": 3,
@@ -32,14 +31,16 @@
     "grants": {}
   },
   "insights_entry_enabled": true,
-  "auto_compact_patch": true,
-  "plugin_auto_update": true,
+  "auto_compact_patch": false,
+  "cdp_debug_port": false,
+  "suggest_enabled": false,
+  "plugin_auto_update": false,
   "mobile_relay": {
     "enabled": false
   },
   "context_window": 1000000,
   "pricing": {
-    "fetch": true,
+    "fetch": false,
     "url": "https://models.dev/api.json",
     "peak_plan_version": "",
     "fx": {

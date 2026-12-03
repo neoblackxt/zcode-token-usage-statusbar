@@ -360,7 +360,8 @@ test('旧 loader 两套错误原文均置 restart-required；推送 seq 乱序/�
 });
 
 test('aria-live 节流（跨 10% 或换阶段才播报）与原地刷新不夺外部输入框焦点、卡内按钮焦点恢复', () => {
-  const env = loadEnv();
+  // clean 分叉：资源与性能中心总开关缺省关（上游缺省开）——焦点保持是中心开着时的卡片行为，夹具显式打开
+  const env = loadEnv({ cfgPatch: { enabled: true } });
   env.dom.doc.activeElement = env.dom.externalInput;
   env.push(makeSnap({
     seq: 1, component: 'installing',

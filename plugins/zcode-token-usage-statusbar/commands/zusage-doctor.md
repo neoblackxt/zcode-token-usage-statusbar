@@ -19,6 +19,6 @@ description: 只读体检 ZCode 用量状态条插件：安装登记、注入状
 补充说明（用户问起时再展开，不必每次输出）：
 
 - 体检只读取插件登记、归档入口、运行目录与诊断文件，不读取也不输出任何凭据。唯一的落盘动作是在客户端安装目录做一次「建后即删」的可写性探针，与安装器用的是同一个。
-- 状态条未注入时 `/install-overlay` 可手动安装；自动安装始终开启，新建或恢复会话也会自动修复。运行目录里有卸载豁免标记 `.plugin-overlay-optout` 时不自动安装，这是 Zero-Patch 纯原生模式：上下文洞察扩展、`/usage`、MCP 工具照常可用，需要状态条时运行 `/install-overlay`。
+- 状态条未注入时 `/install-overlay` 可手动安装；clean 分叉不自动安装也不自动修复，新建或恢复会话都不会改客户端文件。运行目录里有卸载豁免标记 `.plugin-overlay-optout` 时这是 Zero-Patch 纯原生模式：上下文洞察扩展、`/usage`、MCP 工具照常可用，需要状态条时运行 `/install-overlay`。
 
 用户附加要求：$ARGUMENTS

@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Zero-Patch 纯原生降级模式（specs/zero-patch-mode.md）：SessionStart 一次性运行模式说明、体检的
+"""Zero-Patch 纯原生降级模式（specs/zero-patch-mode.md）：SessionStart 在该模式下的输出契约、体检的
 「原生链路」一组检查与 [INFO] 运行模式结论行、无运行目录配置时 usage_mcp.py 的 stdio 契约。
+clean 分叉：上游的「SessionStart 一次性运行模式说明」（写 additionalContext 并下达模型转述指令）
+按分叉最高原则 1、2 裁掉——ZeroPatchHintTests 反转为「任何场景恒不注入、不记账」；体检与 MCP 两部分
+照上游。
 HOME、运行目录、归档与宿主存储全部是临时夹具，不读真机安装、不写用户目录。"""
+import ast
 import contextlib
 import io
 import json
@@ -62,7 +66,15 @@ class IsolatedTestCase(unittest.TestCase):
 
 
 class ZeroPatchHintTests(IsolatedTestCase):
-    """SessionStart 一次性运行模式说明（specs/zero-patch-mode.md §4）。"""
+    """SessionStart 在 Zero-Patch 模式下的输出（specs/zero-patch-mode.md §4）——clean 分叉反转。
+
+    上游：hook 在 Zero-Patch 且原生链路就绪时输出一次运行模式说明，经 hookSpecificOutput.
+    additionalContext 下达「在下一条最终回复正文第一行用引用块转述」的指令。分叉最高原则 1、2
+    禁止任何上下文注入与模型转述指令，本仓不定义那段文本、不输出、不记账（不写 nudge marker）。
+    运行模式只经 /zusage-doctor 的 [INFO] 行呈现（见 ZeroPatchDoctorTests）。
+
+    下面每个用例都跑真实 hook 入口（session-start.py 的 main()，不是 run_hook 替身），
+    断言 stdout 只有协议 JSON、任何场景都不出现 hookSpecificOutput。"""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="zusage-zero-patch-")
@@ -117,72 +129,72 @@ class ZeroPatchHintTests(IsolatedTestCase):
             self.assertEqual(json.loads(record.read_text(encoding="utf-8"))["result"], output)
         return output, stderr.getvalue()
 
-    def assert_hint(self, output, errors):
-        self.assertTrue(output["suppressOutput"])
-        specific = output["hookSpecificOutput"]
-        self.assertEqual(specific["hookEventName"], "SessionStart")
-        self.assertIn(output["systemMessage"], specific["additionalContext"])
-        self.assertNotIn("additionalContext", output, "同一条说明不走两个有效通道")
-        self.assertEqual(output["systemMessage"], self.installer.ZERO_PATCH_NOTICE)
-        for guidance in ("/install-overlay", "/uninstall-overlay", "重试", "重新开启", "重新安装", "sudo"):
-            self.assertNotIn(guidance, output["systemMessage"], "中性说明不含安装指引")
-        for available in ("原生扩展", "/usage", "/context", "token_usage"):
-            self.assertIn(available, output["systemMessage"])
-        self.assertNotIn(NOTICE, errors, "提示只走 additionalContext，不夹进 stderr")
-        self.assertIs(self.installer.LAST_DIAG["zeroPatch"], True)
-        self.assertEqual(self.nudge.read_text(encoding="utf-8"), self.installer._plugin_version(),
-                         "marker 记下已提示过的插件版本")
+    def assert_no_injection(self, output, errors):
+        """分叉契约：任何场景下 hook 都不向模型上下文注入文字。"""
+        self.assertTrue(output.get("suppressOutput"))
+        self.assertNotIn("hookSpecificOutput", output, "hook 恒不输出 hookSpecificOutput / additionalContext")
+        rendered = json.dumps(output, ensure_ascii=False)
+        for banned in (NOTICE, "引用块", "回复正文", "additionalContext"):
+            self.assertNotIn(banned, rendered, banned)
+        self.assertNotIn(NOTICE, errors, "运行模式说明不进 stderr")
+        if isinstance(self.installer.LAST_DIAG, dict):     # hook 跑过后是 dict；静默早退路径仍是 None
+            self.assertNotIn("zeroPatch", self.installer.LAST_DIAG, "分叉不记「已提示」诊断位")
 
     def assert_silent(self, output, errors):
         self.assertEqual(output, {"suppressOutput": True})
-        self.assertNotIn(NOTICE, errors)
+        self.assert_no_injection(output, errors)
 
-    def test_optout_announces_zero_patch_once_per_plugin_version(self):
+    def test_zero_patch_context_text_is_not_defined_in_the_fork(self):
+        """上游的模型转述指令常量与提示判定函数都不得回来。按 AST 查代码里的名字与字符串
+        （源码注释里解释「为什么不定义」时提到名字是允许的）。"""
+        for name in ("ZERO_PATCH_CONTEXT", "_zero_patch_hint_due", "_injection_blocked", "_native_ready"):
+            self.assertFalse(hasattr(self.installer, name), name)
+        tree = ast.parse((PLUGIN / "overlay_install.py").read_text(encoding="utf-8"))
+        assigned = {t.id for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                    for t in node.targets if isinstance(t, ast.Name)}
+        for name in ("ZERO_PATCH_CONTEXT", "_zero_patch_hint_due", "_injection_blocked", "_native_ready"):
+            self.assertNotIn(name, assigned, "不得再定义 " + name)
+        strings = " ".join(node.value for node in ast.walk(tree)
+                           if isinstance(node, ast.Constant) and isinstance(node.value, str))
+        for banned in ("回复正文的第一行", "用 Markdown 引用块原样告知用户"):
+            self.assertNotIn(banned, strings, "模型转述指令文本不得出现在任何字符串字面量里")
+        # doctor 判读 [INFO] 行仍需要中性说明的抬头与全文
+        self.assertEqual(self.installer.ZERO_PATCH_NOTICE_HEAD, "Zero-Patch 纯原生模式")
+        self.assertTrue(self.installer.ZERO_PATCH_NOTICE.startswith(self.installer.ZERO_PATCH_NOTICE_HEAD))
+
+    def test_optout_never_announces_and_never_records(self):
+        """上游：optout 下首会话提示一次、同版本不再提示。分叉：连续 10 次会话启动全部静默，
+        不写 nudge marker（没有「已提示过的版本」可记）。"""
         self.optout.write_text("1", encoding="utf-8")
         before = self.asar.read_bytes()
-        hinted = 0
         for session in range(1, 11):
             output, errors = self.invoke()
-            hinted += NOTICE in json.dumps(output, ensure_ascii=False)
-            if session == 1:
-                self.assert_hint(output, errors)
-            else:
-                self.assert_silent(output, errors)
-        self.assertEqual(hinted, 1, "连续 10 次会话启动只有第一次带提示")
+            self.assert_silent(output, errors)
         self.assertEqual(self.asar.read_bytes(), before, "不碰客户端归档")
         self.install.assert_not_called()
+        self.assertFalse(self.nudge.exists(), "分叉不记账")
         self.assertEqual(self.optout.read_text(encoding="utf-8"), "1", "豁免标记原样保留")
 
-    def test_new_plugin_version_or_legacy_marker_announces_again(self):
+    def test_stale_or_foreign_nudge_marker_does_not_resurrect_the_notice(self):
+        """旧版本留下的 marker（内容为 1 / 别的版本号 / 空白）不改变结论：hook 仍静默、不改写它。"""
         self.optout.write_text("1", encoding="utf-8")
-        # 旧版留下的 marker（内容恒为 1）不等于任何版本号：算没提示过，提示一次后改写成版本
-        self.nudge.write_text("1", encoding="utf-8")
-        self.assert_hint(*self.invoke())
-        self.assert_silent(*self.invoke())
-        for stale in ("0.0.1", "", "  \n"):
+        for stale in ("1", "0.0.1", "", "  \n", self.installer._plugin_version()):
             with self.subTest(marker=stale):
                 self.nudge.write_text(stale, encoding="utf-8")
-                self.assert_hint(*self.invoke())
-                self.assert_silent(*self.invoke())
+                for _ in range(2):
+                    self.assert_silent(*self.invoke())
+                self.assertEqual(self.nudge.read_text(encoding="utf-8"), stale, "marker 原样保留")
 
-    def test_unwritable_marker_or_unknown_version_stays_silent(self):
+    def test_native_chain_ready_or_not_is_irrelevant_to_the_hook(self):
+        """原生链路就绪与否只影响 /zusage-doctor 的 [INFO] 行；对 hook 没有区别——恒静默。"""
         self.optout.write_text("1", encoding="utf-8")
-        with mock.patch.object(self.installer, "write_marker", return_value=False):
+        with mock.patch.object(self.installer, "PLUGIN_ROOT", copy_native_plugin(self.root / "copy-ready")):
+            self.assertTrue(all(ok for ok, _ in self.installer.native_chain().values()))
             self.assert_silent(*self.invoke())
-        self.assertFalse(self.nudge.exists(), "记不了账就不提示：不留半截 marker")
-        with mock.patch.object(self.installer, "_plugin_version", return_value=""):
-            self.assert_silent(*self.invoke())
-        self.assertFalse(self.nudge.exists())
-        # marker 的位置被目录占着：读写都失败，同样静默
-        self.nudge.mkdir()
-        self.assert_silent(*self.invoke())
-
-    def test_no_hint_until_the_native_chain_is_ready(self):
-        self.optout.write_text("1", encoding="utf-8")
         for missing in NATIVE_FILES[2:] + ("extension",):
             with self.subTest(missing=missing):
                 root = copy_native_plugin(self.root / ("copy-" + missing.replace("/", "-")))
-                if missing == "extension":   # manifest 不再声明扩展
+                if missing == "extension":
                     manifest = root / ".zcode-plugin" / "plugin.json"
                     body = json.loads(manifest.read_text(encoding="utf-8"))
                     del body["extension"]
@@ -191,46 +203,55 @@ class ZeroPatchHintTests(IsolatedTestCase):
                 else:
                     (root / missing).unlink()
                 with mock.patch.object(self.installer, "PLUGIN_ROOT", root):
+                    self.assertFalse(all(ok for ok, _ in self.installer.native_chain().values()))
                     self.assert_silent(*self.invoke())
-                self.assertFalse(self.nudge.exists(), "原生链路未就绪：不谎称就绪，也不记账")
-        # usage_mcp.py 在位但里面没有声明 token_usage（改坏了的副本）：MCP 那一项不算就绪
-        root = copy_native_plugin(self.root / "copy-mcp-without-tool")
-        (root / "usage_mcp.py").write_text("# no tool declared here\n", encoding="utf-8")
-        with mock.patch.object(self.installer, "PLUGIN_ROOT", root):
-            self.assert_silent(*self.invoke())
         self.assertFalse(self.nudge.exists())
-        # 对照：缺的是 Claude manifest（宿主只读 ZCode manifest）时原生链路照常就绪，提示照发
-        root = copy_native_plugin(self.root / "copy-single-zcode-manifest")
-        (root / ".claude-plugin" / "plugin.json").unlink()
-        with mock.patch.object(self.installer, "PLUGIN_ROOT", root):
-            self.assert_hint(*self.invoke())
-        self.nudge.unlink()
-        # 反过来只剩 Claude manifest：原生三项都认（native_chain 两份 manifest 都读），但已提示版本无从
-        # 记账（_plugin_version 只读 ZCode manifest）——记不了账就不提示
-        root = copy_native_plugin(self.root / "copy-single-claude-manifest")
-        (root / ".zcode-plugin" / "plugin.json").unlink()
-        with mock.patch.object(self.installer, "PLUGIN_ROOT", root):
-            self.assertTrue(self.installer._native_ready())
-            self.assert_silent(*self.invoke())
-        self.assertFalse(self.nudge.exists())
-        with mock.patch.object(self.installer, "PLUGIN_ROOT", copy_native_plugin(self.root / "copy-ready")):
-            self.assert_hint(*self.invoke())   # 文件齐了就提示：上面每一轮确实只缺那一个文件
 
-    def test_optout_failures_stay_on_stderr_and_never_hint(self):
+    def test_unwritable_target_without_pending_stays_silent_and_installs_nothing(self):
+        """上游：目标不可写且无待替换包时，在「自动安装未完成」提醒里附一次运行模式说明。
+        分叉：hook 不自动安装，也没有这条提醒——目标不可写同样静默。"""
+        self.install.return_value = False
+        with mock.patch.object(self.pi, "pending_tmp", side_effect=Exception("no valid pending package")), \
+                mock.patch.object(self.pi, "target_writable", return_value=False):
+            self.assert_silent(*self.invoke())
+            self.assert_silent(*self.invoke())
+        self.install.assert_not_called()
+        self.assertFalse(self.nudge.exists())
+        self.assertFalse(self.optout.exists(), "hook 不写豁免标记")
+
+    def test_staged_install_or_writable_target_stays_silent(self):
+        """待替换包已排定 / 受保护目录里已排定的包 / 目标可写：上游各有相应的会话提醒
+        （已排定、受保护目录、自动安装未完成）；分叉的 hook 不判定待收尾状态、不给任何指引。"""
+        self.install.return_value = False
+        for pending, running, writable in ((None, False, True), ({"operation": "install"}, True, True),
+                                            ({"operation": "install"}, True, False),
+                                            ({"operation": "install"}, False, False)):
+            with self.subTest(pending=bool(pending), running=running, writable=writable), \
+                    mock.patch.object(self.pi, "pending_tmp",
+                                      side_effect=Exception("no valid pending package") if pending is None else None,
+                                      return_value=pending), \
+                    mock.patch.object(self.pi, "pending_operation", return_value=(pending or {}).get("operation")), \
+                    mock.patch.object(self.pi, "client_running", return_value=running), \
+                    mock.patch.object(self.pi, "target_writable", return_value=writable):
+                self.assert_silent(*self.invoke())
+        self.install.assert_not_called()
+        self.assertFalse(self.nudge.exists())
+
+    def test_optout_failures_stay_on_stderr_and_never_inject(self):
+        """故障路径：上游的异常兜底会把「自检失败」写进 systemMessage（仅 UI 展示）——这是分叉
+        允许的唯一通道；任何情况下都不出现 hookSpecificOutput。"""
         self.optout.write_text("1", encoding="utf-8")
         for target in ("sync_runtime", "injected_status", "_host_build"):
             with self.subTest(target=target), mock.patch.object(
                     self.installer, target, side_effect=OSError("fixture opted-out failure")):
                 output, errors = self.invoke()
-                self.assert_silent(output, errors)
+                self.assert_no_injection(output, errors)
                 self.assertIn("fixture opted-out failure", errors)
-                self.assertFalse(self.nudge.exists(), "出错的那一轮不提示")
-        # hook 入口自己的兜底（run_hook 整体抛错）同样只走 stderr
+                self.assertFalse(self.nudge.exists())
         with mock.patch.object(self.installer, "run_hook", side_effect=RuntimeError("fixture entry denied")):
             output, errors = self.invoke()
-        self.assert_silent(output, errors)
+        self.assert_no_injection(output, errors)
         self.assertIn("fixture entry denied", errors)
-        self.assertFalse(self.nudge.exists())
         self.assertEqual(list(self.runtime.glob("config.json")), [], "optout 不写 config.json")
 
     def test_other_host_agent_stays_silent(self):
@@ -243,89 +264,16 @@ class ZeroPatchHintTests(IsolatedTestCase):
 
     def test_without_a_desktop_client_or_with_injection_in_place_stays_silent(self):
         self.optout.write_text("1", encoding="utf-8")
-        # 远端会话 / 没有可定位的桌面客户端：asar 读不出
         self.asar.write_bytes(b"fixture unreadable asar")
         self.assert_silent(*self.invoke())
         self.assertFalse(self.nudge.exists())
-        # 注入仍在位：那是状态条模式，不是 Zero-Patch
         self.make_asar(injected=True)
         self.assert_silent(*self.invoke())
         self.assertFalse(self.nudge.exists())
 
-    def test_unwritable_target_without_pending_hints_once_beside_the_retry_notice(self):
-        self.install.return_value = False
-        with mock.patch.object(self.pi, "pending_tmp", side_effect=Exception("no valid pending package")), \
-                mock.patch.object(self.pi, "target_writable", return_value=False):
-            output, errors = self.invoke()
-            message = output["systemMessage"]
-            context = output["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("自动安装未完成", message, "故障指引原样保留")
-            self.assertIn("/install-overlay", context)
-            self.assertIn(NOTICE, message, "明确无法注入：同一条提醒里带一次运行模式说明")
-            self.assertIn(NOTICE, context)
-            self.assertEqual(self.nudge.read_text(encoding="utf-8"), self.installer._plugin_version())
-            second, _ = self.invoke()
-            self.assertIn("自动安装未完成", second["systemMessage"])
-            self.assertNotIn(NOTICE, second["systemMessage"], "同一个插件版本只带一次")
-        self.assertFalse(self.optout.exists(), "这种情况不写豁免标记")
-
-    def test_writable_target_or_staged_install_is_not_zero_patch(self):
-        self.install.return_value = False
-        # 目标可写的通用失败：可能只是瞬时故障，不是 Zero-Patch
-        with mock.patch.object(self.pi, "pending_tmp", side_effect=Exception("no valid pending package")):
-            output, _ = self.invoke()
-        self.assertIn("自动安装未完成", output["systemMessage"])
-        self.assertNotIn(NOTICE, output["systemMessage"])
-        self.assertFalse(self.nudge.exists())
-        # 待替换包已排定（完全退出后会完成注入）与受保护目录里已排定的包：都不属于 Zero-Patch
-        with mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                mock.patch.object(self.pi, "client_running", return_value=True):
-            with mock.patch.object(self.pi, "target_writable", return_value=True):
-                output, _ = self.invoke()
-            self.assertIn("已排定", output["systemMessage"])
-            self.assertNotIn("受保护目录", output["systemMessage"])
-            with mock.patch.object(self.pi, "target_writable", return_value=False):
-                output, _ = self.invoke()
-            self.assertIn("受保护目录", output["systemMessage"])
-        self.assertNotIn(NOTICE, output["systemMessage"])
-        self.assertFalse(self.nudge.exists())
-        # 待替换包有效、客户端没在跑（waiting 判据不成立，落到通用失败分支）、目标写不了：有 pending
-        # 就不是 Zero-Patch——它只差一次安装收尾，不是「明确无法注入」
-        with mock.patch.object(self.pi, "pending_tmp", return_value={"operation": "install"}), \
-                mock.patch.object(self.pi, "pending_operation", return_value="install"), \
-                mock.patch.object(self.pi, "client_running", return_value=False), \
-                mock.patch.object(self.pi, "target_writable", return_value=False):
-            output, _ = self.invoke()
-        self.assertIn("自动安装未完成", output["systemMessage"])
-        self.assertNotIn(NOTICE, output["systemMessage"])
-        self.assertFalse(self.nudge.exists())
-
-    def test_successful_install_clears_the_marker_and_the_next_zero_patch_entry_hints_again(self):
-        self.optout.write_text("1", encoding="utf-8")
-        self.assert_hint(*self.invoke())
-        self.assertTrue(self.nudge.exists())
-
-        def install(before_publish, extra_modify):
-            import runtime_lock
-            installation = {"asar": str(self.asar), "entryHash": "a" * 64}
-            before_publish(installation)
-            with runtime_lock.publish_install(self.runtime, installation):
-                self.make_asar(injected=True)
-            return True
-        self.optout.unlink()
-        self.install.side_effect = install
-        output, _ = self.invoke()
-        self.assertEqual(output, {"suppressOutput": True})
-        self.assertFalse(self.nudge.exists(), "安装成功后 clear_markers 仍清除它")
-
-        self.install.side_effect = None
-        self.optout.write_text("1", encoding="utf-8")
-        self.make_asar(injected=False)
-        self.assert_hint(*self.invoke())   # 之后再次进入 Zero-Patch 会再提示一次
-
-    def test_real_hook_process_hints_once_and_exits_zero(self):
-        """真子进程走一遍入口（含解释器版本门与 UTF-8 输出钉子）：首会话一行 JSON 带提示，退出码 0；
-        第二个会话静默。更新器与运行目录同步换成空操作——这里只验证提示链，不拉更新器。"""
+    def test_real_hook_process_stays_silent_and_exits_zero(self):
+        """真子进程走一遍入口（含解释器版本门与 UTF-8 输出钉子）：每个会话都只有一行协议 JSON，
+        退出码 0，不落 nudge marker。更新器与运行目录同步换成空操作——这里只验证输出契约。"""
         self.optout.write_text("1", encoding="utf-8")
         script = ("import runpy, sys, types; sys.path.insert(0, " + repr(str(PLUGIN)) + "); import overlay_install; "
                   "overlay_install.sync_runtime = lambda runtime, target_asar=None: dict(changed=[]); "
@@ -334,7 +282,7 @@ class ZeroPatchHintTests(IsolatedTestCase):
                   "sys.modules['plugin_auto_update'] = updater; "
                   "runpy.run_path(" + repr(str(HOOK)) + ", run_name='__main__')")
         environment = dict(os.environ)
-        environment.pop("ZCODE_SESSION_ID", None)   # 速率状态文件不在本用例范围：不带会话 id
+        environment.pop("ZCODE_SESSION_ID", None)
         outputs = []
         for _ in range(2):
             process = subprocess.run([sys.executable, "-B", "-c", script], input='{"source": "startup"}',
@@ -346,10 +294,12 @@ class ZeroPatchHintTests(IsolatedTestCase):
             self.assertEqual(process.stdout, json.dumps(output, ensure_ascii=False) + "\n")
             self.assertNotIn(NOTICE, process.stderr)
             outputs.append(output)
-        self.assertIn(NOTICE, json.dumps(outputs[0], ensure_ascii=False))
-        self.assertEqual(outputs[1], {"suppressOutput": True})
-        self.assertEqual(self.nudge.read_text(encoding="utf-8"), self.installer._plugin_version())
+        self.assertEqual(outputs, [{"suppressOutput": True}, {"suppressOutput": True}])
+        for banned in (NOTICE, "hookSpecificOutput", "additionalContext"):
+            self.assertNotIn(banned, json.dumps(outputs, ensure_ascii=False))
+        self.assertFalse(self.nudge.exists())
         self.assertEqual(list(self.home.iterdir()), [])
+
 
 
 class ZeroPatchDoctorTests(IsolatedTestCase):
@@ -453,7 +403,8 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertEqual(self.info_lines(report), [INFO_LINE])
 
     def test_optout_report_does_not_promise_auto_install(self):
-        """豁免下注入行的建议动作不写「新建或恢复会话也会自动安装」，只给手动入口；无豁免时说法不变。"""
+        """clean 分叉：hook 不自动安装，注入行的建议动作有没有豁免都只给手动入口，不写「新建或恢复会话也会自动安装」
+        （上游在未豁免时写这句；分叉里对用户是假话）。"""
         self.write_archive(injected=False)
         optout = self.runtime / ".plugin-overlay-optout"
         optout.write_text("1", encoding="utf-8")
@@ -468,8 +419,10 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertNotIn("自动安装", exempt_actions)
         self.assertIn("需要状态条时运行 /install-overlay", exempt_actions)
         self.assertRegex(plain_report, r"(?m)^  \[FAIL\] 状态条注入: 未注入$")
-        self.assertIn("新建或恢复会话也会自动安装", "\n".join(
-            line.strip() for line in plain_report.splitlines() if re.match(r"^\d+\. ", line.strip())))
+        plain_actions = "\n".join(line.strip() for line in plain_report.splitlines()
+                                  if re.match(r"^\d+\. ", line.strip()))
+        self.assertNotIn("自动安装", plain_actions)
+        self.assertIn("需要状态条时运行 /install-overlay", plain_actions)
 
     def test_info_line_is_withheld_outside_zero_patch(self):
         self.write_archive(injected=True)
@@ -478,7 +431,7 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "豁免标记在、注入仍在位：同样是状态条模式")
         (self.runtime / ".plugin-overlay-optout").unlink()
         self.write_archive(injected=False)
-        self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "未注入但目标可写：自动安装会完成")
+        self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "未注入但目标可写：不属于 Zero-Patch 模式（目标可写）")
         with mock.patch.object(PLUGIN_ASAR, "target_writable", return_value=False), \
                 mock.patch.object(PLUGIN_ASAR, "pending_operation", return_value="install"):
             self.assertEqual(self.info_lines(self.run_doctor()[0]), [], "待替换安装包在等客户端退出：pending 不属于本模式")
@@ -541,10 +494,13 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         self.assertEqual(sorted(counts), ["FAIL", "OK", "WARN"])
 
     def test_session_record_with_the_neutral_notice_is_not_a_fault(self):
+        # clean 分叉：本仓的 hook 不会写出这种记录；判读逻辑保留是为了从上游版迁移过来的运行目录
+        # （里面可能留着上游 hook 写的会话记录）不被误判成故障。夹具用占位文本顶替上游的
+        # ZERO_PATCH_CONTEXT——doctor 只看 systemMessage 的抬头。
         self.write_archive(injected=True)
         neutral = {"suppressOutput": True, "systemMessage": INSTALLER.ZERO_PATCH_NOTICE,
                    "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                          "additionalContext": INSTALLER.ZERO_PATCH_CONTEXT}}
+                                          "additionalContext": "<上游版的运行模式说明占位>"}}
         (self.runtime / "plugin-session-start.json").write_text(
             json.dumps({"time": 1700000000, "source": "startup", "result": neutral}), encoding="utf-8")
         report, _ = self.run_doctor()
@@ -561,7 +517,6 @@ class ZeroPatchDoctorTests(IsolatedTestCase):
         chain = INSTALLER.native_chain()
         self.assertEqual({key: ok for key, (ok, _detail) in chain.items()},
                          {"extension": True, "mcp": True, "commands": True}, chain)
-        self.assertTrue(INSTALLER._native_ready())
         for name in ("usage", "context", "zusage-doctor"):
             text = (PLUGIN / "commands" / (name + ".md")).read_text(encoding="utf-8")
             self.assertNotIn("python_path", text)

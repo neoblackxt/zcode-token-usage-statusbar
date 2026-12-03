@@ -17,9 +17,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import renderer_bridge as bridge
 import patch_install as asar
 from tests.helpers.py_test_support import make_asar
+import symlink_support
 
 HOST = Path('/Applications/ZCode.app/Contents/Resources/app.asar')
 try:
@@ -251,10 +253,9 @@ class RendererBridgeTests(unittest.TestCase):
         with self.assertRaises(bridge.BridgeError):
             bridge.rewrite_asar(self.src, existing)
         self.assertEqual(existing.read_bytes(), b'keep')
-
-    def test_output_restriction_dangling_symlink(self):
-        # 从 test_output_restrictions 拆出：建符号链接在 Windows 无特权时抛 WinError 1314，
-        # 跳过只落在本用例，不连累前三条（输出位置白名单、已存在文件不覆盖）照常运行。
+        if not symlink_support.can_create_symlinks():
+            # Windows 无 SeCreateSymbolicLinkPrivilege 时跳过悬空链接分支（WinError 1314）
+            self.skipTest('os.symlink requires SeCreateSymbolicLinkPrivilege on Windows')
         link = self.root / 'dangling.asar'
         try:
             link.symlink_to(self.root / 'new-target.asar')
@@ -801,6 +802,7 @@ class EnsureDeployedTests(unittest.TestCase):
 
     def test_patch_present_remove_absent_lifecycle(self):
         # 就地替换不得把安装目录 asar 的权限降成 mkstemp 的 0600
+        # （mode 断言是 POSIX 语义；Windows 的 chmod 只映射只读位，跳过该断言）
         self.target.chmod(0o644)
         result = bridge.ensure_deployed(self.target)
         self.assertEqual(result["status"], "patched")

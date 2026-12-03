@@ -997,11 +997,15 @@ def chown_runtime_to_user(runtime):
 
 
 def _nudge(output, message, label="安装提醒", detail="状态条安装尚未完成。"):
+    """clean 分叉：仅 systemMessage（UI 展示）。visible_context 恒为空串，不再向
+    模型上下文下达"在回复正文转述提醒"的指令；保留函数形状供既有调用方兼容。"""
     from restart_notice import visible_context
     output["systemMessage"] = message
-    output["hookSpecificOutput"] = {
-        "hookEventName": "SessionStart",
-        "additionalContext": visible_context(label, detail, message)}
+    context = visible_context(label, detail, message)
+    if context:
+        output["hookSpecificOutput"] = {
+            "hookEventName": "SessionStart",
+            "additionalContext": context}
     return output
 
 
@@ -1300,7 +1304,11 @@ def _pending_install_waiting(pi):
 
 
 def _revive_orphan_pending(pi):
-    """孤儿待收尾包自愈（issue #228，与 patch_install.revive_orphan_pending 同源）：
+    """clean 分叉注：本函数保留但 run_hook 不接线——SessionStart 自动补拉监控属
+    自动行为；孤儿待收尾包的分叉恢复路径是重跑 /install-overlay（显式链自带
+    pending 复用与监控拉起）。上游在 run_hook 的 st 分支调用它。
+
+    孤儿待收尾包自愈（issue #228，与 patch_install.revive_orphan_pending 同源）：
     合法 pending + 实例锁空闲 + 目标可写时补拉静默监控接管收尾。"""
     try:
         load_patch_install().revive_orphan_pending(pi, require_writable=True)
@@ -1398,7 +1406,11 @@ def _compat_notice_line(runtime, host_version, *, undetermined=False):
 
 
 def _notify_compat_once(runtime, pi, out, host_version):
-    """已注入（或刚装好）但渲染桥按未知版本跳过（skipped-unknown）时的去重提示：
+    """clean 分叉注：本函数保留但 run_hook 不接线——它走 _nudge 注入 additionalContext，
+    属分叉红线（兼容性说明的分叉承载是 ⚙ 齿轮与 stderr，不进模型上下文）。上游在
+    run_hook 的桥 skipped-unknown 路径调用它。
+
+    已注入（或刚装好）但渲染桥按未知版本跳过（skipped-unknown）时的去重提示：
     同一宿主版本 × 已装版本只提示一次——状态条仍有运行时动态桥 + DB 轮询兜底，
     反复提示是打扰；宿主升级或插件换版后重新提示。同时再拉一次强制更新（run_hook
     开头那次不带桥结果；双拉由更新锁串行化，代价是一次检查）。任何失败只进 stderr，
@@ -1434,10 +1446,11 @@ ZERO_PATCH_NOTICE = (
     ZERO_PATCH_NOTICE_HEAD + "：zcode-token-usage-statusbar 插件当前没有向 ZCode 客户端注入任何代码，"
     "桌面用量状态条与回答末尾的逐问速率行不显示；原生扩展（「上下文洞察」与「上下文组成」面板）、"
     "/usage 与 /context 命令、token_usage MCP 工具照常可用。")
-ZERO_PATCH_CONTEXT = (
-    "【用户可见·运行模式说明】请在下一条最终回复正文的第一行，用 Markdown 引用块原样告知用户"
-    "（这是中性说明，不是故障：不要建议重试安装或重新开启注入，也不要自行退出或重启客户端）：\n> "
-    + ZERO_PATCH_NOTICE + "\n告知之后继续回答用户当前问题。")
+# clean 分叉：上游在此定义 ZERO_PATCH_CONTEXT——指示模型「在下一条最终回复正文第一行用引用块转述」
+# 运行模式说明的 additionalContext 文本，并由 run_hook 在 Zero-Patch 模式下输出（specs/zero-patch-mode.md
+# §4）。那正是分叉最高原则 1、2 禁止的上下文注入与模型转述指令，本仓不定义、不输出；Zero-Patch 的
+# 运行模式只经 /zusage-doctor 的 [INFO] 行与 stderr 日志呈现（下方 doctor）。ZERO_PATCH_NOTICE 仅供
+# doctor 的 INFO 行与体检判读使用。
 NATIVE_TITLES = (("extension", "上下文扩展"), ("mcp", "MCP"), ("commands", "命令"))
 # 视图页面由 extension-main.cjs 的 ctx.views.register 登记为 entry（manifest 的 contributes.views 只有 id）
 NATIVE_VIEW_ENTRIES = ("extension-view-insights.js", "extension-view-context.js")
@@ -1561,52 +1574,23 @@ def native_chain(root=None):
         return {key: (False, "这一项检查没能完成（%s）" % e.__class__.__name__) for key, _title in NATIVE_TITLES}
 
 
-def _native_ready(root=None):
-    return all(ok for ok, _detail in native_chain(root).values())
-
-
-def _zero_patch_hint_due(runtime):
-    """Zero-Patch 一次性运行模式说明该不该发（specs/zero-patch-mode.md §4）：原生链路就绪，且当前
-    插件版本还没提示过。该发时先把版本记进 nudge marker——记不了账就不发（否则每个会话都来
-    一遍）；任何失败都按不发处理，绝不影响 hook。"""
-    try:
-        if not _native_ready():
-            return False
-        version = _plugin_version()
-        if not version:
-            return False
-        marker = nudge_marker(runtime)
-        try:
-            shown = marker.read_text(encoding="utf-8").strip()
-        except OSError:
-            shown = ""
-        return shown != version and write_marker(marker, version)
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _injection_blocked(pi):
-    """本轮自动安装明确无法注入（specs/zero-patch-mode.md §1「无法注入」）：目标只读 / 权限不足，
-    且没有在等客户端退出的待替换安装包——pending 会在完全退出后完成注入，不属于 Zero-Patch。
-    判定失败按「不成立」处理。"""
-    try:
-        if pi.ASAR is None or pi.pending_operation() == "install":
-            return False
-        return not pi.target_writable()
-    except Exception:  # noqa: BLE001
-        return False
+# clean 分叉：上游在此有 _native_ready / _zero_patch_hint_due / _injection_blocked 三个函数，只服务于
+# run_hook 在 Zero-Patch 模式下的一次性 additionalContext 提示（写 nudge marker 记账）。提示本身
+# 按分叉最高原则 1、2 裁掉后它们无调用者，一并移除；native_chain 保留给 doctor 的 [INFO] 行。
 
 
 LAST_DIAG = None   # 最近一次 run_hook 的兼容性诊断；session-start.py 读走记入 plugin-session-start.json
 
 
 def run_hook():
-    """SessionStart hook 主体：返回 hook 协议 JSON dict。任何异常都转成合法输出，
-    绝不影响会话；patch_install 的人类可读输出重定向到 stderr，保证 stdout 纯 JSON。"""
+    """SessionStart hook 主体（clean 分叉）：只同步运行时文件与按配置启动后台更新检查。
+
+    绝不修改客户端文件（不自动安装、不自动补桥——一切 asar/引擎改动仅经
+    /install-overlay 显式触发）、绝不向模型上下文注入文字；任何异常都转成合法
+    JSON 输出（systemMessage 仅 UI 展示），绝不影响会话。"""
     global LAST_DIAG
     LAST_DIAG = None
     out = {"suppressOutput": True}
-    runtime = Path(os.environ.get("ZUSAGE_PLUGIN_RUNTIME") or default_runtime())
     try:
         runtime, pi = resolve_paths()
         sync_runtime(runtime, pi.ASAR)
@@ -1617,29 +1601,6 @@ def run_hook():
         except Exception as e:  # noqa: BLE001 — hook 契约：任何异常都不得上抛
             legacy_mcp = "skipped-error"
             print(f"[zusage-plugin] 遗留 MCP 清理失败（已忽略）：{e}", file=sys.stderr)
-        # 稳态只读归档缓存（specs/hooks-startup-perf.md）：asar 身份戳、插件目录/版本、
-        # 注入行与中继代际均未变且磁盘无任何待替换产物时，免重读数百 MB 归档头表与
-        # 渲染桥扫描；sync_runtime / dedupe_legacy_mcp / start_auto_update / optout /
-        # save_runtime_config / _revive_orphan_pending 全部照常执行。
-        cached_asar = _read_asar_cache(runtime, pi, pi.ASAR) if pi.ASAR is not None else None
-        if (cached_asar is not None and cached_asar.get("patchesPresent") is True
-                and not _has_pending_artifacts(pi)):
-            LAST_DIAG = {"hostBuild": cached_asar.get("hostBuild"),
-                         "pluginVersion": _plugin_version(), "injected": True}
-            if legacy_mcp != "absent":
-                LAST_DIAG["legacyMcp"] = legacy_mcp
-            try:
-                from plugin_auto_update import start_auto_update
-                start_auto_update(runtime, pi, force=False)
-            except Exception as e:
-                print(f"[zusage-plugin] 后台更新启动失败（已忽略）：{e}", file=sys.stderr)
-            if optout_marker(runtime).exists():
-                return out
-            save_runtime_config(runtime, pi)
-            _revive_orphan_pending(pi)
-            LAST_DIAG["bridge"] = "present"
-            LAST_DIAG["mobileRelay"] = "present"
-            return out
         snapshot = None
         if pi.ASAR is not None and getattr(pi, "REUSE_ARCHIVE_SNAPSHOT", False) is True:
             try:
@@ -1647,139 +1608,40 @@ def run_hook():
             except Exception:
                 pass  # The legacy loader and version probes can still report what is readable.
         entry, package = snapshot[1:] if snapshot is not None else (None, None)
-        verified_zcode = (isinstance(package, dict) and isinstance(package.get("name"), str)
-                          and "zcode" in package["name"].lower())
         st = injected_status(pi, entry=entry)
-        # 兼容性预判（issue #247）：已装版本带不动当前宿主 build 时，未注入分支的自动更新
-        # 绕过 1h 限频立即升级——只重装旧版永远修不好状态条。「带不动」= 未登记指纹表且
-        # 安装链只读预判确认结构推导也被拒；表外版本能推导的（4.x）装上即恢复，不算
-        # （issue #592：曾把 4.x 一律判成未适配，引导用户去等一个不存在的新版）。预判失败
-        # 按未适配处理，保留 #247 的 fail-safe。optout 不豁免更新（既有契约），故预判在
-        # optout 检查之前。
+        # 兼容性预判（issue #247，上游）：已装版本带不动当前宿主 build 时，未注入分支的自动更新
+        # 绕过 1h 限频立即升级——只重装旧版永远修不好状态条。「带不动」= 未登记指纹表且安装链
+        # 只读预判确认结构推导也被拒；表外版本能推导的（4.x）装上即恢复，不算（issue #592）。
+        # clean 分叉里它只落 LAST_DIAG 本地诊断与 force 加速，不改变缺省关门控。
         host_version = _host_build(pi, package=package)
         unregistered = host_version is not None and not _host_registered(host_version)
-        # 预判只在「未登记 ∧ 未注入」时执行（4.x 恒为未登记，已注入时不能每次会话白探一次）。
-        # 三态留到尾注：「无法判定」与「推导被拒」同样按未适配强制更新（fail-safe），但文案
-        # 不能把读档失败说成「未登记适配」（issue #592 同款误导）。
+        # 预判只在「未登记 ∧ 未注入」时执行（4.x 恒为未登记，已注入时不能每次会话白探一次）；
+        # 三态里「无法判定」与「推导被拒」同样按未适配强制更新（fail-safe，issue #592）。
         probe_needed = unregistered and st is False
         adaptation = _host_adapted(pi, host_version) if probe_needed else None
         unsupported = probe_needed and adaptation is not True
-        undetermined = unsupported and adaptation is None
         LAST_DIAG = {"hostBuild": host_version, "pluginVersion": _plugin_version(), "injected": st}
         if legacy_mcp != "absent":   # 只在真有遗留注册或清理失败时留档，别给常态诊断加噪声
             LAST_DIAG["legacyMcp"] = legacy_mcp
         try:
             from plugin_auto_update import start_auto_update
+            # clean 分叉缺省关不变（config plugin_auto_update:true 才启动）；force 只是
+            # 上游的 1h 限频豁免，对显式开启者加速，开关门控不因 force 旁路。
             start_auto_update(runtime, pi, force=unsupported)
         except Exception as e:
             print(f"[zusage-plugin] 后台更新启动失败（已忽略）：{e}", file=sys.stderr)
-        if optout_marker(runtime).exists():
-            # Zero-Patch 纯原生模式的一次性运行模式说明（specs/zero-patch-mode.md §4）——optout 下
-            # 唯一允许的会话提示。没有桌面客户端（远端会话）或注入仍在位（状态条模式）时照旧静默。
-            if st is False and _zero_patch_hint_due(runtime):
-                LAST_DIAG["zeroPatch"] = True
-                out["systemMessage"] = ZERO_PATCH_NOTICE
-                out["hookSpecificOutput"] = {"hookEventName": "SessionStart",
-                                             "additionalContext": ZERO_PATCH_CONTEXT}
-            return out
         if st is None:
-            _clear_asar_cache(runtime)
             return out  # 本机没有可定位的桌面客户端（远程会话等），静默
-        save_runtime_config(runtime, pi)
         if st:
-            bridge, mobile = ensure_archive_patches(pi, snapshot=snapshot)
-            if bridge.get("status") != "pending" and mobile.get("status") != "pending":
-                _revive_orphan_pending(pi)
-            LAST_DIAG["bridge"] = bridge.get("status")
-            LAST_DIAG["mobileRelay"] = mobile.get("status")
-            if (verified_zcode and bridge.get("status") == "present" and mobile.get("status") == "present"
-                    and not _has_pending_artifacts(pi)):
-                _write_asar_cache(runtime, pi, pi.ASAR,
-                                  host_build=host_version, patches_present=True)
-            else:
-                _clear_asar_cache(runtime)
-            if unregistered and bridge.get("status") == "skipped-unknown":
-                _notify_compat_once(runtime, pi, out, host_version)
-            _mobile_pending_notice(out, pi, mobile)
-            return _bridge_notice(out, bridge, pi, quiet_hook=True)   # 桥缺席由运行时动态桥兜底
-        # 仅移除中继钩子也可能在无 loader 的归档上留下待收尾包；后续 SessionStart
-        # 必须让位于显式卸载，否则自动安装会把 remove pending 反向覆盖成 install。
-        try:
-            pending = pi.pending_operation()
-        except Exception:
-            pending = None
-        if pending == "remove":
-            _clear_asar_cache(runtime)
-            _revive_orphan_pending(pi)
-            LAST_DIAG["pendingOperation"] = "remove"
-            return out
-        # 未注入：自动安装始终开启，失败只保留故障提示（补丁排定/受保护目录/请重试）
-        with _quiet_hook_install():
-            ok = _install_overlay(runtime, pi)
-        if ok:
-            _clear_asar_cache(runtime)
-            bridge = ensure_renderer_bridge(pi, quiet_monitor=True)
-            clear_markers(runtime)
-            LAST_DIAG["bridge"] = bridge.get("status")
-            LAST_DIAG["injected"] = True   # 自动安装刚成功：诊断按安装后的真实状态记录
-            if unregistered and bridge.get("status") == "skipped-unknown":
-                _notify_compat_once(runtime, pi, out, host_version)   # 装上了也带不动此宿主：明确说明，不静默（issue #247）
-            return _bridge_notice(out, bridge, pi, quiet_hook=True)   # 自动安装刚成功（注入行在位）：同上，桥缺席静默交给运行时兜底
-        if verified_zcode:
-            _write_asar_cache(runtime, pi, pi.ASAR,
-                              host_build=host_version, patches_present=False)
-        else:
-            _clear_asar_cache(runtime)
-        from restart_notice import PREFIX
-        # 当前已装版本带不动此宿主时，三条故障提示都补上兼容性说明与最近失败原因：
-        # 反复「已排定」至少要讲清为什么排定也修不好（issue #247）。能推导适配的表外版本
-        # 不带这条尾注——排定后完全退出即恢复，与插件版本无关（issue #592）。预判无法判定
-        # 时尾注只说「暂时无法确认」，不下「升级新版才恢复」的结论。
-        compat_tail = ""
-        if unsupported:
-            compat_tail = "\n" + _compat_notice_line(runtime, host_version, undetermined=undetermined)
-        waiting = _pending_install_waiting(pi)
-        if waiting:
-            # issue #185：「所有窗口」常被理解成「关掉窗口即退出」，Windows 客户端
-            # 驻留托盘/后台时收尾永远等不到空档——点名关窗不等于退出与核对办法。
-            _nudge(out, PREFIX + "状态条补丁已排定：完全退出 ZCode 后"
-                     "会自动完成替换，之后重新打开即可生效，无需重试安装。"
-                     "注意关闭窗口不等于退出：若关窗后仍未替换，说明 ZCode 仍驻留托盘/后台，"
-                     "请从托盘图标退出，或在任务管理器中确认没有 ZCode 进程残留。"
-                     "客户端增强补丁尚未就绪，后续 SessionStart 将继续补装，可能需要再次完全退出。"
-                     "不需要请运行 /uninstall-overlay，之后不再提示。" + compat_tail)
-        elif waiting is False:
-            # 受保护目录（issue #130）：「无需重试」是假承诺，提权重跑才是
-            # 唯一解——它复用已排定的待收尾包并重建提权收尾监控，秒级完成。
-            script = PLUGIN_ROOT / "overlay_install.py"
-            if os.name == "nt":
-                action = f'以管理员身份打开终端，执行 "{PYEXE}" "{script}" install'
-            else:
-                action = f'执行 sudo env HOME="$HOME" PATH="$PATH" python3 "{script}" install'
-            _nudge(out, (PREFIX + "状态条补丁已排定，但 ZCode 安装在受保护目录，"
-                         "当前身份无法完成替换，也不会自动重建收尾进程。"
-                         f"请{action}（会复用已排定的补丁，很快），"
-                         "然后完全退出 ZCode（所有窗口）并重新打开。"
-                         "不需要请运行 /uninstall-overlay，之后不再提示。" + compat_tail))
-        else:
-            retry_message = (PREFIX + "用量状态条自动安装未完成。"
-                             "请运行 /install-overlay 重试；"
-                             "不需要请运行 /uninstall-overlay，之后不再提示。"
-                             "如果仍然失败，请查看客户端插件日志。" + compat_tail)
-            if _injection_blocked(pi) and _zero_patch_hint_due(runtime):
-                # 目标明确无法注入（只读 / 权限不足，且没有待替换包）：同一条提醒里带一次 Zero-Patch
-                # 运行模式说明——故障指引原样保留，中性说明本身不含安装指引。
-                LAST_DIAG["zeroPatch"] = True
-                retry_message += "\n" + ZERO_PATCH_NOTICE
-            _nudge(out, retry_message)
+            save_runtime_config(runtime, pi)
+            return out  # 待重启/待更新由状态条齿轮红点承载；补桥属 /install-overlay 显式链
+        print("[zusage-plugin] 状态条未注入：clean 分叉不自动安装；如需状态条请运行 "
+              "/install-overlay，不需要可忽略本行（仅 stderr 日志）。", file=sys.stderr)
         return out
     except Exception as e:  # noqa: BLE001 — hook 绝不能抛
         message = f"zusage 插件自检失败（已忽略）：{e}"
-        if optout_marker(runtime).exists():
-            print("[zusage-plugin] " + message, file=sys.stderr)
-            return {"suppressOutput": True}
-        out["systemMessage"] = message
-        out["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": message}
+        print("[zusage-plugin] " + message, file=sys.stderr)
+        out["systemMessage"] = message   # 仅 UI 展示；clean 分叉不注入 additionalContext
         return out
 
 
@@ -1858,8 +1720,9 @@ def doctor(runtime, pi):
             add("FAIL", title, f"这一组检查没能完成（{e.__class__.__name__}: {e}）")
 
     restart = "完全退出 ZCode（从托盘退出，只关窗口不算）再重新打开"
-    reinstall = ("插件没有装上：按 README「安装方法」重新安装；GitHub 连不上时改用 "
-                 "https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode")
+    # clean 分叉：只有 GitHub Release 这一个来源——体检建议不得把用户引向上游官方包或 GitCode 镜像
+    reinstall = ("插件没有装上：按本分叉 README「安装方法」重新安装（只有 GitHub 这一个来源，"
+                 "连不上时走代理或稍后重试，不要改用上游官方包的地址）")
 
     def environment():
         add("OK", "Python", f"{sys.version_info[0]}.{sys.version_info[1]}（{PYEXE}）")
@@ -1911,8 +1774,8 @@ def doctor(runtime, pi):
         channel = _doctor_channel(market.get("source"))
         add("WARN" if channel.startswith("仓库源码") else "OK", "市场登记", channel,
             "想跟随正式版时，在 ZCode 设置的插件管理里把市场来源换成 "
-            "https://github.com/ByteRax/zcode-token-usage-statusbar#plugin-releases"
-            "（国内 https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode）"
+            "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases"
+            "（本分叉只有 GitHub Release 渠道）"
             if channel.startswith("仓库源码") else None)
         failure = market.get("lastRefreshFailure")
         if isinstance(failure, dict) and failure.get("message"):
@@ -1952,12 +1815,12 @@ def doctor(runtime, pi):
             # 事实，该做的事由「待替换包」那一行给出
             staged = pi.pending_operation() == "install"
             facts["staged"] = staged
-            # 卸载豁免下「新建或恢复会话也会自动安装」不成立（specs/zero-patch-mode.md）：只给手动入口
+            # clean 分叉：hook 不自动安装——有没有卸载豁免都只给手动入口（上游在未豁免时写
+            # 「新建或恢复会话也会自动安装」，对分叉是假话；豁免下的写法见 specs/zero-patch-mode.md）
             exempt = optout_marker(runtime).exists()
             add("FAIL", "状态条注入", "未注入（安装已排定，在等客户端退出，见下方待替换包）" if staged
                 else "未注入（已豁免自动安装）" if exempt else "未注入",
-                None if staged else "需要状态条时运行 /install-overlay" if exempt
-                else "运行 /install-overlay；新建或恢复会话也会自动安装", rank=2)
+                None if staged else "需要状态条时运行 /install-overlay", rank=2)
         writable = pi.target_writable()
         facts["writable"] = writable
         if writable:
@@ -2066,7 +1929,8 @@ def doctor(runtime, pi):
             add("OK", "配置文件", "可解析" if (runtime / "config.json").exists()
                 else "使用默认值（还没有 config.json）")
         if optout_marker(runtime).exists():
-            add("WARN", "自动安装豁免", "存在 .plugin-overlay-optout：不会再自动安装状态条",
+            # clean 分叉本就不自动安装：这个标记只是保留兼容（卸载链仍写它），照实说明
+            add("WARN", "自动安装豁免", "存在 .plugin-overlay-optout（卸载豁免；clean 分叉本来就不自动安装）",
                 "需要状态条时运行 /install-overlay")
         else:
             add("OK", "自动安装豁免", "无")
@@ -2221,6 +2085,55 @@ def doctor(runtime, pi):
     return "\n".join(lines), counts
 
 
+def restore_engine_patch(pi):
+    """clean 分叉：卸载时还原引擎自动压缩补丁（glm/zcode.cjs）。
+
+    官方链的还原靠注入 loader 在客户端启动时按开关执行（engine-patch.cjs restore），
+    但卸载插件后 loader 不再运行，已打的补丁与 .pre-acthreshold-* 原字节备份会永久
+    残留。这里仅在「当前引擎字节确实含本插件标记」时才用最新备份整体还原，避免
+    客户端已官方升级（引擎字节已被覆盖）时把旧版本字节写回去；随后清理哨兵与备份。"""
+    if pi.ASAR is None:
+        return
+    glm = pi.ASAR.parent / "glm"
+    if not glm.is_dir():
+        return
+    engine = glm / "zcode.cjs"
+    mark = b"__zusageAutoCompactThreshold"
+    backups = sorted(glm.glob(".pre-acthreshold-*"))
+    try:
+        current = engine.read_bytes() if engine.is_file() else None
+    except OSError:
+        current = None
+    if current is not None and mark in current and backups:
+        tmp = glm / f"zcode.cjs.zusage-restore-{os.getpid()}"
+        try:
+            tmp.write_bytes(backups[-1].read_bytes())
+            os.replace(tmp, engine)
+            print("[zusage-plugin] 引擎自动压缩补丁已还原为原始字节。")
+        except OSError as e:
+            print(f"[zusage-plugin] 引擎补丁还原失败（可稍后重跑 /uninstall-overlay）：{e}",
+                  file=sys.stderr)
+            return
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+    # 已还原、或引擎本就无补丁（从未打过/官方升级已覆盖）：清理残留备份
+    if current is not None and mark not in current:
+        for backup in backups:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+    sentinel = Path(os.environ.get("ZUSAGE_PLUGIN_RUNTIME") or default_runtime()) / "engine-patch.json"
+    try:
+        sentinel.unlink()
+    except OSError:
+        pass
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "sync":
@@ -2268,6 +2181,7 @@ def main():
         ok = pi.remove()
         if ok:
             remove_renderer_bridge(pi)
+        restore_engine_patch(pi)   # clean 分叉：卸载即还原全部客户端修改（含引擎补丁）
         if ok and not write_marker(optout_marker(runtime)):
             print("（豁免标记写入失败，hook 可能继续提示）")
         chown_runtime_to_user(runtime)
@@ -2276,7 +2190,7 @@ def main():
         print(f"runtime: {runtime}")
         print(f"asar:    {pi.ASAR}")
         print("injected:", {True: "是", False: "否", None: "asar 不可读"}[st])
-        print("auto install: 始终开启（未注入时 hook 自动安装；/uninstall-overlay 可豁免）")
+        print("auto install: 关闭（clean 分叉：仅 /install-overlay 显式安装）")
         print(f"optout: {optout_marker(runtime).exists()}  nudge: {nudge_marker(runtime).exists()}")
         with contextlib.redirect_stdout(sys.stdout):
             pi.check()
