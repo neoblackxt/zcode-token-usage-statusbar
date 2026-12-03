@@ -127,7 +127,7 @@ function zuRcSetCfgSafe() {
     try { var c = zuRcCfg(); if (c && typeof c === "object") return c; } catch (eCfg) { zuRcSetFail("cfg"); }
   }
   var base = (typeof normalizeSysmonCfg === "function") ? normalizeSysmonCfg(null) : { metrics: { cpu: 1, mem: 1, disk: 1 }, format: "auto", intervalMs: 5000, diskIntervalMs: 60000, warnColors: 1, projectVol: 1, systemVol: 1, thresholds: { cpuWarn: 80, cpuCrit: 90, memWarn: 85, memCrit: 90, diskFreeWarn: 15, diskFreeCrit: 10 } };
-  base.schemaVersion = 2; base.enabled = true; base.skin = "C";
+  base.schemaVersion = 2; base.enabled = false; base.skin = "C";   /* clean 分叉：总开关缺省关，与 zuRcDefaultCfg 一致 */
   base.enabledScopes = ["system", "electron", "plugin"]; base.activeScope = "system"; base.compareScopes = ["system", "electron"];
   base.metricOrder = (typeof ZU_RC_METRICS !== "undefined" && ZU_RC_METRICS) ? ZU_RC_METRICS.map(function (m) { return m.id; }) : [];
   base.metricPriority = {}; base.metrics = { cpu: true, memory: true, storage: true, network: true };

@@ -20,7 +20,8 @@ PREFIX = "🔴 zcode-token-usage-statusbar 插件提醒："
 RESTART_ACTION = ("请完全退出 ZCode（所有窗口）：从 ZCode 菜单选择「退出」，然后重新打开 ZCode，"
                   "让窗口底部的用量状态条加载新版本。只关窗口、刷新页面或重开会话无效。")
 MESSAGE = PREFIX + "用量状态条已安装或更新。" + RESTART_ACTION
-INSTALL_MESSAGE = (PREFIX + "窗口底部的用量状态条还没有安装好。插件会自动安装，但当前尚未完成。"
+# clean 分叉：不写上游的「插件会自动安装，但当前尚未完成」——hook 不自动安装，这句话对用户是假话
+INSTALL_MESSAGE = (PREFIX + "窗口底部的用量状态条还没有安装好（clean 分叉不会自动安装）。"
                    "需要请运行 /install-overlay（会修改客户端文件），"
                    "安装成功后再退出并重开 ZCode；仅重启不能完成安装。"
                    "不需要请运行 /uninstall-overlay，之后不再提示。")
@@ -47,10 +48,13 @@ def installation_status(runtime):
 
 
 def visible_context(label, detail, message):
-    return ("【用户可见·" + label + "】" + detail +
-            "请在下一条最终回复正文的第一行，用 Markdown 引用块原样提醒用户，整条提示加粗并保留红色圆点；"
-            "不要使用会被客户端过滤的 HTML 颜色标签：\n> **" + message + "**" +
-            "\n提醒之后继续回答用户当前问题；不要自行退出或重启客户端。")
+    """clean 分叉：恒返回空串。
+
+    原版会生成"指示模型在回复正文第一行用引用块加粗转述提醒"的行为指令并注入
+    additionalContext——该注入会随对话持久化、污染全部历史回复。clean 分叉的
+    提醒通道只有 systemMessage（仅 UI 展示）与状态条齿轮红点，不经模型上下文。
+    保留函数与签名供既有调用方（_nudge 等）兼容，调用方对空串已做门控。"""
+    return ""
 
 
 RESTART_HASH_FILES = (
