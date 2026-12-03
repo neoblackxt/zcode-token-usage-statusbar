@@ -671,6 +671,7 @@ function fullHarness() {
           };
         },
       };
+      if (id === "https" || id === "net" || id === "tls") return require(id);   // clean 分叉：更新器代理隧道 require
       throw new Error("unexpected require: " + id);
     },
   };
