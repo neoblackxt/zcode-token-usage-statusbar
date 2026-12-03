@@ -18,6 +18,9 @@
 "use strict";
 const path = require("path");
 const fs = require("fs");
+const https = require("https");
+const net = require("net");
+const tls = require("tls");
 const { spawn, execFile } = require("child_process");
 const { createHash } = require("crypto");
 const { app, BrowserWindow, webContents, dialog, nativeImage } = require("electron");
@@ -54,17 +57,22 @@ const TURN_STATS = path.join(HERE, "turn-stats.js");
 const ZUSAGE = path.join(HERE, "zusage.py");
 const TOKEN_RATE = path.join(HERE, "token_rate.py");
 const LOG = (...a) => console.error("[zusage]", ...a);
-/* CDP 调试口：正式包宿主仅 !app.isPackaged 开 9229（宿主 index.ts），这里 ready 前强制补开。
- * 尊重两类既有出口：宿主同款逃生口 env ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1，
+/* CDP 调试口：正式包宿主仅 !app.isPackaged 开 9229（宿主 index.ts），上游在 ready 前
+ * 强制补开。clean 分叉缺省关（改造表 #12）：这是纯开发者调试/QA 面（插件运行时零消费方），
+ * 默认为本机全部进程打开可读控窗口的控制通道不可接受——config 显式 cdp_debug_port:true
+ * 才补开。尊重两类既有出口：宿主同款逃生口 env ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT=1，
  * 以及用户显式传入的 --remote-debugging-port（Chromium 同名 switch 后者覆盖，append 前查
  * hasSwitch 不抢用户值）。守卫与 append 一并收在 try 内：宿主缺失 commandLine/hasSwitch
  * 的极端形态退回既有的 catch 日志路径，不改变 VM/stub 测试环境下的可加载性。
  * 注入行是入口尾部浮动 import，loader 顶层先于 app ready 执行（Electron 45 实证 LOADER-TOP
  * isReady=false 且 /json/version 可达）；端口被占（如同跑开发实例）时静默放弃绑定，不影响启动。 */
 try {
+  let cdpCfg = {};
+  try { cdpCfg = JSON.parse(fs.readFileSync(CONFIG, "utf8")) || {}; }   // readCfg 定义在本块之后，这里就地读一次
+  catch (e) { cdpCfg = {}; }
   let cdpSkip = process.env.ZCODE_DISABLE_FIXED_REMOTE_DEBUGGING_PORT === "1";
   if (!cdpSkip && app.commandLine && typeof app.commandLine.hasSwitch === "function" && app.commandLine.hasSwitch("remote-debugging-port")) cdpSkip = true;
-  if (!cdpSkip) app.commandLine.appendSwitch("remote-debugging-port", "9229");
+  if (!cdpSkip && cdpCfg.cdp_debug_port === true) app.commandLine.appendSwitch("remote-debugging-port", "9229");   // clean 分叉：缺省关，显式 true 才补开调试口
 }
 catch (e) { LOG("cdp remote-debugging-port switch failed:", e.message); }
 const loadedHashes = { _loadedAt: Date.now() - process.uptime() * 1000 };
@@ -699,7 +707,10 @@ function insightsEntryEnabled() { return readCfgCached().insights_entry_enabled 
  * 关闭即停按钮渲染与 prompt-enhance 动作入口（动作入口 fail-closed 双保险）；
  * 调用仍按用户主动点击发起，不加任何后台周期行为。 */
 function enhanceEnabled() { return readCfgCached().enhance_enabled !== false; }
-function suggestEnabled() { return readCfgCached().suggest_enabled !== false; }
+/* 建议下一条提示词（specs/prompt-suggester.md）：clean 分叉缺省关——上游缺省开，每次回答完成且输入框为空时自动把
+ * 最近几轮对话发给模型供应商生成建议（联网、消耗额度）。分叉里 config.json 的 suggest_enabled 显式 true 才启用
+ * （与 enhance_context.enabled 同口径）；⚙ 的「建议下一条提示词」开关写的就是这个键。 */
+function suggestEnabled() { return readCfgCached().suggest_enabled === true; }
 function quotaDataEnabled() { return quotaEnabled() || resetBadgeEnabled(); }
 /* 套餐额度消耗明细（specs/quota-usage-details.md）：config.json 的五个偏好键 + 保留天数 + 缓存时长。
    入口 / 本机统计 / 对照三个布尔键缺省开（显式 false 才关）；quota_detail_snapshot 缺省关——
@@ -1407,17 +1418,132 @@ function pushLastGoodFull(wc) {
   return true;
 }
 /* ack 必须先于更新器初始化：createUpdater 会在创建瞬间快照 marker 状态并作为首帧
- * 推送——若 ack 后跑，已清除的「待重启」会在重启后的第一分钟被误报（实测 2026-11-01）。 */
-acknowledgeRestart();
+ * 推送——若 ack 后跑，已清除的「待重启」会在重启后的第一分钟被误报（实测 2026-11-01）。
+ * 但「先发起」只保证顺序不保证完成：ack 的 python 子进程要零点几秒才删掉 marker，
+ * 更新器快照可能撞在窗口内——首帧带着「marker 在」的旧事实，重启后头一两秒面板显
+ * 瞬时「待重启」。完成回调里补一次销账核验（同款机制热换链文件尾早有，启动链此前
+ * 漏接）：marker 已删且更新器已建则撤红点并重播状态，窗口期收敛到一轮轮询内。 */
+acknowledgeRestart(() => {
+  try {
+    if (!fs.existsSync(path.join(HERE, ".plugin-restart-required"))) {
+      if (pluginUpdater && typeof pluginUpdater.noteRuntimeAcked === "function") pluginUpdater.noteRuntimeAcked();
+      broadcastPluginState();
+    }
+  } catch (e) { LOG("startup restart-ack refresh failed:", e.message); }
+});
 /* v258：初始化提炼为可重入函数——同名热替换循环（文件尾 hotReloadMainModules）复用
  * 同一套装配代码重建实例；require 失败时模块级变量保留旧实例，行为与首装失败一致。 */
+/* clean 分叉：更新器下载链的代理隧道工厂——github.com 下载入口直连不可达（21s 超时）
+ * 而经本机代理 ~700KB/s 可达的网络里，fetchBytes 的原生 https.get 不认 *_proxy 环境变量，
+ * 「立即更新」全链超时。工厂按主机返回 CONNECT 隧道 agent；ZCODE_NO_PROXY/no_proxy 命中
+ * （api.github.com 等代理被拒/直连更快的域）与无代理配置时返回 undefined=原生直连。
+ * 每次 initPluginUpdater 重新注入（热换 plugin-release 模块级工厂会随实例重建而清空）。 */
+function proxyTunnelAgentFactory() {
+  /* 代理源两级：环境变量优先；主进程环境通常没有 *_proxy（那只注入给子进程）——
+   * 落到 ZCode 自身设置 ~/.zcode/v2/setting.json 的 httpProxy/httpProxyNoProxy
+   * （Chromium 网络栈读的也是它；ZCODE_NO_PROXY 注入子进程的源头同在此）。 */
+  let proxyRaw = process.env.ZCODE_HTTP_PROXY || process.env.https_proxy ||
+    process.env.HTTPS_PROXY || process.env.https_proxy || "";
+  let noProxyRaw = process.env.ZCODE_NO_PROXY || process.env.no_proxy || "";
+  if (!proxyRaw) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(path.join(app.getPath("home"), ".zcode", "v2", "setting.json"), "utf8"));
+      if (typeof settings.httpProxy === "string" && settings.httpProxy) proxyRaw = settings.httpProxy;
+      if (typeof settings.httpProxyNoProxy === "string") noProxyRaw = settings.httpProxyNoProxy;
+    } catch (e) { }
+  }
+  const pm = /^https?:\/\/([^\/:]+)(?::(\d+))?/.exec(proxyRaw || "");
+  if (!pm) return () => undefined;
+  const [, proxyHost, proxyPortStr] = pm;
+  const proxyPort = Number(proxyPortStr) || 80;
+  const noProxy = String(noProxyRaw)
+    .split(",").map((s) => s.trim().toLowerCase().replace(/^\./, "")).filter(Boolean);
+  const factory = (hostname) => {
+    const host = String(hostname || "").toLowerCase();
+    if (!host) return undefined;
+    if (noProxy.some((p) => host === p || host.endsWith("." + p))) {
+      return undefined;   // no_proxy 命中：直连（api.github.com 直连 200，代理出口反被拒）
+    }
+    /* h2 隧道优先（实测：该出口对 http/1.1 长流限速 ~26KB/s，h2 ~285KB/s——ALPN 协商
+     * h2 后 fetchBytes 走 http2 分支）；协商不出 h2 时 fetchBytes 自动落到 { agent }
+     * 的 http/1.1 隧道，两条路都在。 */
+    const connectThroughProxy = (hostname, onTunnel) => {
+      const sock = net.connect(proxyPort, proxyHost);
+      sock.once("error", (error) => onTunnel(error, null));
+      sock.write("CONNECT " + hostname + ":443 HTTP/1.1\r\nHost: " + hostname + ":443\r\n\r\n");
+      let head = "";
+      const onData = (chunk) => {
+        head += chunk.toString("latin1");
+        if (!head.includes("\r\n\r\n")) return;
+        sock.off("data", onData);
+        if (!/ 200 /.test(head.split("\r\n")[0])) {
+          sock.destroy();
+          onTunnel(new Error("代理 CONNECT 失败: " + head.split("\r\n")[0]), null);
+          return;
+        }
+        onTunnel(null, sock);
+      };
+      sock.on("data", onData);
+    };
+    return {
+      agent: new https.Agent({
+        keepAlive: false,
+        createConnection: (options, callback) => {
+          connectThroughProxy(options.host, (error, sock) => {
+            if (error) { callback(error); return; }
+            const tlsSock = tls.connect({ socket: sock, servername: options.host }, () => callback(null, tlsSock));
+            tlsSock.once("error", () => { try { tlsSock.destroy(); } catch (e) { } });
+          });
+        },
+      }),
+      h2Socket: (hostname, callback) => {
+        connectThroughProxy(hostname, (error, sock) => {
+          if (error) { callback(error, null); return; }
+          const tlsSock = tls.connect({ socket: sock, servername: hostname, ALPNProtocols: ["h2", "http/1.1"] }, () => {
+            if (tlsSock.alpnProtocol === "h2") callback(null, tlsSock);
+            else { tlsSock.destroy(); callback(new Error("ALPN 未协商出 h2"), null); }
+          });
+          tlsSock.once("error", () => { try { tlsSock.destroy(); } catch (e) { } });
+        });
+      },
+    };
+  };
+  factory.factoryProxy = proxyRaw;   // 诊断：注入处回读实际代理源
+  return factory;
+}
+
+/* clean 分叉：宿主 CLI 子进程的代理 env（同 setting.json 源；ZCode CLI 自带
+ * proxy-agent 网络栈认标准 *_proxy 变量）。无代理配置返回 null（不注入）。 */
+function cliProxyEnvFromSettings() {
+  let proxyRaw = process.env.ZCODE_HTTP_PROXY || process.env.https_proxy || "";
+  let noProxyRaw = process.env.ZCODE_NO_PROXY || process.env.no_proxy || "";
+  if (!proxyRaw) {
+    try {
+      const settings = JSON.parse(fs.readFileSync(path.join(app.getPath("home"), ".zcode", "v2", "setting.json"), "utf8"));
+      if (typeof settings.httpProxy === "string" && settings.httpProxy) proxyRaw = settings.httpProxy;
+      if (typeof settings.httpProxyNoProxy === "string") noProxyRaw = settings.httpProxyNoProxy;
+    } catch (e) { }
+  }
+  if (!proxyRaw) return null;
+  const env = { http_proxy: proxyRaw, https_proxy: proxyRaw, HTTP_PROXY: proxyRaw, HTTPS_PROXY: proxyRaw };
+  if (noProxyRaw) { env.no_proxy = noProxyRaw; env.NO_PROXY = noProxyRaw; }
+  return env;
+}
+
 function initPluginUpdater() {
   try {
     const prevState = pluginUpdater && typeof pluginUpdater.status === "function" ? pluginUpdater.status() : null;
     const { createUpdater } = require("./plugin-updater.cjs");
+    try {
+      require("./plugin-release.cjs").setHttpAgentFactory(proxyTunnelAgentFactory());
+    }
+    catch (agentError) { LOG("proxy tunnel agent unavailable:", agentError.message); }
     pluginUpdater = createUpdater({ runtime: HERE, home: app.getPath("home"),
       resourcesPath: process.resourcesPath, executable: process.execPath,
       initialState: prevState,
+      /* clean 分叉：宿主 CLI 安装下载的代理 env（与隧道工厂同源 setting.json；主进程
+       * env 无 *_proxy，CLI 直连 github 资产域 fetch failed）。 */
+      cliProxyEnv: cliProxyEnvFromSettings(),
       notify: (state) => webContents.getAllWebContents().forEach((wc) => pushPluginState(wc, state)),
       /* v258：安装同步落盘且 busy 释放后先把变更模块热换进内存并销账 marker，再让更新器
        * 发布终态——已热加载的模块不再要求重启，⚙ 红点零闪烁（G3）。 */
@@ -1435,11 +1561,11 @@ function initPluginUpdater() {
 }
 initPluginUpdater();
 
-/* ---------- v179 自动压缩阈值引擎补丁：默认关。开启后启动时按 ENGINE_TARGETS 的
- * SHA256 白名单给 <resources>/glm/zcode.cjs 打阈值改道补丁（fail-open/fail-closed
- * 语义详见 engine-patch.cjs 头注）。补丁冷生效（引擎子进程下次 spawn 起用，已运行
- * 会话保持旧阈值）；阈值数值走 autocompact.json 热生效（引擎每轮决策读该文件）。
- * 关闭开关=还原引擎字节。加载失败只少该功能，不拖垮主链。 */
+/* ---------- v179 自动压缩阈值引擎补丁：clean 分叉默认关（显式 true 才打）。开启后
+ * 启动时按 ENGINE_TARGETS 的 SHA256 白名单给 <resources>/glm/zcode.cjs 打阈值改道
+ * 补丁（fail-open/fail-closed 语义详见 engine-patch.cjs 头注）。补丁冷生效（引擎
+ * 子进程下次 spawn 起用，已运行会话保持旧阈值）；阈值数值走 autocompact.json 热生效
+ * （引擎每轮决策读该文件）。关闭开关=还原引擎字节。加载失败只少该功能，不拖垮主链。 */
 function initEnginePatcher() {
   try {
     const { createEnginePatcher } = require("./engine-patch.cjs");
@@ -1447,7 +1573,7 @@ function initEnginePatcher() {
       runtime: HERE,
       resourcesPath: process.resourcesPath,
       appVersion: app.getVersion(),   // issue #191：引擎 sha 漂移时按桌面 build 判"引擎被单独热更"
-      isEnabled: () => readCfgCached().auto_compact_patch !== false,   // v188：缺省开（验收反馈），显式 false 关闭
+      isEnabled: () => readCfgCached().auto_compact_patch === true,   // clean 分叉：缺省关，显式 true 才打补丁
       log: (...a) => LOG("[engine-patch]", ...a),
     });
     enginePatcher.syncStartup();   // 幂等：已 applied 且引擎未变时只重读字节设状态，不重复写盘
@@ -5105,8 +5231,8 @@ async function setMobileRelayEnabled(enabled, wc, requestId) {
     deliverPluginRequest(wc, requestId, { ok: false, error: e.message });
   }
 }
-/* v179 自动压缩阈值开关（⚙ 面板）：写 config.json 的 auto_compact_patch（v188 起缺省开，显式 false 关闭），
- * 并即时打补丁/还原引擎——引擎子进程下次 spawn 起用，无需改 asar。 */
+/* v179 自动压缩阈值开关（⚙ 面板）：写 config.json 的 auto_compact_patch（clean 分叉缺省关，
+ * 显式 true 才打，见上方 isEnabled 门），并即时打补丁/还原引擎——引擎子进程下次 spawn 起用，无需改 asar。 */
 async function setAutoCompactPatch(enabled, wc, requestId) {
   try {
     const { updateConfig } = require("./plugin-updater.cjs");
