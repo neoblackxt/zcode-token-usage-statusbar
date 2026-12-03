@@ -391,7 +391,7 @@ test('reinjection and repeated cleanup leave one live generation', () => {
   // v512 任务侧栏「后台运行中」标识加一条进程级 setTimeout 自续约对账拍（1200ms，隐藏窗口只续约不干活，
   // specs/task-background-running-badge.md）——不加 interval，上面的区间定时器清单不变。
   assert.deepEqual([...h.timers.values()].filter(t => t.interval).map(t => t.ms).sort(), [500, 500, 600, 600]);
-  assert.equal(h.timers.size, 7); // 小智默认开启，多一条动画计时链
+  assert.equal(h.timers.size, 6); // clean 分叉：像素伙伴默认全员休息，没有动画计时链（上游默认开小智时是 7）
   h.window.__zusageDispose(); cleanup();
   assert.equal(h.timers.size, 0); assert.equal(h.frames.size, 0);
   assert.deepEqual(Array.from(h.window.__zusageWantSids), []); assert.equal(h.window.__zusageWantSid, '');
@@ -399,7 +399,7 @@ test('reinjection and repeated cleanup leave one live generation', () => {
 
 test('mascot default and saved roster survive injection', () => {
   for (const [seed, enabled, glm, mode] of [
-    [{}, 1, 1, 'custom'],
+    [{}, 0, 0, 'off'],   // clean 分叉：新用户默认全员休息（上游给未存过偏好的用户补种 GLM 小智）
     [{ 'zusage3.mascotMode': 'off', 'zusage3.mascotEnabled': '0' }, 0, 0, 'off'],
     [{ 'zusage3.mascotRoster': JSON.stringify({ c: 1 }) }, 1, 0, 'off'],
     [{ 'zusage3.mascotMode': 'five_crabs' }, 1, 1, 'five_crabs'],
@@ -409,6 +409,12 @@ test('mascot default and saved roster survive injection', () => {
     assert.equal(s.mascotEnabled, enabled);
     assert.equal(s.mascotRoster.g || 0, glm);
     assert.equal(s.mascotMode, mode);
+    h.window.__zusageDispose();
+  }
+  // clean 分叉：昼夜摆件默认关，显式存 "1" 才显示
+  for (const [seed, hab] of [[{}, 0], [{ 'zusage3.mascotHabitat': '0' }, 0], [{ 'zusage3.mascotHabitat': '1' }, 1]]) {
+    const h = harness(seededLs(seed)); h.inject();
+    assert.equal(h.window.lifecycleTest.mascot().mascotHabitat, hab);
     h.window.__zusageDispose();
   }
 });

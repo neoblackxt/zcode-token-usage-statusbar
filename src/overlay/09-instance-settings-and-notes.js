@@ -2493,7 +2493,7 @@
         btn.setAttribute("aria-pressed", btn.getAttribute("data-mpreset") === mPreset ? "true" : "false");
       });
       var mascotHabBox = panel.querySelector(".zu-mascot-habitat-enable");
-      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat !== 0;
+      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat === 1;   /* clean 分叉：昼夜摆件缺省关 */
       if (typeof zuPetLibSyncPanel === "function") { try { zuPetLibSyncPanel(panel); } catch (e) { } }   // v554：「我的宠物」卡回填（05-pet-library-ui）
       var cptBox = panel.querySelector(".zu-cpt-btn");
       if (cptBox) cptBox.checked = !!state.ctxCpt;

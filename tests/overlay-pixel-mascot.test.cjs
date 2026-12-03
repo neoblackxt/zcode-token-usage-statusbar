@@ -210,10 +210,13 @@ test('mounts stage on composer surface with quad_crabs (7 actors) and switches m
   assert.equal(h.ctx.zuMascotDisplayName('whale'), 'DeepSeek 蓝鲸');
   assert.equal(h.ctx.zuMascotDisplayName('minicrab'), '迷你小蟹角');
 
-  // 11 habitat props & toggleable disable
+  // 11 habitat props; clean 分叉：昼夜摆件默认关（state 不显式给 1 就不挂），显式 1 才挂、置 0 即撤
   assert.equal(h.ctx.ZU_MASCOT_HABITATS.length, 11, 'all 11 day/night habitat props should be defined');
+  assert.ok(!stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap'), 'clean fork: habitat prop stays off unless explicitly enabled');
+  h.ctx.state.mascotHabitat = 1;
+  h.ctx.zuMascotSyncEnabled();
   const habEl = stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap');
-  assert.ok(habEl, 'habitat prop wrap should mount on stage');
+  assert.ok(habEl, 'explicitly enabling habitat mounts the prop wrap');
   h.ctx.state.mascotHabitat = 0;
   h.ctx.zuMascotSyncEnabled();
   assert.ok(!stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap'), 'disabling habitat removes prop wrap');
@@ -940,6 +943,7 @@ test('a preview that fails while building the habitat prop removes the prop node
   // zuMascotCreateHabitatEl appends its wrapper to the preview stage and only then asks the canvas for a context.
   // A failure there must not leave a clickable prop behind in the panel.
   const h = createHarness();
+  h.ctx.state.mascotHabitat = 1;   // clean 分叉：昼夜摆件默认关，这里显式打开才走到摆件构建
   const previewStage = makeEl('DIV', { className: 'zu-mascot-preview-stage', clientWidth: 320 });
   h.head.appendChild(previewStage);
   const realCreate = h.ctx.document.createElement;
