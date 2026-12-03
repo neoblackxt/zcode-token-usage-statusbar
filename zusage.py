@@ -5602,6 +5602,31 @@ _INCR_REBUILD_MS = 5 * 60 * 1000
 _INCR_MAX_STATES = 4
 _INCR_MAX_SESS_REVS = 4096
 _INCR_EPOCH = 0
+
+
+def _flip_window(con, max_rowid):
+    """fork：翻转检测窗口，返回 (窗口起点, 窗口内已离开 running 的行数)。起点是最后一张不会再变
+    的行的 rowid：请求完成是 UPDATE（rowid 不动），已在库里的 running 行之后会翻转，所以起点
+    不能取 max(rowid)，要从尾部向前跳过尚不是终态的行。running 行短命，尾部这样的行通常只有
+    个位数，固定回看 64 行足够。只在建态与水位推进时各调用一次（一条语句，不在「未变化 sync」
+    的往返预算内），基线就取自同一次回看——不另发计数语句，上游按 count(*) 语句条数写的契约
+    不受影响。探测失败返回 (0, -1)：整表进窗口（最保守），-1 与任何真实计数都不同，下次未变化
+    sync 的比对必判失效（宁可重建，不让翻转行滞留）。"""
+    try:
+        rows = con.execute(
+            "select rowid, status from model_usage where rowid <= ? order by rowid desc limit 64",
+            (max_rowid,)).fetchall()
+    except sqlite3.Error:
+        return 0, -1
+    base = max_rowid
+    for rowid, status in rows:
+        if status in ("completed", "cancelled", "error"):
+            break
+        base = rowid - 1
+    return base, sum(1 for rowid, status in rows
+                     if rowid > base and status is not None and status != "running")
+
+
 _INCR_DELTA_COLS = (
     "rowid, id, session_id, turn_id, model_id, provider_id, status, query_source, "
     "input_tokens, output_tokens, reasoning_tokens, cache_read_input_tokens, "
@@ -5753,6 +5778,7 @@ def _today_part_add(part, groups, r, inp, outp, reas, cr, cw, tot, dur, ttft):
 class _IncrState:
     __slots__ = (
         "dbkey", "built_at", "last_rowid", "last_rowid_id", "row_count",
+        "flip_base_rowid", "flip_done", "_flip_seen",   # fork：翻转检测——窗口起点 / 基线 / 本次采样（见 _flip_settle）
         "today_start_ms", "today_end_ms", "today_date", "covers", "ready",
         "has_ctx_exc", "covers_agg", "covers_agg_valid",
         "scan_map", "provfbk",
@@ -5790,6 +5816,9 @@ class _IncrState:
         self.last_rowid = last_rowid
         self.last_rowid_id = last_rowid_id
         self.row_count = row_count
+        self.flip_base_rowid = last_rowid      # fork：保守值；_incr_get 构造后按尾部 running 行回看并记基线
+        self.flip_done = -1                    # fork：占位；_incr_get 构造后立刻以真实采样覆盖
+        self._flip_seen = 0
         self.today_start_ms = today_start_ms
         self.today_end_ms = today_end_ms
         self.today_date = today_date
@@ -5881,22 +5910,26 @@ class _IncrState:
         （一次读快照、一次往返；单语句内共享同一快照，一致性不弱于旧的多语句序列）。
         anchor_rowid 缺省取建态锚点（max(rowid) 自身）；sync 路径传 last_rowid——旧实现
         先在 max(rowid) 处查锚点又在 sync 里重查 last_rowid 锚点，两次往返白花。删除检测
-        依赖 count(*)（覆盖索引全扫，必要成本保留）。"""
+        依赖 count(*)（覆盖索引全扫，必要成本保留）。
+        fork：第四个标量是翻转检测——窗口内已离开 running 的行数。并入同一条语句，不增加往返
+        （未变化 sync 的语句条数有契约测试锁定）。窗口见 _flip_window。"""
+        flip = "(select count(*) from model_usage where rowid > ? and status != 'running')"
         if anchor_rowid is None:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage
-                             where rowid = (select max(rowid) from model_usage))""").fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = (select max(rowid) from model_usage)),"
+                " " + flip, (self.flip_base_rowid,)).fetchone()
         else:
             row = con.execute(
-                """select (select max(rowid) from model_usage),
-                          (select count(*) from model_usage),
-                          (select id from model_usage where rowid = ?)""",
-                (anchor_rowid,)).fetchone()
+                "select (select max(rowid) from model_usage),"
+                " (select count(*) from model_usage),"
+                " (select id from model_usage where rowid = ?), " + flip,
+                (anchor_rowid, self.flip_base_rowid)).fetchone()
         max_rid = (row[0] or 0) if row else 0
         cnt = (row[1] or 0) if row else 0
         rid_id = row[2] if row else None
+        self._flip_seen = (row[3] or 0) if row else 0
         return max_rid, cnt, rid_id
 
     def _apply_time_exc(self, delta):
@@ -5955,6 +5988,8 @@ class _IncrState:
             if cnt != self.row_count:
                 return False
             if self.last_rowid > 0 and (anchor_id is None or anchor_id != self.last_rowid_id):
+                return False
+            if not self._flip_settle():   # fork：请求完成是 UPDATE，三项探针看不见，见 _flip_settle
                 return False
             if not self._covers_unchanged(con, max_rid):
                 return False
@@ -6139,6 +6174,10 @@ class _IncrState:
             for name in self.__slots__:
                 if name not in ("last_rowid", "row_count", "epoch"):
                     setattr(self, name, getattr(shadow, name))
+        if max_rid != self.last_rowid:
+            # fork：水位推进——新行已经 delta 路径计入各数据面；翻转窗口按新水位重定、
+            # 基线按新窗口重采（不比对：旧基线与旧窗口绑定，跨窗口不可比）。
+            self.flip_base_rowid, self.flip_done = _flip_window(con, max_rid)
         self.last_rowid = max_rid
         self.row_count = cnt
         if covers_from_agg:
@@ -6151,6 +6190,20 @@ class _IncrState:
                 self.sess_rev_complete = True
             self.unknown_membership = False
         self._remember_probe(con, stamp)
+        return True
+
+    def _flip_settle(self):
+        """fork：未变化 sync 的翻转检测。上游的失效清单不含 UPDATE——请求完成时宿主把 running 行
+        改成 completed（或 cancelled/error），rowid、count(*)、锚点 id 三者都不变，上面的水位判定
+        会放行。翻转窗口内「已离开 running」的行数（_probe 并入的第四个标量）相对基线
+        （flip_done，见 _flip_window）变了即判定失效，由 _incr_get 走既有的全量重建路径（不做
+        局部修正：各数据面的累加器不支持回退，重建是上游对 DELETE 等场景的同款处理）。还没有
+        任何数据面就绪时没有需要修正的状态，只对齐基线（各数据面随后首次构建时读的是当前库）。"""
+        if not self.ready:
+            self.flip_done = self._flip_seen
+            return True
+        if self._flip_seen != self.flip_done:
+            return False
         return True
 
     def _ensure_unified(self, con, need_speed_history=False, need_speed_days=False):
@@ -7820,6 +7873,8 @@ def _incr_get(con, force_sync=False):
         )
         if create_stamp is not None:
             st.create_dv, st.create_changes = create_stamp
+        # fork：已在库的 running 行之后会翻转，起点回看；建立即记基线——建态到首次 sync 之间的翻转不得漏检
+        st.flip_base_rowid, st.flip_done = _flip_window(con, max_rid)
         if st.row_count:
             touched = {r[0] for r in con.execute("select distinct session_id from model_usage")}
             if len(touched) <= _INCR_MAX_SESS_REVS:
