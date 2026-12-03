@@ -41,7 +41,7 @@ function harness(initial = {}) {
   const load = name => {
     if (name === "./account-core.cjs" || name === "./account-quota.cjs") return require(path.join(__dirname, "..", name));   // 账号管家引擎（真实模块，只读）
     if (name === "fs") return mockFs;
-    if (["path", "url", "crypto"].includes(name)) return require(name);
+    if (["path", "url", "crypto", "https", "net", "tls"].includes(name)) return require(name);   // clean 分叉：inject-main 顶部更新器代理隧道 require
     if (name === "electron") return { app, ipcMain: ipc, webContents: { getAllWebContents: () => windows } };
     if (name === "child_process") return { spawn() { throw Error("disabled in fixture"); }, execFile() {} };
     if (name === "./main-supervisor.cjs") return mainRuntime.supervisor();   // 主进程代际监督核（真实模块，只依赖 node 内建）

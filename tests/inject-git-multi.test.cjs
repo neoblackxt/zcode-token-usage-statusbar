@@ -91,7 +91,7 @@ function loadPump(respond = () => ({}), children = {}) {
       if (name === "./account-core.cjs" || name === "./account-quota.cjs") return require(path.join(__dirname, "..", name));   // 账号管家引擎（真实模块，只读）
       if (name === "./main-supervisor.cjs") return mainRuntime.supervisor();   // 主进程代际监督核（真实模块）；域文件经 mock fs 读仓库真文件
       if (name === "fs") return mockFs;
-      if (["path", "url", "crypto"].includes(name)) return require(name);
+      if (["path", "url", "crypto", "https", "net", "tls"].includes(name)) return require(name);   // clean 分叉：inject-main 顶部更新器代理隧道 require
       if (name === "electron") return { app: { getPath: () => path.join(FX, "home"), on() {} }, webContents: { getAllWebContents: () => windows }, ipcMain: ipc };
       if (name === "child_process") return {
         spawn() {
