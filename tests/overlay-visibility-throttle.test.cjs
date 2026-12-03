@@ -63,6 +63,8 @@ class Element {
 /* RC_OFF：资源中心总开关显式关（其余键缺省）；RC_ON：显式开（clean 分叉缺省关，「全新配置」不再是开） */
 const RC_OFF = key => key === 'zusage3.sysmonCfg' ? JSON.stringify({ schemaVersion: 2, enabled: false }) : null;
 const RC_ON = key => key === 'zusage3.sysmonCfg' ? JSON.stringify({ schemaVersion: 2, enabled: true }) : null;
+/* MASCOT_ON：像素伙伴显式开一只（clean 分叉新用户默认全员休息；这几条用例要数到「150ms 补扫与像素伙伴」那条模块级回调） */
+const MASCOT_ON = key => key === 'zusage3.mascotRoster' ? JSON.stringify({ g: 1 }) : key === 'zusage3.mascotMode' ? 'custom' : null;
 function harness(ls = null) {
   /* 关闭 smooth-caret：它自带 visibilitychange 监听与 0ms 定时器，与本组 F-01 门控的精确计数无关。
    * 用显式 getItem 包装，保留调用方传入的 RC_OFF/RC_ON 配置语义。 */
@@ -308,7 +310,7 @@ test('rule 21/30: the rotator timer exists only once the rotator is enabled and 
 
 /* ---------- 规则 22：hidden→visible 的 0ms 与 300ms 时隙 ---------- */
 test('rule 22: hidden→visible fires the 0ms and 300ms slots once each, staggered and shared by every instance', () => {
-  const h = harness(); h.setPanes(['a', 'b'], { toolbar: true }); h.inject(); h.boot();
+  const h = harness({ getItem: MASCOT_ON, setItem() {} }); h.setPanes(['a', 'b'], { toolbar: true }); h.inject(); h.boot();
   assert.equal(h.vis().filter(fn => fn === h.window.visTest.listener()).length, 1, '补拍登记表整代只挂一个 visibilitychange 监听（多实例共享）');
   assert.equal(h.window.visTest.instances().length, 2, 'harness sanity: 两个实例');
   assert.equal(h.window.visTest.registrySize(), 5, '登记表只有五个模块级回调（多实例共享）');
@@ -348,7 +350,7 @@ test('rule 22: hidden→visible fires the 0ms and 300ms slots once each, stagger
 
 /* ---------- 规则 21、22：补拍自卫与清理 ---------- */
 test('rule 21/22: zuVisibilityCleanup leaves no listener, slot timer or registry entry, and a disposed generation never fires again', () => {
-  const h = harness(); h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot(); h.runFrame();
+  const h = harness({ getItem: MASCOT_ON, setItem() {} }); h.setPanes(['a'], { toolbar: true }); h.inject(); h.boot(); h.runFrame();
   // 补拍未到点又转隐藏：两个槽作废
   h.setHidden(true); h.runFrame();
   h.setHidden(false);
@@ -440,7 +442,7 @@ test('rule 21: track stops arming after a hidden frame, resumes on the 0ms slot,
 
 /* ---------- 规则 21、22 + 资源与性能中心（总开关显式开）：观测链与采集拍隐藏期任务回调为 0 ---------- */
 test('rule 21/22 + resource center (switched on explicitly): the observation rAF chain and the 5s collect tick do no work while hidden, and resume as one module-level chain', () => {
-  const h = harness({ getItem: RC_ON, setItem() {} }); h.setPanes(['a', 'b'], { toolbar: true }); h.inject(); h.boot();
+  const h = harness({ getItem: key => MASCOT_ON(key) ?? RC_ON(key), setItem() {} }); h.setPanes(['a', 'b'], { toolbar: true }); h.inject(); h.boot();
   assert.equal(h.window.__zusageRc.master(), true, 'harness sanity: 显式打开的配置下资源中心开着；master() 不传参数只读，不会把开关改掉');
   assert.equal(h.frames.size, 3, 'harness sanity: 两条 track 循环 + 观测链恰一帧（模块级单链，不随实例数增长）');
   assert.equal(h.timeouts(5000).length, 1, 'harness sanity: 5s 采集拍链已建立');

@@ -986,7 +986,6 @@ test('a preview whose first frame throws leaves no published record behind (no e
 
 /* P7/X14：预览舞台的摆件交互件（第 8 块画布）已随 habWrap 删除——
  * 「摆件画布失败不残留可点击节点」的场景不复存在；预览失败的回收语义由上一条用例覆盖。 */
-
 test('R2-03: same-session success(T1) -> success(T2) does not re-trigger native happy celebration', (t) => {
   const { ctx, composer } = createHarness({ mascotRoster: { g: 1 } });
   t.after(() => ctx.zuMascotDispose());
