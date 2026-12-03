@@ -27,7 +27,7 @@
 6. 静态棘轮 `python3 -B scripts/check_ui_consistency.py --check`：新违规为零才算过；确属业务色的按 checker 文档登记例外，不要扩大白名单。
 7. 想跨端影响：桌面浮层改了，移动远控页复用同一份产物；扩展两页与 WorkBuddy 各自有别名 / 常量（规格 §6），它们的既有输出被黄金样本锁住，不要「顺手统一」。
 8. 在 UI Lab 里过一遍深 / 浅主题、宽 / 窄、中文 / 英文与各状态（§5）。
-9. 真实验收与证据：按 [.zcode/rules/tests.md](../../.zcode/rules/tests.md) 的实机验证方法；交付时逐项区分「测试通过」「夹具证据」「真机证据」。
+9. 真实验收与证据：按 [AGENTS.md §6](../../AGENTS.md#6-测试与验证) 的实机验证方法；交付时逐项区分「测试通过」「夹具证据」「真机证据」。
 
 ## 3. 组件与模式在哪里看
 
@@ -90,7 +90,7 @@ node scripts/ui_visual_accept.cjs --before <overlay.js> --calibrate     # 同一
 
 ## 9. 截图与版本变更
 
-宣传图与 tour 截图走既有流程（[.zcode/rules/docs.md](../../.zcode/rules/docs.md) §3：HTML 布景 + 真实 `overlay.js` 渲染 + 导出）。改了浮层挂载、外观、单位或文案后主动重渲染；判断截图是否过期不能只看时间，要核对选择器与条面 DOM 是否还对得上。
+宣传图与 tour 截图走既有流程（[AGENTS.md §7](../../AGENTS.md#7-文档本地化与已知差异) §3：HTML 布景 + 真实 `overlay.js` 渲染 + 导出）。改了浮层挂载、外观、单位或文案后主动重渲染；判断截图是否过期不能只看时间，要核对选择器与条面 DOM 是否还对得上。
 
 ## 10. 分发隔离
 
