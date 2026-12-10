@@ -87,7 +87,11 @@ def check(files):
     require("visible_context 恒空", bool(returns) and all(
         isinstance(node.value, ast.Constant) and node.value.value == "" for node in returns),
         "visible_context 有非空返回")
-    installer = ast.parse(text("overlay_install.py"))
+    installer_src = text("overlay_install.py")
+    require("守卫 不登记系统级自愈监听",
+            "_sync_launchd_watcher(runtime, pi, enabled=True)" not in installer_src,
+            "overlay_install.py 的安装链登记了系统级 app.asar 更新自愈监听（自动修复客户端文件，原则 4；分叉只保留 remove 链的清除调用）")
+    installer = ast.parse(installer_src)
     identifiers = {node.id for node in ast.walk(installer) if isinstance(node, ast.Name)}
     require("无 Zero-Patch 转述载荷", "ZERO_PATCH_CONTEXT" not in identifiers,
             "overlay_install.py 里仍有 ZERO_PATCH_CONTEXT 标识符")

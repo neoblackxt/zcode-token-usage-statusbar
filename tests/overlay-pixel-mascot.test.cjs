@@ -1192,7 +1192,9 @@ test('昼夜摆件 v729 恢复（反转 X09 收口守卫）：十一款道具自
   assert.ok(SRC.includes('zuMascotEnvFxDispose'), 'env layer dispose points are registered');
 
   // 行为：env-fx 在场 → mount/update 驱动；缺席 → 空转守卫不抛错
+  // clean 分叉：昼夜摆件缺省关（zuMascotHabitatEnabled 只认显式 1；上游缺省开、断言用缺省值），这里显式打开
   const h = createHarness({ mascotRoster: { g: 1 } });
+  h.ctx.state.mascotHabitat = 1;
   const env = { created: 0, mounts: [], updates: [], disposed: 0 };
   h.ctx.pc4CreateEnvFx = () => {
     env.created++;

@@ -99,11 +99,29 @@ def _table(lines):
     return lines[start:end]
 
 
+# 上游 v1.5.32 起根指令最小化（abd17bd3）：AGENTS.md 变成几百字节的存根，规则层迁 docs/rules/，
+# 镜像的章节来源消失——镜像就地冻结于 BASE（内容仍是 v1.5.31 时点的逐字镜像，行为契约大体仍准）；
+# 上游的新规则按需读 docs/rules/<领域>.md（git show <上游tag>:docs/rules/…）。
+_STUB_MAX_CHARS = 2000
+_STUB_MSG = ("上游 AGENTS.md 已最小化（v1.5.32 起为存根，规则层迁 docs/rules/），镜像章节无来源："
+             "references/ 冻结于 BASE 所记基点，不重写。上游新规则按需 "
+             "`git show <上游tag>:docs/rules/<领域>.md` 阅读。")
+
+
+def _is_stub(lines):
+    text = "\n".join(lines)
+    if len(text) >= _STUB_MAX_CHARS:
+        return False
+    return all(heading not in text for heading, _name in SECTIONS) and TABLE_HEADER not in text
+
+
 def render(agents_text):
     """上游 AGENTS.md 全文 → {文件名: 生成文本}（LF、UTF-8、带生成头）。"""
     if "\r\n" in agents_text:
         raise SyncError("上游 AGENTS.md 含 CRLF，先核对检出设置")
     lines = agents_text.split("\n")
+    if _is_stub(lines):
+        raise SyncError(_STUB_MSG)
     out = {}
     for heading, name in SECTIONS:
         body = "\n".join(_section(lines, heading))
@@ -129,6 +147,8 @@ def source_text(rev):
 
 def write(rev):
     sha, text = source_text(rev)
+    if _is_stub(text.split("\n")):
+        return sha, None
     files = render(text)
     if not os.path.isdir(REF_DIR):
         os.makedirs(REF_DIR)
@@ -186,6 +206,9 @@ def main(argv=None):
             print("参考资料镜像与基点 %s 一致" % sha[:12])
             return 0
         sha, files = write(args.source)
+        if files is None:
+            print("agents_reference_sync: %s（BASE=%s，保持不变）" % (_STUB_MSG, sha[:12]))
+            return 0
         for name in files:
             print("[写入] %s" % name)
         print("BASE = %s" % sha)
