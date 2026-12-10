@@ -329,12 +329,16 @@ class OverlayOptoutZeroCostTests(unittest.TestCase):
         for session in range(10):
             output, errors = self.invoke()
             self.assertIsNot(output.get("continue"), False, "豁免不阻塞会话")
-            self.assertEqual(errors, "", "豁免路径不往 stderr 写故障")
+            # clean 分叉：未注入时 stderr 打一行「不自动安装」日志（有意行为，非故障）；豁免路径
+            # 除这一行外不得有任何其他 stderr 输出
+            fork_log = "[zusage-plugin] 状态条未注入：clean 分叉不自动安装；如需状态条请运行 " \
+                       "/install-overlay，不需要可忽略本行（仅 stderr 日志）。\n"
+            self.assertEqual(errors.replace(fork_log, ""), "", "豁免路径不往 stderr 写故障（分叉的一行安装指引除外）")
             if session == 0:
-                # optout 走的是 Zero-Patch 提示分支（而不是任何安装分支）；
-                # 后续静默会话的 LAST_DIAG 不再带 zeroPatch，这里只在首会话断言
-                self.assertIs(self.installer.LAST_DIAG.get("zeroPatch"), True,
-                              "首会话诊断记录 zeroPatch=True")
+                # clean 分叉反转：optout 不发 Zero-Patch 提示（原则 1、2），LAST_DIAG 不记账
+                # zeroPatch（上游走提示分支并记 True 的形态不适用于分叉）
+                self.assertIsNone(self.installer.LAST_DIAG.get("zeroPatch"),
+                                  "首会话诊断不记录 zeroPatch（分叉不发提示、不记账）")
         self.install.assert_not_called()
         self.assertEqual(self.asar.read_bytes(), self.asar_before, "客户端归档字节不变（零注入工作）")
         self.assertEqual(self.optout.read_text(encoding="utf-8"), "1", "豁免标记原样保留")

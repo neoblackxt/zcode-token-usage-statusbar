@@ -216,15 +216,6 @@ test('mounts stage on composer surface with quad_crabs (7 actors) and switches m
 
   // X09 收口（P7/X14）：habWrap 摆件交互件已随 V1 自绘链删除；昼夜开关只由 env-fx 的 dayNight 维度承接
   assert.equal(h.ctx.ZU_MASCOT_HABITATS, undefined, 'V1 摆件模式表已删（自绘与点击切换链整体退场）');
-  assert.equal(h.ctx.ZU_MASCOT_HABITATS.length, 11, 'all 11 day/night habitat props should be defined');
-  const habEl = stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap');
-  assert.ok(habEl, 'habitat prop wrap should mount on stage');
-  h.ctx.state.mascotHabitat = 0;
-  h.ctx.zuMascotSyncEnabled();
-  assert.ok(!stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap'), 'no hab-wrap mounts anymore (visual moved to env-fx)');
-  h.ctx.state.mascotHabitat = 1;
-  h.ctx.zuMascotSyncEnabled();
-
   const actors = stage.children.filter((ch) => ch.className.includes('zu-mascot-actor'));
   assert.equal(actors.length, 7);
   // Simulate 5-tier stack via internal helper
@@ -943,25 +934,6 @@ test('a preview whose first frame throws leaves no published record behind (no e
 
 /* P7/X14：预览舞台的摆件交互件（第 8 块画布）已随 habWrap 删除——
  * 「摆件画布失败不残留可点击节点」的场景不复存在；预览失败的回收语义由上一条用例覆盖。 */
-test('a preview that fails while building the habitat prop removes the prop node too', () => {
-  // zuMascotCreateHabitatEl appends its wrapper to the preview stage and only then asks the canvas for a context.
-  // A failure there must not leave a clickable prop behind in the panel.
-  const h = createHarness();
-  const previewStage = makeEl('DIV', { className: 'zu-mascot-preview-stage', clientWidth: 320 });
-  h.head.appendChild(previewStage);
-  const realCreate = h.ctx.document.createElement;
-  let canvases = 0;
-  h.ctx.document.createElement = (tag) => {   // the 7 actor canvases come first; the 8th canvas is the habitat prop
-    if (tag === 'canvas' && ++canvases === 8) return Object.assign(realCreate(tag), { getContext() { throw new Error('habitat exploded'); } });
-    return realCreate(tag);
-  };
-  assert.throws(() => h.ctx.zuMascotMountPreview(previewStage, 'idle'), /habitat exploded/);
-  assert.equal(h.winListeners.length, 0, 'the seven actors built before the failure are released');
-  assert.equal(previewStage.children.length, 0, 'the prop wrapper is removed from the preview stage');
-  assert.equal(h.ctx.zuMascotPreviewRec, null, 'no preview record was published');
-  assert.ok(!h.head.querySelector('style.zu-mascot-style'), 'the borrowed style sheet is returned too');
-});
-
 test('R2-03: same-session success(T1) -> success(T2) does not re-trigger native happy celebration', (t) => {
   const { ctx, composer } = createHarness({ mascotRoster: { g: 1 } });
   t.after(() => ctx.zuMascotDispose());
@@ -1158,7 +1130,9 @@ test('PC4 X09 (P7 收口): habitat drawing delegates to the env-scene; local sel
   assert.ok(SRC.includes('zuMascotEnvFxDispose'), 'env layer dispose points are registered');
 
   // 行为：env-fx 在场 → mount/update 驱动；缺席 → 空转守卫不抛错
+  // clean 分叉：昼夜摆件缺省关（zuMascotHabitatEnabled 只认显式 1；上游缺省开、断言用缺省值），这里显式打开
   const h = createHarness({ mascotRoster: { g: 1 } });
+  h.ctx.state.mascotHabitat = 1;
   const env = { created: 0, mounts: [], updates: [], disposed: 0 };
   h.ctx.pc4CreateEnvFx = () => {
     env.created++;

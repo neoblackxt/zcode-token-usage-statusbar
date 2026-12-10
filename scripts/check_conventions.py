@@ -725,6 +725,10 @@ def check_md_link_targets(ctx):
     known = set(ctx.files)
     out = []
     for rel in ctx.matching(["**/*.md"]):
+        # clean 分叉：参考资料镜像冻结于基点 fd9e90e8（上游 v1.5.32 起章节来源消失、specs 并入
+        # docs/rules 或删除），镜像里的链接按 v1.5.31 时点才有意义，整目录豁免链接存在性检查。
+        if rel.startswith(".zcode/skills/zusage-maintainer-reference/"):
+            continue
         text = md_outside_fences(ctx.read(rel))
         for m in MD_LINK_RE.finditer(text):
             target = m.group(1)

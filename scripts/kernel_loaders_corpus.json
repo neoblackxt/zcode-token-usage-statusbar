@@ -99,6 +99,7 @@
   "tests/test_plugin_runtime.py",
   "tests/test_plugin_upgrade.py",
   "tests/test_quiet_monitor.py",
+  "tests/test_release_fork_check.py",
   "tests/test_release_tool.py",
   "tests/test_release_zip_deflate.py",
   "tests/test_renderer_bridge.py",

@@ -607,6 +607,7 @@
         "tests/test_plugin_runtime.py",
         "tests/test_plugin_upgrade.py",
         "tests/test_quiet_monitor.py",
+        "tests/test_release_fork_check.py",
         "tests/test_release_tool.py",
         "tests/test_release_zip_deflate.py",
         "tests/test_renderer_bridge.py",
@@ -1065,16 +1066,15 @@
         "scripts/check_conventions.py"
       ],
       "required_quick": [
-        "agent_docs",
         "check_conventions"
       ],
       "node_patterns": [],
       "python_patterns": [
-        "tests/test_agent_docs.py",
+        "tests/test_agents_reference.py",
         "tests/test_check_conventions.py"
       ],
       "allow_empty_patterns": [],
-      "reason": "代理面向文本（根指令、分层规则、技能、子代理定义）与其静态契约检查器：改文本要过只降不升的棘轮，改检查器要过自测；没有测试消费者的纯文档不再是这些路径"
+      "reason": "代理面向文本（根指令、分层规则、技能、子代理定义）与其静态契约检查器：clean 分叉以 AGENTS.md 唯一事实来源 + 冻结镜像为文档架构，家族守卫测试为 test_agents_reference（体积/硬约束/镜像一致），check_agent_docs 的上游棘轮在分叉显式跳过、其预检步骤 agent_docs 一并摘除；没有测试消费者的纯文档不再是这些路径"
     },
     {
       "id": "fam_ui_design_spec",

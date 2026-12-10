@@ -391,7 +391,7 @@ test('reinjection and repeated cleanup leave one live generation', () => {
   // v512 任务侧栏「后台运行中」标识加一条进程级 setTimeout 自续约对账拍（1200ms，隐藏窗口只续约不干活，
   // task-background-running-badge.md（git 历史））——不加 interval，上面的区间定时器清单不变。
   assert.deepEqual([...h.timers.values()].filter(t => t.interval).map(t => t.ms).sort(), [500, 500, 600, 600]);
-  assert.equal(h.timers.size, 6); // clean 分叉：像素伙伴默认全员休息，没有动画计时链（上游默认开小智时是 7）
+  assert.equal(h.timers.size, 9); // clean 分叉：像素伙伴默认全员休息，没有动画计时链（上游默认开小智时是 10；v563 归档快捷按钮 / v578 项目行转圈 / 市场行情入口三条进程级自续约对账拍照常）
   h.window.__zusageDispose(); cleanup();
   assert.equal(h.timers.size, 0); assert.equal(h.frames.size, 0);
   assert.deepEqual(Array.from(h.window.__zusageWantSids), []); assert.equal(h.window.__zusageWantSid, '');

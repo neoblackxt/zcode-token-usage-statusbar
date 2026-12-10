@@ -3,6 +3,113 @@
  "note": "fork_rebase.py 的冲突解决方案缓存：键只认分叉侧（theirs 行 + 同内容块的出现序号；分叉删行时用 base 行），解法与取舍见 scripts/fork_rebase.py 的模块说明。条目由 --continue 自动记录（人工解决的真实解法），随代码一起评审；想放行某条「冻结上游」解法在上游侧变化后的命中，把它的 trust_upstream_change 改成 true。首批条目来自 2026-12-03 的演练（把 6 个分叉提交重放到上游 v1.5.29 基点、按分叉侧回退）：文档类命中后放行待复核，代码类只是提示上次解法、命中后仍停下待人工。",
  "entries": [
   {
+   "file": ".gitignore",
+   "key": "56c534d21151e9ec621ed09576e4bc706d4b2bea",
+   "recipe": "literal",
+   "lines": [
+    "!.zcode/skills/zusage-maintainer-reference/"
+   ],
+   "sample": "!.zcode/skills/zusage-maintainer-reference/",
+   "ours_sha": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": ".zcode/skills/distill-project-memory/references/distillation.md",
+   "key": "3319fa4e9f8b754aab7aee430cc49f9f869ddc02",
+   "recipe": "literal",
+   "lines": [
+    "",
+    "> **clean 分叉覆盖**：上游规则层已迁 `docs/rules/`（v1.5.32 起 `.zcode/rules/` 不存在）。分叉以根 `AGENTS.md` 为唯一事实来源，沉淀一律落根 `AGENTS.md` 对应章节或分叉 skill；本文件其余 rules 路径映射仅作读上游资料时的参考。rebase 遇上游规则文件冲突按分叉裁定解决，不恢复 `.zcode/rules/`。",
+    "",
+    "",
+    "本文档定义 `distill-project-memory` 在写入 `.zcode/rules/*.md`、根 `AGENTS.md`、`specs/*.md` 或 `docs/*.md` 时的写法规范与本地状态格式。遵循目标项目的标点、术语与排版风格，不机械填空。",
+    "",
+    "**验收场景**：指定一个含 `MEMORY.md` 的项目记忆目录时，以该目录内实际存在的笔记为清单。未被索引收录的笔记仍参与筛选；失效链接只报缺失；指向目录外的链接不跟随。预览只给证据与拟落点；写入模式对同一批笔记、相同源码与已经覆盖的文档重跑，不产生新 diff。"
+   ],
+   "sample": "",
+   "ours_sha": "5b21f5d31af7189ab705cf84fd613d71bf155609",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": ".zcode/skills/zcode-github-release/SKILL.md",
+   "key": "47f0ef0c6c763c9bcf3ac6adc08eddab25f54239",
+   "recipe": "literal",
+   "lines": [
+    "# 本分叉的 GitHub 正式 Release"
+   ],
+   "sample": "# 本分叉的 GitHub 正式 Release",
+   "ours_sha": "678b48a14045a92167a7c94f3a5bf7e42b4719c3",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": ".zcode/skills/zcode-github-release/SKILL.md",
+   "key": "7397b581f6dd911b096c58ee3982461ab07ac4de",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "description: \"仅为当前 zcode-token-usage-statusbar 分叉（neoblackxt，clean 分支）发版：检查、打包、校验，推 tag 触发本仓 CI 构建 G",
+   "ours_sha": "8ccffdc3410bf8ca38bb8aec3099a69bbe2b3d6b",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
+   "file": ".zcode/skills/zcode-github-release/references/publish-failures.md",
+   "key": "75207f8e306c583f8b7234cc22ca4b96cbb7ee71",
+   "recipe": "delete",
+   "lines": null,
+   "sample": "",
+   "ours_sha": "c123c5dc0ce1cacc13570cff532b33a06b8185ba",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
+   "file": ".zcode/skills/zcode-github-release/references/publish-failures.md",
+   "key": "803e4c74275159896197ad39e00732347dc9ac51",
+   "recipe": "literal",
+   "lines": [
+    "本页只适用于本分叉。上游同名文档围绕 `release_tool.py publish`（建 draft、上传、核验、转正）与 GitCode 镜像展开；本仓不用 `publish`，Release 由 `.github/workflows/release.yml` 在推 tag 后一步创建。处置由用户决定：agent 汇报事实并给出可行的做法，不替用户选择、不自行执行。下面这些动作各自需要用户针对**该具体动作**的明确授权：删除 Release、移动或删除已推送的 tag、重新发布、重推渠道清单。移动已推送的 tag（需要 force push）不在主动提出的做法之内，只有用户自己提出时才讨论。"
+   ],
+   "sample": "## CI 失败",
+   "ours_sha": "905d25dee7f8dfe3833ac101829a65b1b7005b37",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": ".zcode/skills/zcode-github-release/references/publish-failures.md",
+   "key": "c1d66597551b8ebb3ba014bb5b613779ceb71f9a",
+   "recipe": "literal",
+   "lines": [
+    "## CI 失败"
+   ],
+   "sample": "`gh run list --repo neoblackxt/zcode-token-usage-statusbar --limit 5 --json databaseId,status,conclu",
+   "ours_sha": "38e57a01ea9ac6321994babe659d6e6a373c6f3a",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
    "file": "AGENTS.md",
    "key": "5678143ca88e07e5f131c56664d50d84d1329089",
    "recipe": "theirs",
@@ -89,9 +196,10 @@
    "ours_sha": "0a66522cd0b408c22d561e8cf2e0ea36b96bb80e",
    "recorded": "2026-12-03",
    "recorded_from": "演练回退记录 onto 26b7e0ff9313 / 99831d8e",
-   "uses": 0,
+   "uses": 1,
    "trust_upstream_change": true,
-   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工",
+   "last_used": "2026-12-10"
   },
   {
    "file": "README.en.md",
@@ -154,9 +262,10 @@
    "ours_sha": "86d3b5e9e380bf0e59be5e9e37e0c233faeb49b9",
    "recorded": "2026-12-03",
    "recorded_from": "演练回退记录 onto 26b7e0ff9313 / 99831d8e",
-   "uses": 0,
+   "uses": 1,
    "trust_upstream_change": true,
-   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工",
+   "last_used": "2026-12-10"
   },
   {
    "file": "README.md",
@@ -232,9 +341,10 @@
    "ours_sha": "86d3b5e9e380bf0e59be5e9e37e0c233faeb49b9",
    "recorded": "2026-12-03",
    "recorded_from": "演练回退记录 onto 26b7e0ff9313 / 99831d8e",
-   "uses": 0,
+   "uses": 1,
    "trust_upstream_change": true,
-   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工",
+   "last_used": "2026-12-10"
   },
   {
    "file": "README.zh-CN.md",
@@ -302,6 +412,58 @@
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
   },
   {
+   "file": "docs/maintaining.md",
+   "key": "487dfdc20cb243644ffaf18af58f7142aea49696",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "- 浮层「反馈问题」链接：`src/overlay/09-instance-settings-and-notes.js` 的 `issuesUrl`。这是 overlay 变更，按惯例升 `VERSI",
+   "ours_sha": "7897ceadbbb4ac05a7ae1c8641dbf42b5d693561",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
+   "file": "docs/maintaining.md",
+   "key": "fc44fc8c76d3409a48a9739e3d9e75e2132dfc69",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "更新器已预埋改名迁移（契约由 `tests/plugin-release-updater.test.cjs` 锁定）：改名后老用户的更新检查在旧名路径上遇到来源校验失败时，会向 GitHub 询问仓库",
+   "ours_sha": "c769c14fb2ae16c712f0a680bb25a0dcf25e452a",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
+   "file": "docs/ui/DESIGN.md",
+   "key": "334f89121ebb0091acbcbe15e4638ca6f831ce77",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "9. 真实验收与证据：按 [AGENTS.md §6](../../AGENTS.md#6-测试与验证) 的实机验证方法；交付时逐项区分「测试通过」「夹具证据」「真机证据」。",
+   "ours_sha": "288e9096c3a166d2f79e9fb816e72fe9818c1d50",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
+   "file": "docs/ui/DESIGN.md",
+   "key": "88e597d57e66138b9cd2c712ae387c353ea72dc0",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "宣传图与 tour 截图走既有流程（[AGENTS.md §7](../../AGENTS.md#7-文档本地化与已知差异) §3：HTML 布景 + 真实 `overlay.js` 渲染 + 导出）",
+   "ours_sha": "bf845faf6fb08805eeb75559a8faf05c189eb3ff",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 00c7ce96",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": ""
+  },
+  {
    "file": "docs/user-guide.md",
    "key": "1142dd0cbf470d18cd94a9eeb62c503f7cff821d",
    "recipe": "theirs",
@@ -310,9 +472,10 @@
    "ours_sha": "bd888729a45b8ec8a2e43c5e727ffb81b8019af4",
    "recorded": "2026-12-03",
    "recorded_from": "演练回退记录 onto 26b7e0ff9313 / 99831d8e",
-   "uses": 0,
+   "uses": 1,
    "trust_upstream_change": true,
-   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+   "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工",
+   "last_used": "2026-12-10"
   },
   {
    "file": "docs/user-guide.md",
@@ -378,6 +541,19 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "plugins/workbuddy-token-usage/zusage.py",
+   "key": "c712fcb3dfee4804b06cba71e88dbacc918abd19",
+   "recipe": "ours",
+   "lines": null,
+   "sample": "",
+   "ours_sha": "d9add44de1681b3c9c08e818b3768f8fab754898",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 0ce53d05",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   },
   {
    "file": "plugins/zcode-token-usage-statusbar/README.md",
@@ -458,6 +634,39 @@
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
   },
   {
+   "file": "plugins/zcode-token-usage-statusbar/commands/install-overlay.md",
+   "key": "85dd04567374c62f2a81c5c9f81739960ca4e3c3",
+   "recipe": "literal",
+   "lines": [
+    "- 卸载：`/uninstall-overlay`（剥注入行、剥渲染桥，clean 分叉还会还原引擎自动压缩补丁并清理备份；同时移除系统后台 `app.asar` 更新自愈监听——clean 分叉的安装不登记该监听，此项只为清除上游版登记过的残留）。",
+    "- clean 分叉不自动安装、不自动补桥、不登记系统级自愈监听：SessionStart 只同步运行时文件；一切客户端修改（app.asar 注入行、渲染桥、引擎补丁）都只经本命令或 ⚙ 面板显式动作触发，ZCode 升级后状态条消失需手动重跑本命令装回。",
+    "- 待重启才由状态条 ⚙ 齿轮红点提醒（点进 ⚙ 面板「插件更新」分区后消失，该分区有「重启 ZCode」按钮与「已更新成功，点击重启 ZCode 即可生效」提示条）；更新成功且无需重启（浮层已自动热重载）、或仅有新版尚未安装时不亮红点。会话内不注入任何文字提醒，本命令的命令行提醒输出保留。",
+    "- 该安装只影响桌面客户端；SSH 远程会话与本插件无关。"
+   ],
+   "sample": "- 卸载：`/uninstall-overlay`（剥注入行、剥渲染桥，clean 分叉还会还原引擎自动压缩补丁并清理备份）。",
+   "ours_sha": "eec36e37843c5b8e4496c62a873a1905979ab092",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/commands/uninstall-overlay.md",
+   "key": "7324a6d9a6325b9fb5e42c516397dac4df3cb1d6",
+   "recipe": "literal",
+   "lines": [
+    "- 成功（含\"当前 asar 未注入\"）：告知用户「重启 ZCode 后浮层消失」。卸载会：剥 asar 注入行、剥渲染桥、**还原引擎自动压缩补丁**（若打过，clean 分叉新增；原版卸载会残留）并清理 `.pre-acthreshold-*` 备份，移除系统后台 `app.asar` 更新自愈监听（若登记过），最后写豁免标记。"
+   ],
+   "sample": "- 成功（含\"当前 asar 未注入\"）：告知用户「重启 ZCode 后浮层消失」。卸载会：剥 asar 注入行、剥渲染桥、**还原引擎自动压缩补丁**（若打过，clean 分叉新增；原版卸载会残留）",
+   "ours_sha": "e5435feab3e68635a1afb1d12f65994c63caa0eb",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": true,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
    "file": "plugins/zcode-token-usage-statusbar/inject-main.cjs",
    "key": "4f19f625c9267eab231198f2cd2822e45bc03a5f",
    "recipe": "theirs",
@@ -469,6 +678,19 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
+   "key": "27a6b5418f84aa3c0cdb016449933cafad2a0254",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "# clean 分叉：上游在此有 _native_ready / _zero_patch_hint_due / _injection_blocked 三个函数，只服务于",
+   "ours_sha": "528eb4a36e1abc77f5aac28e1d206554fd8f76b0",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   },
   {
    "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
@@ -485,16 +707,58 @@
   },
   {
    "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
+   "key": "5dffb17f489adc23598fa858390e897005f3ab05",
+   "recipe": "literal",
+   "lines": [
+    "            # clean 分叉：hook 不自动安装——有没有卸载豁免都只给手动入口（上游在未豁免时写",
+    "            # 「新建或恢复会话也会自动安装」，对分叉是假话）"
+   ],
+   "sample": "# clean 分叉：hook 不自动安装——有没有卸载豁免都只给手动入口（上游在未豁免时写",
+   "ours_sha": "218ed7fe419c190fbf7822da6972d3fc1f412ffd",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
+   "key": "74055ab869944a7dc820894b2bfa9ddcbb9581fd",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "if optout_marker(runtime).exists():",
+   "ours_sha": "58265b3a8246facbad526246bd08f55392e21d82",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
    "key": "90c106b581f1469ef90ad6ea241fb54b61d7126c",
    "recipe": "theirs",
    "lines": null,
    "sample": "save_runtime_config(runtime, pi)",
-   "ours_sha": "9920c914e20a11554c2e5fe5bb79f7d923d74d69",
-   "recorded": "2026-12-03",
-   "recorded_from": "演练回退记录 onto 26b7e0ff9313 / 1da9db4d",
+   "ours_sha": "3eef63545797945e8f51f6e48c70a1125ecae4da",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
+   "key": "b1ca92bf07a004ea7c0f3f5ddd12893ed11dbd97",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "# 稳态只读归档缓存（specs/hooks-startup-perf.md）：asar 身份戳、插件目录/版本、",
+   "ours_sha": "3cd888946556f89b91dda7e6c0bc1a1166e44f2c",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   },
   {
    "file": "plugins/zcode-token-usage-statusbar/overlay_install.py",
@@ -508,6 +772,19 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "plugins/zcode-token-usage-statusbar/zusage.py",
+   "key": "6b399d34c7077f198ed3f1c773480e786500a604",
+   "recipe": "ours",
+   "lines": null,
+   "sample": "",
+   "ours_sha": "d9add44de1681b3c9c08e818b3768f8fab754898",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 0ce53d05",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   },
   {
    "file": "src/overlay/00-boot-state-i18n.js",
@@ -576,6 +853,25 @@
   },
   {
    "file": "src/overlay/06-instance-dom-and-styles.js",
+   "key": "43b021b784c5264e145fe64b7948cf5f7ad208bf",
+   "recipe": "literal",
+   "lines": [
+    "      '</div></div></div>' +",
+    "      '<div class=\"zu-pet3-pane\" data-pane=\"preview\" id=\"zu-pet3-pane-preview\" hidden>' +",
+    "      '</div>' +",
+    "      settingRow('<input type=\"checkbox\" class=\"zu-mascot-habitat-enable\">', L(\"显示昼夜像素摆件\", \"Show day/night habitat prop\"), L(\"在输入卡片顶缘最右侧随时间展示 11 款昼夜像素摆件（台灯、灯笼、烛火、篝火、水晶、星光罐、仙人掌、沙漏、热咖啡、书堆、黑胶唱片），单击摆件可切换款式。默认开启。\", \"Displays 11 time-of-day pixel habitat props on the right edge (lamp, lantern, candle, campfire, crystal, star jar, cactus, hourglass, coffee, books, vinyl). Click the prop to cycle styles. On by default.\")) +",
+    "      '</div>' +"
+   ],
+   "sample": "'</div>' +",
+   "ours_sha": "eeadf9e946f856be2b0f532fd1b280b6ce8b5e20",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / b92c50f5",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": "src/overlay/06-instance-dom-and-styles.js",
    "key": "636d2e514fbe717cdc2604a2a9da8a62dca768af",
    "recipe": "theirs",
    "lines": null,
@@ -612,6 +908,72 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "tests/overlay-lifecycle.test.cjs",
+   "key": "122c631ab1cdae6310fa6aa7671736fa90edebd0",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "assert.equal(h.timers.size, 6); // clean 分叉：像素伙伴默认全员休息，没有动画计时链（上游默认开小智时是 7）",
+   "ours_sha": "b4abd326440e4f3152941cde95e95c4ac2d98256",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / b92c50f5",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
+  },
+  {
+   "file": "tests/overlay-pixel-mascot.test.cjs",
+   "key": "386164abdd269d800934f009bdfc2a1cf55d53ed",
+   "recipe": "literal",
+   "lines": [
+    "  // X09 收口（P7/X14）：habWrap 摆件交互件已随 V1 自绘链删除；昼夜开关只由 env-fx 的 dayNight 维度承接",
+    "  assert.equal(h.ctx.ZU_MASCOT_HABITATS, undefined, 'V1 摆件模式表已删（自绘与点击切换链整体退场）');",
+    "  assert.equal(h.ctx.ZU_MASCOT_HABITATS.length, 11, 'all 11 day/night habitat props should be defined');",
+    "  const habEl = stage.children.find((ch) => ch.className === 'zu-mascot-hab-wrap');",
+    "  assert.ok(habEl, 'habitat prop wrap should mount on stage');"
+   ],
+   "sample": "// 11 habitat props; clean 分叉：昼夜摆件默认关（state 不显式给 1 就不挂），显式 1 才挂、置 0 即撤",
+   "ours_sha": "fbe0b6ab2cdaf8d3bb6039e1af427a792ad24192",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / b92c50f5",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": "tests/overlay-pixel-mascot.test.cjs",
+   "key": "ca9af9f8336ccd46069028748e3d7de2c454a21f",
+   "recipe": "literal",
+   "lines": [
+    "/* P7/X14：预览舞台的摆件交互件（第 8 块画布）已随 habWrap 删除——",
+    " * 「摆件画布失败不残留可点击节点」的场景不复存在；预览失败的回收语义由上一条用例覆盖。 */",
+    "test('a preview that fails while building the habitat prop removes the prop node too', () => {",
+    "  // zuMascotCreateHabitatEl appends its wrapper to the preview stage and only then asks the canvas for a context.",
+    "  // A failure there must not leave a clickable prop behind in the panel.",
+    "  const h = createHarness();",
+    "  const previewStage = makeEl('DIV', { className: 'zu-mascot-preview-stage', clientWidth: 320 });",
+    "  h.head.appendChild(previewStage);",
+    "  const realCreate = h.ctx.document.createElement;",
+    "  let canvases = 0;",
+    "  h.ctx.document.createElement = (tag) => {   // the 7 actor canvases come first; the 8th canvas is the habitat prop",
+    "    if (tag === 'canvas' && ++canvases === 8) return Object.assign(realCreate(tag), { getContext() { throw new Error('habitat exploded'); } });",
+    "    return realCreate(tag);",
+    "  };",
+    "  assert.throws(() => h.ctx.zuMascotMountPreview(previewStage, 'idle'), /habitat exploded/);",
+    "  assert.equal(h.winListeners.length, 0, 'the seven actors built before the failure are released');",
+    "  assert.equal(previewStage.children.length, 0, 'the prop wrapper is removed from the preview stage');",
+    "  assert.equal(h.ctx.zuMascotPreviewRec, null, 'no preview record was published');",
+    "  assert.ok(!h.head.querySelector('style.zu-mascot-style'), 'the borrowed style sheet is returned too');",
+    "});"
+   ],
+   "sample": "test('a preview that fails while building the habitat prop removes the prop node too', () => {",
+   "ours_sha": "0db69c12781ea84aa02d1ddb1d79526a5a51e328",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / b92c50f5",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
   },
   {
    "file": "tests/overlay-settings.test.cjs",
@@ -653,6 +1015,19 @@
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
   },
   {
+   "file": "tests/test_hooks_startup_perf.py",
+   "key": "8d46023f1511595a85a2c95931528d90a3c89ee1",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "# patchesPresent=False 绝不会让 run_hook 误走稳态快路径",
+   "ours_sha": "64ce71a7ec932623e4861569142616919b5e57bc",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
+  },
+  {
    "file": "tests/test_install_prompt_contract.py",
    "key": "4190bc7bc375e20e5487db69c7fb0cd5ccb2e485",
    "recipe": "theirs",
@@ -664,6 +1039,41 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "tests/test_plugin_contract.py",
+   "key": "df2639e143886db1edf61be25363da79493169cc",
+   "recipe": "both",
+   "lines": null,
+   "sample": "def test_shipped_docs_point_only_at_this_fork(self):",
+   "ours_sha": "1c87ba4b84222c01195a819ec4cf4d42d57fe82b",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
+  },
+  {
+   "file": "tests/test_plugin_package.py",
+   "key": "8c20be4dbbd904b2846976196307314034fe1025",
+   "recipe": "literal",
+   "lines": [
+    "        post = (skill / \"references\" / \"post-release.md\").read_text(encoding=\"utf-8\")",
+    "        self.assertIn(\"### 消费者验收（渠道分支）\\n\", post)",
+    "        forced = [block for block in re.findall(r\"(?ms)^```[a-z]*\\n(.*?)^```\", post)",
+    "                  if \"plugin-releases\" in block and re.search(r\"--force[^ \\n]*\", block)]",
+    "        self.assertEqual(forced, [], \"渠道分支的命令块里不得出现强推\")",
+    "        rules = (ROOT / \".zcode\" / \"rules\" / \"repo-workflow.md\").read_text(encoding=\"utf-8\")",
+    "        self.assertNotIn(\"唯一允许的非快进推送\", rules)",
+    "        self.assertIn(\"只进不退\", rules)"
+   ],
+   "sample": "# .zcode/rules/ 已废弃（AGENTS.md 是唯一事实来源）；渠道约束须落在 AGENTS.md §8",
+   "ours_sha": "1e81f285c47884c98643673240763d791f8d2778",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 3bd6cf81",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
   },
   {
    "file": "tests/test_renderer_bridge.py",
@@ -679,6 +1089,19 @@
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
   },
   {
+   "file": "tests/test_restart_notice.py",
+   "key": "79703b4944d5a92bfbb7b16d91690c4c0f3f654a",
+   "recipe": "both",
+   "lines": null,
+   "sample": "def notice_message(runtime=None, **kwargs):",
+   "ours_sha": "a212f4a79a3cfe81f3754777801b0b675135cea9",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
+  },
+  {
    "file": "tests/test_session_start_channels.py",
    "key": "04012a9b3bdb2b60f5010f11890d86fe07bec62b",
    "recipe": "theirs",
@@ -690,6 +1113,19 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "tests/test_session_start_channels.py",
+   "key": "38a9e64083108ba3efdb124dd128bb2e7296bb46",
+   "recipe": "theirs",
+   "lines": null,
+   "sample": "# clean 分叉反转：不存在\"自动安装成功\"路径——hook 零安装，asar 保持官方字节，",
+   "ours_sha": "1362c69712960860b442333f0c3488e9672785a0",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   },
   {
    "file": "tests/test_session_start_channels.py",
@@ -716,6 +1152,42 @@
    "uses": 0,
    "trust_upstream_change": false,
    "note": "演练时按 theirs 走完的回退记录，不是人工解决：文档类命中后放行待复核，代码类命中后停下待人工"
+  },
+  {
+   "file": "tests/test_zero_patch_mode.py",
+   "key": "82f0549156b4fa13d615649cf84205e0aa359997",
+   "recipe": "literal",
+   "lines": [
+    "    \"\"\"SessionStart 在 Zero-Patch 模式下的输出——clean 分叉反转。",
+    "",
+    "    上游：hook 在 Zero-Patch 且原生链路就绪时输出一次运行模式说明，经 hookSpecificOutput.",
+    "    additionalContext 下达「在下一条最终回复正文第一行用引用块转述」的指令。分叉最高原则 1、2",
+    "    禁止任何上下文注入与模型转述指令，本仓不定义那段文本、不输出、不记账（不写 nudge marker）。",
+    "    运行模式只经 /zusage-doctor 的 [INFO] 行呈现（见 ZeroPatchDoctorTests）。",
+    "",
+    "    下面每个用例都跑真实 hook 入口（session-start.py 的 main()，不是 run_hook 替身），",
+    "    断言 stdout 只有协议 JSON、任何场景都不出现 hookSpecificOutput。\"\"\""
+   ],
+   "sample": "\"\"\"SessionStart 在 Zero-Patch 模式下的输出（specs/zero-patch-mode.md §4）——clean 分叉反转。",
+   "ours_sha": "f031a56d4ef66c236f45e5d39ef71a48cff2553f",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / e423d03e",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": "人工逐行结果；上游侧再变会停下复核（文档类放行）"
+  },
+  {
+   "file": "zusage.py",
+   "key": "73c7dcd36d4351180049c526997eb774668b93e8",
+   "recipe": "ours",
+   "lines": null,
+   "sample": "",
+   "ours_sha": "d9add44de1681b3c9c08e818b3768f8fab754898",
+   "recorded": "2026-12-10",
+   "recorded_from": "rebase onto 3f97bdd68438 / 0ce53d05",
+   "uses": 0,
+   "trust_upstream_change": false,
+   "note": ""
   }
  ]
 }

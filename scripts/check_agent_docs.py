@@ -536,6 +536,12 @@ def run_all(root, baseline=None):
 
 
 def main(argv=None):
+    # clean 分叉：上游文档架构检查器（AGENTS.md 12KB 预算、全文档去重棘轮、基线只降不升）在分叉显式跳过——
+    # 其前提是上游「根指令最小化 + 规则层迁 docs/rules」的架构；分叉以 71KB 级 AGENTS.md 为唯一事实来源
+    # 并冻结参考资料镜像，属有意差异（CLEAN_FORK.md v1.5.32 评审节）。分叉的文档纪律由
+    # tests/test_agents_reference.py（体积预算 / 硬约束不被拆走 / 镜像与基点逐字一致）承担。
+    print("[跳过] agent_docs：上游文档架构检查器不适用于 clean 分叉（CLEAN_FORK.md v1.5.32 评审节）")
+    return 0
     ap = argparse.ArgumentParser(description="代理面向文本的静态契约检查")
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument("--only", default="", help="逗号分隔的检查组：%s" % ",".join(GROUPS))

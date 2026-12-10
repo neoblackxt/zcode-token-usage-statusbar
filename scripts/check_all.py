@@ -227,8 +227,9 @@ def consistency_commands(base_ref=None):
         ("一致性", "ui_lab_build.py --check", [py, "-B", "scripts/ui_lab_build.py", "--check"], "ui_lab_build"),
         # 源码约定静态棘轮：把指令文档里可机械判定的条款钉成检查，规则表与逐条自证在 scripts/check_conventions.py
         ("一致性", "check_conventions.py", [py, "-B", "scripts/check_conventions.py"], "check_conventions"),
-        # 代理面向文本静态契约（AGENTS.md、docs/rules、.zcode/skills）：路径、链接、体量与存量违规对照只降不升的基线
-        ("一致性", "check_agent_docs.py", [py, "-B", "scripts/check_agent_docs.py"], "agent_docs"),
+        # clean 分叉：上游 v1.5.32 新增的 check_agent_docs（AGENTS.md 12KB 预算、全文档去重棘轮）不跑——
+        # 其前提是上游「根指令最小化 + 规则层迁 docs/rules」的文档架构；分叉以 71KB 级 AGENTS.md 为唯一
+        # 事实来源并冻结参考资料镜像，属有意差异（CLEAN_FORK 评审节）。check_conventions 仍跑（镜像目录已豁免）。
         # VERSION 顺延检查：分片有已提交的代码改动而 VERSION 没离开基线值即失败；取不到基线时它自己打印 [跳过]
         ("一致性", "check_overlay_version.py", [py, "-B", "scripts/check_overlay_version.py"] + (["--base", base_ref] if base_ref else []),
          "check_overlay_version"),
@@ -274,7 +275,7 @@ QUICK_SATISFIED = {
 QUICK_REQUIRES = {"sync_plugin": ("sync_workbuddy_plugin",)}
 # 与改了什么无关、每次都跑的步骤：源码约定里有扫 docs/** 的条款，代理面向文本的体量与存量棘轮管着全部指令文档。
 # 根产物的语法检查同样每次都跑（见 select_quick_steps：二十二个文件合计约一秒）
-QUICK_ALWAYS = ("agent_docs", "check_conventions")
+QUICK_ALWAYS = ("check_conventions",)
 # 失败归属：这一步红了该找谁（报告 failed_steps[].owner）；sync_plugin 的失败点名到具体构建器，见 step_owner
 STEP_OWNERS = {
     "sync_plugin": "分发清单与插件副本（sync_plugin.py）",
@@ -282,7 +283,6 @@ STEP_OWNERS = {
     "check_ui_consistency": "UI 设计系统一致性（specs/ui-design-system.md）",
     "ui_lab_build": "UI Lab 产物（docs/ui/ui-lab.html，重新生成）",
     "check_conventions": "源码约定（scripts/check_conventions.py 的规则表）",
-    "agent_docs": "代理面向文本（指令文档与 scripts/agent_docs_baseline.json）",
     "check_overlay_version": "浮层版本号顺延（VERSION）",
 }
 

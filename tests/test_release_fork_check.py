@@ -49,6 +49,14 @@ class ReleaseForkCheckTests(unittest.TestCase):
             self.assertEqual(TOOL.main(["--zip", str(package)]), 0)
 
     def test_regressions_are_each_named(self):
+        def inject_call(files, call):
+            body = files[PREFIX + "overlay_install.py"].decode("utf-8")
+            marker = "        ok = _install_overlay(runtime, pi)\n"
+            assert marker in body, "overlay_install.py 里找不到安装调用锚点"
+            out = dict(files)
+            out[PREFIX + "overlay_install.py"] = body.replace(marker, marker + "        if ok:\n            " + call + "\n", 1).encode("utf-8")
+            return out
+
         def mutated(member, before, after):
             files = dict(self.files)
             source = files[PREFIX + member].decode("utf-8")
@@ -73,6 +81,7 @@ class ReleaseForkCheckTests(unittest.TestCase):
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "extraFetch: false", "extraFetch: true")),
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "raw.extraFetch === true", "raw.extraFetch !== false")),
             ("守卫 轮播扩展词包远程下载", mutated("overlay.js", "if (!zuRotExtraFetchOptedIn()) return;", "")),
+            ("守卫 不登记系统级自愈监听", inject_call(dict(self.files), "_sync_launchd_watcher(runtime, pi, enabled=True)")),
             ("守卫 像素伙伴默认全员休息", mutated("overlay.js", "mascotEnabled: 0", "mascotEnabled: 1")),
             ("守卫 昼夜摆件默认关", mutated("overlay.js", "mascotHabitat: 0", "mascotHabitat: 1")),
             ("守卫 昼夜摆件默认关", mutated("overlay.js", 'ls(LS.mascotHabitat, "") === "1"', 'ls(LS.mascotHabitat, "") === "0"')),

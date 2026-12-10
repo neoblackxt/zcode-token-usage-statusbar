@@ -112,6 +112,9 @@ function harness(t, opts = {}) {
       if (name === "./main-supervisor.cjs" && !opts.noSupervisor) return mainRuntime.supervisor();   // 主进程代际监督核（真实模块）
       if (name === "fs") return mockFs;
       if (["path", "url", "crypto"].includes(name)) return require(name);
+      /* clean 分叉：更新器代理层在 inject-main.cjs 顶层 require net/tls（上游只在用到处懒加载 https），
+       * 内核夹具放行这三个内置模块本身——沙箱里没有任何真实请求出口，请求都替身在其他层。 */
+      if (["https", "net", "tls"].includes(name)) return require(name);
       if (name === "electron") return {
         app: { getPath: () => path.join(FX, "home"), on(ev, fn) { if (!appHandlers.has(ev)) appHandlers.set(ev, []); appHandlers.get(ev).push(fn); } },
         dialog: { showMessageBox: async (owner, options) => { state.dialogs.push(options); return { response: state.dialogResponse === undefined ? 1 : state.dialogResponse }; } },

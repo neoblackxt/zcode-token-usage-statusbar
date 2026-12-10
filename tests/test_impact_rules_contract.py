@@ -92,8 +92,9 @@ def _init_mini_repo(base_dir):
         # 这两个文档在 denylist，规则展开在这些迷你仓库用例里必须非空
         "tests/test_skill_asset.py": "# t\n",
         "tests/test_skill_bootstrap.py": "# t\n",
-        # fam_agent_docs（AGENTS.md、docs/rules|.zcode/skills|agents 与两个静态契约检查器）的消费者桩
-        "tests/test_agent_docs.py": "# t\n",
+        # fam_agent_docs（AGENTS.md、docs/rules|.zcode/skills|agents 与静态契约检查器）的消费者桩
+        # clean 分叉：家族守卫测试为 test_agents_reference（上游 test_agent_docs 随检查器摘除）
+        "tests/test_agents_reference.py": "# t\n",
         "tests/test_check_conventions.py": "# t\n",
         # test_statusbar_rate.py 的 SCHEMA 下游消费者桩
         "tests/test_all_projects_usage.py": "# t\n",
@@ -340,18 +341,20 @@ class ImpactPlanGitFixtureTests(unittest.TestCase):
         self.assertIn("tests/test_skill_asset.py", plan["selected_python_files"])
 
     def test_agent_facing_text_change_selects_the_doc_contract_tests(self):
-        # AGENTS.md、分层规则、技能与子代理定义受 check_agent_docs.py（预检）和两份回归守护：
-        # 写进死路径、把文本写长、新增易变事实都要被 --changed 抓到，不能判成 DOCS_ONLY 假通过
+        # AGENTS.md、分层规则、技能与子代理定义受两份回归守护（clean 分叉：上游 check_agent_docs 预检
+        # 已随文档架构摘除，见 CLEAN_FORK.md v1.5.32 评审节）：写进死路径、把文本写长、新增易变事实
+        # 都要被 --changed 抓到，不能判成 DOCS_ONLY 假通过
         for rel in ("AGENTS.md", "docs/rules/quality.md", ".zcode/skills/skill-x/SKILL.md", ".zcode/agents/helper.md"):
             (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / rel).write_text("# edited\n", encoding="utf-8")
         plan = check_impact.plan_impact(self.repo)
         self.assertEqual(plan["decision"], "CHANGED")
         self.assertIn("fam_agent_docs", plan["matched_rules"])
-        for name in ("tests/test_agent_docs.py", "tests/test_check_conventions.py"):
+        # clean 分叉：家族守卫测试让位（上游 test_agent_docs 随检查器摘除，分叉由 test_agents_reference 承担）
+        for name in ("tests/test_agents_reference.py", "tests/test_check_conventions.py"):
             self.assertIn(name, plan["selected_python_files"])
-        for name in ("agent_docs", "check_conventions"):
-            self.assertIn(name, plan["required_quick_ids"])
+        self.assertIn("check_conventions", plan["required_quick_ids"])
+        self.assertNotIn("agent_docs", plan["required_quick_ids"])   # clean 分叉：预检步骤已摘
         # 改基线等于改棘轮本身：与其它检查器配置一样走高风险路径的全量回退
         (self.repo / "scripts").mkdir(exist_ok=True)
         (self.repo / "scripts" / "agent_docs_baseline.json").write_text("{}\n", encoding="utf-8")

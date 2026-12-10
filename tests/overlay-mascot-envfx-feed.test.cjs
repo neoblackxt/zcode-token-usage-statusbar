@@ -233,7 +233,9 @@ function bootStage(h, phase) {
 }
 
 test('PC4 F-P1-1: every env-fx update from the mascot render beat carries all six feed dimensions', () => {
+  // clean 分叉：昼夜摆件缺省关（显式 1 才开；上游缺省开、断言按缺省值），dayNight 维度先显式打开
   const h = createHarness({ mascotRoster: { g: 1 } });
+  h.ctx.state.mascotHabitat = 1;
   const env = captureEnvFx(h);   // 无 zuPetClient：feed 走「无配置」分支（scope off、view null）
   const rec = bootStage(h);
   h.ctx.zuMascotRenderStage(rec);

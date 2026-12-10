@@ -82,8 +82,8 @@ class ScopedPreflightTests(_ScopeFixture):
         # 构建类逻辑 id 由 sync_plugin 整步满足；两份插件副本是同一批文件的拷贝，依赖闭包带上 WorkBuddy 那份
         self.assertIn("sync_plugin", ran)
         self.assertIn("sync_workbuddy_plugin", ran)
-        # 常跑步骤：根产物的语法检查与两道静态棘轮
-        self.assertTrue({"agent_docs", "check_conventions"} <= set(ran), ran)
+        # 常跑步骤：根产物的语法检查与静态棘轮（clean 分叉：agent_docs 随上游检查器摘除，常跑集合只剩 check_conventions）
+        self.assertTrue({"check_conventions"} <= set(ran), ran)
         self.assertTrue({"node-check-overlay.js", "node-check-inject-main.cjs", "node-check-pet-library.cjs",
                          "node-check-plugins__zcode-token-usage-statusbar__market-engine.cjs"} <= set(ran), ran)
         # 与这次改动无关的预检不跑
@@ -95,7 +95,6 @@ class ScopedPreflightTests(_ScopeFixture):
         self.assertEqual((pre["scope"], pre["required_quick_ids"]), ("scoped", ["build_pet"]))
         self.assertEqual(pre["reasons"]["sync_plugin"], "quick:build_pet")
         self.assertEqual(pre["reasons"]["sync_workbuddy_plugin"], "requires:sync_plugin")
-        self.assertEqual(pre["reasons"]["agent_docs"], "always")
         self.assertEqual(pre["reasons"]["check_conventions"], "always")
         self.assertEqual(sorted(pre["ran"]), sorted(ran))
         self.assertEqual(sorted(pre["skipped"]), sorted(UI_STEPS + USERSCRIPT_STEPS))
@@ -121,7 +120,8 @@ class ScopedPreflightTests(_ScopeFixture):
         self.assertEqual(report["preflight"]["reasons"]["sync_plugin"], "quick:build_overlay")
 
     def test_each_logical_id_selects_itself(self):
-        for step_id in ("check_ui_consistency", "ui_lab_build", "check_overlay_version", "agent_docs",
+        # clean 分叉：agent_docs 已随上游检查器摘除，不再作为逻辑 id 迭代
+        for step_id in ("check_ui_consistency", "ui_lab_build", "check_overlay_version",
                         "node-check-pet-library.cjs"):
             with self.subTest(step_id=step_id):
                 self._plan(gate._dev_plan(risk="L2", quick=(step_id,)))
@@ -135,7 +135,7 @@ class ScopedPreflightTests(_ScopeFixture):
         code, out, calls, started, report = self._dev()
         ran = self._preflight(calls)
         self.assertEqual((code, started), (0, []), out)
-        self.assertEqual(ran, [step[3] for step in check_all.syntax_commands("node")] + ["check_conventions", "agent_docs"])
+        self.assertEqual(ran, [step[3] for step in check_all.syntax_commands("node")] + ["check_conventions"])   # clean 分叉：常跑集合摘 agent_docs
         self.assertEqual(report["preflight"]["scope"], "scoped")
         self.assertEqual(report["coverage"]["tests"], "none")
 
