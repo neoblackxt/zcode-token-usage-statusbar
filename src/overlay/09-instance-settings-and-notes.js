@@ -4361,6 +4361,11 @@
         if (t2.checked) setBarJust(t2.value);   // v226：默认样式水平对齐（均分/居左/居右）
         return;
       }
+      /* clean 分叉：药丸位置（仅药丸档生效；非 above 值一律归一化为空串=下方） */
+      if (t2.classList.contains("zu-pillpos-choice")) {
+        if (t2.checked) setPillPos(t2.value);
+        return;
+      }
       if (t2.classList.contains("zu-density-choice")) {
         /* v535：密度切换即写 localStorage 并重画当前实例（即时生效，下一帧四卡跟随） */
         if (t2.checked) { setDensity(t2.value); if (state.data) render(state.data); }

@@ -614,7 +614,11 @@
         if (!tl || (!scope && !(composer && tl.contains(composer)))) return;
         clipTarget = tl;
       }
-      var cut = Math.max(0, Math.round(tl.getBoundingClientRect().bottom - cutY));
+      var tr = tl.getBoundingClientRect();
+      var cut = Math.max(0, Math.round(tr.bottom - cutY));
+      /* clean 分叉：整幅裁剪 = 把时间线整个藏掉（锚点量出零矩形时 cutY=0 的退化值，真机实测会让
+       * 对话与输入框一起消失），宁可不裁——裁剪只为遮住悬浮药丸背后那几十像素。 */
+      if (cut >= tr.height - 1) { clearPillClip(); return; }
       var want = cut > 0 ? "inset(0px 0px " + cut + "px 0px)" : "";
       if (want !== lastClipCut || (want && tl.style.clipPath !== want)) {
         tl.style.clipPath = want;

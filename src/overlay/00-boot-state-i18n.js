@@ -196,7 +196,7 @@
   } catch (e) { }
 
   /* ---------- 共享状态（多实例一致）：显示项/语言/上下文覆盖/最近一次数据 ---------- */
-  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
+  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", pillPos: "zusage3.pillPos", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
     quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabitat: "zusage3.mascotHabitat", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled" };
   /* 状态条排序与优先级只作用于条面八个项目，不改变工具行 Git/额度等宿主按钮。 */
   var ZU_BAR_KEYS = ["speed", "turn", "win", "today", "proj", "tools", "sub", "sysmon"];
@@ -833,6 +833,7 @@
     lang: "zh", theme: "default", pluginUpdate: window.__zusagePluginState || null,
     /* v226 默认样式水平对齐：between|start|end（均分/居左/居右），仅默认档生效；药丸恒 flex-start */
     barJust: "between",
+    pillPos: "",   /* clean 分叉：药丸位置——空串=输入框下方（现状），显式 "above"=原生状态胶囊行内（opt-in） */
     barOrder: ZU_BAR_KEYS.slice(),
     barPriority: zuBarPriorityNormalize(null),
     /* v535：统计卡密度 compact|standard|detail，
@@ -961,7 +962,7 @@
   function lsSet(k, v) {
     try { localStorage.setItem(k, v); } catch (e) { return; }
     if (typeof zuPlat === "undefined" || !zuPlat || !zuPlat.onDisplayPrefsChanged || displayPrefsNotifyPending) return;
-    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;
+    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.pillPos && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;   /* clean 分叉：pillPos 跨窗回读同白名单 */
     // 合并同一事件内的显示格与自动切档，loader 只回读最终落盘的显示偏好。
     displayPrefsNotifyPending = true;
     Promise.resolve().then(function () {
@@ -1132,6 +1133,7 @@
   if (theme0 === "pill" || theme0 === "compact") state.theme = theme0;   // v146：精简为第三档（隐藏条、信息上工具行）
   var just0 = ls(LS.barJust, "");
   if (just0 === "start" || just0 === "end") state.barJust = just0;   // v226：非法值回退 between（基线 space-between）
+  if (ls(LS.pillPos, "") === "above") state.pillPos = "above";   /* clean 分叉：药丸位置只认显式 "above"，缺省/非法值回退输入框下方 */
   applyProjPath();   // v136：初载即按开关挂 <html> 属性（样式随首实例出现，属性先行无作用）
   applyCmdkW();   // v146：同款初载挂属性
   function persist() {
@@ -1436,6 +1438,13 @@
     state.barJust = v === "start" || v === "end" ? v : "between";
     lsSet(LS.barJust, state.barJust);
     for (var j = 0; j < instances.length; j++) instances[j].applyBarTheme();
+  }
+  /* clean 分叉：药丸位置（zusage3.pillPos）。仅药丸档生效；空串=输入框下方（缺省），"above"=原生
+   * 状态胶囊行内。track 每帧读 state.pillPos，改值下一帧即生效，无需逐实例通知；⚙ 面板重开时
+   * 按模板回填。跨窗互覆防线与 barJust 同款（lsSet 显示偏好白名单）。 */
+  function setPillPos(pos) {
+    state.pillPos = pos === "above" ? "above" : "";
+    lsSet(LS.pillPos, state.pillPos);
   }
   var remoteCache = {};
   var remoteTodayCache = {};

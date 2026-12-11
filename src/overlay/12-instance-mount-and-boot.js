@@ -116,6 +116,7 @@
      * （后台形态下不再逐帧空转），由 hidden→visible 的 0ms 补拍槽重启（api.trackResume），heavy 拍兜底自愈。 */
     var trackArmed = false;
     var pillTransitions = new Map(), pillParent = null, pillAncestors = [], pillWasHighspeed = false;
+    var pillAboveActive = false;   /* clean 分叉：药丸当前处于「输入框上方」形态（进/出形态时清下方遗留的裁剪与定位） */
     var pillProps = [
       ["backgroundColor", "--zu-pill-bg"],
       ["borderTopWidth", "--zu-pill-border-width"],
@@ -147,7 +148,7 @@
         pillSyncFrame = 0;
         prunePillTransitions();
         bindPillSurface();
-        ensureCardPad();
+        if (!pillAboveActive) ensureCardPad();   // clean 分叉：药丸上方形态条在胶囊行内，输入卡下方不留让位带
         syncPillSurface();
       });
     }
@@ -310,6 +311,10 @@
       bar.classList.toggle("zu-just-end", just === "end");
       var justBlock = panel.querySelector(".zu-just-block");
       if (justBlock) justBlock.style.display = state.theme === "default" ? "" : "none";
+      /* clean 分叉：药丸位置块只在药丸档显示；离开药丸档顺手摘槽（上方形态只属于药丸） */
+      var pillPosBlock = panel.querySelector(".zu-pillpos-block");
+      if (pillPosBlock) pillPosBlock.style.display = pill ? "" : "none";
+      if (!pill && pillAboveActive) { zuPillPosTeardown(bar); pillAboveActive = false; }
       tip.classList.toggle("zu-pill-skin", pill);
       panel.querySelectorAll('.zu-theme-choice').forEach(function (r) { r.checked = state.theme === r.value; });
       if (compact) {
@@ -328,10 +333,9 @@
         hideTip(true, "compact-theme");   // 条面 tooltip 的宿主格子已不存在，强制收起
       } else if (pill) {
         cardMode = false;
-        mountBelowCard();
+        if (!pillAboveActive) { mountBelowCard(); ensureCardPad(); }   // 上方形态条在胶囊行槽内：不动挂载与让位带（Tick 对账）
         bar.style.minWidth = "";
         bindPillSurface();
-        ensureCardPad();
       } else {
         clearPillSurface();
         main.scrollLeft = 0;
@@ -534,7 +538,7 @@
           cardMode = state.theme !== "pill" && mountInCard();
           if (state.theme === "pill") { bindPillSurface(); syncPillSurface(); }
           if (cardMode) releasePads();
-          else { mountBelowCard(); ensureCardPad(); }   // React 重渲染可能重建卡片/重置内联边距，对比后再补
+          else if (!pillAboveActive) { mountBelowCard(); ensureCardPad(); }   // React 重渲染可能重建卡片/重置内联边距，对比后再补；药丸上方形态条在胶囊行槽内，挂载对账归 Tick，这里不抢
           nativeCtxVal = readNativeCtx(cardCache);
         } else if (cardMode) {
           mountBelowCard();
@@ -586,21 +590,31 @@
       return r.width > 40 && r.height > 8;
     }
     function barSlot(b) { var v = parseInt(b.getAttribute && b.getAttribute("data-zusage-slot"), 10); return isNaN(v) ? 99 : v; }
+    /* clean 分叉：药丸上方形态的条挂在原生胶囊行的槽里（05-pill-position 分片）——既不在卡片内也不在 body，
+     * 它的容器就是这一行：行内其它条（陈旧实例副本）同样构成同容器对手。非上方形态返回 null。 */
+    function dedupPillRow() {
+      var pe = bar.parentElement;
+      if (!pe || !pe.classList || typeof pe.classList.contains !== "function" || !pe.parentElement) return null;
+      return pe.classList.contains("zu-pillpos-slot") ? pe.parentElement : null;
+    }
     function dedupBars() {
       if (compactBarHidden()) { if (dupSuppress) { dupSuppress = false; } return; }
       var rival = null;
       try {
         var bars = [];
+        var pillRow = dedupPillRow();   // clean 分叉：上方形态的容器（胶囊行）
         if (cardCache) {
           var kids = cardCache.querySelectorAll(".zusage-root");
           for (var i = 0; i < kids.length; i++) if (kids[i] !== bar && kids[i].isConnected) bars.push(kids[i]);
         }
         if (bar.parentElement === document.body) {
           document.querySelectorAll("body > .zusage-root").forEach(function (b) { if (b !== bar) bars.push(b); });
+        } else if (pillRow && pillRow.querySelectorAll) {
+          pillRow.querySelectorAll(".zusage-root").forEach(function (b) { if (b !== bar) bars.push(b); });
         }
         for (var j = 0; j < bars.length; j++) {
           var b = bars[j];
-          var sameCard = cardHost && b.parentElement === cardHost;
+          var sameCard = (cardHost && b.parentElement === cardHost) || (!!pillRow && pillRow.contains(b));
           if (!sameCard && bar.parentElement === document.body) {
             var r1 = bar.getBoundingClientRect(), r2 = b.getBoundingClientRect();
             var ix = Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left));
@@ -1262,8 +1276,8 @@
             cardMode = mountInCard();
             if (!cardMode) mountBelowCard();
           }
-        } else if (cardCache && (state.theme === "pill" || !paddedCard || paddedCard.style.marginBottom !== CARD_MARGIN)) {
-          ensureCardPad();   // 流式期间 React 重置内联边距时立刻补回（仅 below-card 兜底形态）
+        } else if (cardCache && (state.theme === "pill" ? !pillAboveActive : (!paddedCard || paddedCard.style.marginBottom !== CARD_MARGIN))) {
+          ensureCardPad();   // 流式期间 React 重置内联边距时立刻补回（仅 below-card 兜底形态；clean 分叉：药丸上方形态不留让位带——归还后 !paddedCard 恒真，不能再进这里）
         }
         trackObserveGeo();   // ResizeObserver 目标随 composer/卡片宿主重挂重绑（引用未变时仅两次比较）
         /* v444（issue #452）+ 信号驱动批（specs/perf-lag-reduction.md 规则 19）：内嵌形态的条随输入卡片
@@ -1322,7 +1336,27 @@
          * track 每帧无条件复显会把抑制打穿（首帧隐藏、次帧复显，此后 heavy 因已锁不再隐藏
          * = 双条永久并存，Windows 最小化/还原场景失效）。复显在 heavy 解除抑制后的下一帧发生。 */
         if (!dupSuppress && curDisplay !== "flex") { bar.style.display = "flex"; curDisplay = "flex"; }
-        if (state.theme === "pill") {
+        /* clean 分叉：药丸位置＝输入框上方（zusage3.pillPos 显式 "above" 才生效，opt-in）。条挂进
+         * 原生状态胶囊行的槽里（05-pill-position 分片）：文档流内布局，跳过下方 fixed 几何/让位带/
+         * 裁剪；稳态帧只剩「槽是否仍是行内末子节点」的指针读取，几何测量走 500ms 节流拍
+         * （上游 docs/rules/overlay-ui.md 热路径纪律同款）。行不可用/窄迟滞/改值时 Tick 自动退回
+         * 下方形态（条回 body、还原 fixed 基线），返回 false 走既有下方几何。 */
+        var pillAbove = state.theme === "pill" && zuPillPosTick(bar, composer, state.pillPos === "above", Date.now(),
+          function (b, slotW) { zuPillSpeedTierSync(b.getBoundingClientRect().width, slotW); });
+        if (pillAbove) {
+          if (!pillAboveActive) {
+            /* 进入上方形态：归还下方形态的让位带（releasePads 连带清裁剪）与旧定位 */
+            pillAboveActive = true; lastPos = [-1, -1];
+            releasePads();
+          }
+          /* 上方形态的条在胶囊行内、不遮滚动内容，时间线不得留任何裁剪：每帧清（幂等、无几何读取）。
+           * 真机实测教训：两形态交替的一拍里下方裁剪可能被写成整幅，而上方形态不再重写它，
+           * 对话与输入框会一起消失——这里保证下一帧即还原（10 分片的整幅护栏是第二道防线）。 */
+          syncPillClip(null);
+        } else if (pillAboveActive) {
+          pillAboveActive = false;   /* 退回下方：槽已被 Tick 摘除并还原 fixed 基线，几何下一帧重写 */
+        }
+        if (state.theme === "pill" && !pillAbove) {
           ensureCardPad();
           adjustPillBottom();
           /* 不安全（无法让位且会盖住输入区）时不整条 display 切换：visibility 隐藏保持
@@ -1334,13 +1368,17 @@
          * 输入框垂直居中时条与输入框彻底脱钩（用户点名回退）。让位带 24px 比条高+顶缝
          * 短 ~7px，条底落进原生底部留白、距窗口底 ~7px —— v54 的"条下 15px 空白"不复发。
          * 水平仍与卡片左缘对齐 */
-        var anchor = (state.theme === "pill" && (pillLayoutAnchor || pillSurface)) || cardCache || composer;
-        var ar = anchor.getBoundingClientRect();
-        if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
-          var quotaAnchor = quotaFloatAnchorElement();
-          positionQuotaFloat(quotaAnchor === anchor ? ar : quotaAnchor.getBoundingClientRect());
-        }
-        if (!cardMode) {
+        /* clean 分叉：上方形态不读几何（稳态帧零布局读取）；anchor/ar 声明提升到函数作用域，
+         * mount 诊断里的 anchorRect 在上方形态下退化为 null。 */
+        var anchor = null, ar = null;
+        if (!pillAbove) {
+          anchor = (state.theme === "pill" && (pillLayoutAnchor || pillSurface)) || cardCache || composer;
+          ar = anchor.getBoundingClientRect();
+          if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
+            var quotaAnchor = quotaFloatAnchorElement();
+            positionQuotaFloat(quotaAnchor === anchor ? ar : quotaAnchor.getBoundingClientRect());
+          }
+          if (!cardMode) {
           /* 悬浮在输入框视觉卡片正下方（v58 定位回归）：v55-v57 改贴窗口底，新对话 hero 页
            * 输入框垂直居中时条与输入框彻底脱钩（用户点名回退）。让位带 24px 比条高+顶缝
            * 短 ~7px，条底落进原生底部留白、距窗口底 ~7px —— v54 的"条下 15px 空白"不复发。
@@ -1373,6 +1411,10 @@
            * 贴卡下缘清空 gap 区；pillUnsafe（条 visibility 隐藏、没有可见条顶在那里）
            * 时不裁，防止只裁掉卡底一条却无条遮挡。每帧调用，函数内幂等。 */
           syncPillClip(pillUnsafe ? null : Math.min(top, Math.round(ar.bottom)));
+          }
+        } else if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
+          /* clean 分叉：上方形态下额度浮窗仍跟随它自己的锚（浮窗是独立悬浮件，不随药丸槽走） */
+          positionQuotaFloat(quotaFloatAnchorElement().getBoundingClientRect());
         }
         /* 溢出对账段（窄宽探针/裁剪标注/折叠对账，见 trackOverflowPass）：内嵌形态至多每 TRACK_OV_MS
          * （250ms）一次；错过节流的宽度类信号记 trackOvPending，由届满轻量帧补账。悬浮/药丸形态
@@ -1386,11 +1428,13 @@
         }
         positionSubPop();
         everMounted = true;
-        if (slot === 0 && mountDiagDue(cardMode ? "in-card" : "below-card")) {
+        /* clean 分叉：药丸上方形态自成一种挂载形态（诊断按形态切换落一次盘；bottomGap 等下方几何字段在该形态下无锚点矩形，记 null） */
+        var mountMode = pillAbove ? "pill-above" : cardMode ? "in-card" : "below-card";
+        if (slot === 0 && mountDiagDue(mountMode)) {
           var br = bar.getBoundingClientRect(), bh = null;
           try { bh = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2); } catch (e) { }
           FATAL.mount = {
-            version: VERSION, mode: cardMode ? "in-card" : "below-card", bodyPE: (function () { try { return getComputedStyle(document.body).pointerEvents; } catch (e) { return ""; } })(),
+            version: VERSION, mode: mountMode, bodyPE: (function () { try { return getComputedStyle(document.body).pointerEvents; } catch (e) { return ""; } })(),
             panes: diagPanes(),
             theme: themeDark ? "dark" : "light",
             /* 字体跟随（v64）实测：条面计算字体 + 客户端两个字体变量的原值（验证 var 命中） */
@@ -1404,11 +1448,11 @@
             })(),
             tip: (function () { return { stats: tipStats, disp: tip.style.display, barRect: (function () { var b = bar.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; })() }; })(),
             composerRect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-            anchorRect: [Math.round(ar.left), Math.round(ar.top), Math.round(ar.width), Math.round(ar.height)],
+            anchorRect: ar ? [Math.round(ar.left), Math.round(ar.top), Math.round(ar.width), Math.round(ar.height)] : null,   /* clean 分叉：上方形态不读几何 */
             barRect: [Math.round(br.left), Math.round(br.top), Math.round(br.width), Math.round(br.height)],
             /* 条中心命中元素：若被应用层盖住（z 序问题）此处直接暴露 */
             barHit: bh ? bh.tagName + "." + String(bh.className).slice(0, 40) : String(bh),
-            bottomGap: Math.round(innerHeight - ar.bottom),
+            bottomGap: ar ? Math.round(innerHeight - ar.bottom) : null,   /* clean 分叉：上方形态不读下方几何 */
             nativeCtx: nativeCtxVal,
             quota: { providerId: effectiveQuotaProvider(), modelId: quotaModel, sourceId: quotaSourceId,
               selected: !!quotaSelection, status: lastQuota ? lastQuota.status : "unavailable", chip: !!quotaChipCache },
@@ -1493,6 +1537,7 @@
 
     function dispose() {
       if (instanceDisposed) return;
+      if (typeof zuPillPosTeardown === "function") { try { zuPillPosTeardown(bar); } catch (ePp) { } }   /* clean 分叉：摘上方形态的槽，条不残留在原生胶囊行里 */
       if (panel.classList.contains("open")) { try { closeSettings(false); } catch (eClose) { } }
       else if (typeof zuSettingsCoord === "object" && zuSettingsCoord && typeof zuSettingsCoord.deactivate === "function") {
         try { zuSettingsCoord.deactivate(settingsOwnerId); } catch (eDeact) { }

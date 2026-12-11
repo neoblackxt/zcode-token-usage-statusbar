@@ -1945,6 +1945,23 @@
       ".zu-settings .zu-settings-detail{padding:0 12px 10px}" +
       ".zu-settings .zu-settings-card>.pnote{padding:2px 12px 4px}" +
       ".zu-settings .zu-just-block .pnote{padding:2px 12px 4px}" +   // v368：包在 .zu-just-block 里的对齐说明吃不到上面的直接子选择器，曾贴左缘
+      ".zu-settings .zu-pillpos-block .pnote{padding:2px 12px 4px}" +   // clean 分叉：药丸位置块说明同款内边距
+      /* clean 分叉：药丸位置的槽（05-pill-position 分片）——原生状态胶囊行里的 flex 子项。单行态宽 = 高水位
+       * （内联 px）且不窄于条；两行态（.zu-pillpos-wrap）独占一行、内容居中；条被隐藏（宿主模态等）或槽内
+       * 没有条（热重载残留）时整槽折叠，原生胶囊回到宿主自己的布局。 */
+      ".zu-pillpos-slot{flex:0 1 auto;min-width:max-content;max-width:100%;display:flex;align-items:center;justify-content:flex-start}" +
+      ".zu-pillpos-slot.zu-pillpos-wrap{flex:0 0 100%;min-width:0;justify-content:center}" +
+      ".zu-pillpos-slot.zu-pillpos-alone{justify-content:center}" +   // clean 分叉：行里没有原生胶囊时药丸独占一行、槽内居中
+      /* clean 分叉：上方形态的紧凑态（条上的 .zu-pillpos-compact，05-pill-position 分片在行的余量放不下常规宽度时加）：
+       * 格内边距 7→4px、条与齿轮 6→4px、分隔线外边距 3→2px、主区间隙 1→0、速度格右外边距 7→4px
+       * （真机量测共省 ≈50px）；不改字号、不裁内容；速度格自己的内边距不参与（它有独立的档位规则） */
+      ".zusage-root.zu-pill.zu-pillpos-compact{padding-left:4px;padding-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main{gap:0}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.it:not(.zu-speed){padding-left:4px;padding-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.it.zu-speed{margin-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.sep{margin-left:2px;margin-right:2px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-gear{padding-left:4px;padding-right:4px}" +
+      ".zu-pillpos-slot:not(:has(>.zusage-root)),.zu-pillpos-slot:has(>.zusage-root[style*=\"display: none\"]){display:none}" +
       ".zu-settings .zu-settings-detail .pnote{font-size:calc(var(--ui-font-size,14px) - 2px)}" +
       /* v523 致谢卡片（借鉴 obsidian-prism 的信息架构，独立实现）：两列自适应网格、卡片两行、右上 ↗；
        * 颜色一律经语义 Token，避免 UI 一致性棘轮新增违规。 */
@@ -3294,6 +3311,13 @@
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="start"' + (state.barJust === "start" ? " checked" : "") + '><span>' + L("居左对齐", "Align left") + '</span></label>' +
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="end"' + (state.barJust === "end" ? " checked" : "") + '><span>' + L("居右对齐", "Align right") + '</span></label></div>' +
       '<div class="pnote">' + L("仅默认样式生效：均分为格铺满整条，居左/居右时格靠一侧聚拢，⚙ 齿轮仍在最右。", "Applies to the Default style only: space between spreads the cells across the bar; left/right packs them to one side — the gear stays at the far right.") + '</div></div>' +
+      /* clean 分叉：药丸位置（仅药丸档显示，显隐在 12 分片 applyBarTheme；opt-in 显式 "above" 才挂原生行） */
+      '<div class="zu-pillpos-block"' + (state.theme === "pill" ? '' : ' style="display:none"') + '>' +
+      '<div class="zu-theme-title">' + L("药丸位置", "Pill position") + '</div>' +
+      '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("药丸位置", "Pill position") + '">' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos !== "above" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label>' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos === "above" ? " checked" : "") + '><span>' + L("输入框上方", "Above the composer") + '</span></label></div>' +
+      '<div class="pnote">' + L("仅药丸样式生效：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）右侧，与原生胶囊同一条线、作为一组整体居中；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history), on the same line to the right of the native capsules, the group centred as a whole; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
       barOrderSettingsHtml() +
       ((typeof supportsFeature !== "function" || supportsFeature("systemStatus")) ? sysmonSettingsHtml() : "") +
       settingRow('<input type="checkbox" data-k="subRate">', L("子代理行内速率", "Sub-agent row rate"), L("在会话流的 Agent 工具行内实时显示各子代理 tok/s（运行期估算，完成后切换为真实平均速率；悬停看明细）。默认开启。", "Shows each sub-agent's live tok/s inside its Agent tool row (running estimate, actual average after completion; hover for details). On by default.")) +
