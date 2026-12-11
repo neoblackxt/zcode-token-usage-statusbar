@@ -152,7 +152,7 @@ python3 sync_plugin.py --check
 - 维护要求：新增定时器、文件/IPC/DOM 监听器、子进程要有明确归属，验证热更新、导航、窗口关闭后的停用，不能声称当前已有完整全局 dispose；超时兜底定时器（如 `Promise.race` 的 fallback `setTimeout`、`AbortController` 的 `kill` 定时器、宽限期定时器）必须在结算后通过 `.finally(() => { if (typeof clearTimeout === "function") clearTimeout(timer); })` 立即清理并调用 `timer.unref?.()`，防止挂起事件循环与测试进程。
 - 提示词增强的会话上下文（v521，issue #553）是显式 opt-in 的历史外发链，规格 specs/prompt-enhance.md「会话上下文」条：渲染端只在点击时经 v3 渲染桥做一次有界读取（不订阅、不 acquire、不走无 scope 的首个命中），主进程只接受 `source:"chat"` 且无 `form` 的带 `context` 请求并先过载荷白名单，puller 在每条网络腿（含重试与 open.bigmodel.cn 降级腿）前过授权 guard，上下文请求的失败回执一律不带上游 `detail`；设置页测试恒仅草稿；桥零改动。改增强链任一环前先读该规格并同步 `tests/helpers/enhance-context-cases.json` 跨域夹具。
 - 保留浮层代际守卫、幂等内容更新、tooltip 解绑/扫描清理；`rAF` 自调度必须异常后续帧，诊断对象原地更新，不替换闭包共享引用。
-- 桌面默认样式优先挂输入卡工具行之后；缺工具行时，问询/权限确认面板卡（data-elicitation-dialog-card）挂面板内容列末行（footer 之后，无 footer 退化整卡末尾，v408），其余回退 body 级 fixed；药丸样式在所属输入卡下方居中，表面随输入卡主题和状态变化。样式挂在条内，几何避开输入框中心点命中检测，避免自遮挡闪烁；宽度和窄窗策略见 overlay-ui 规则。
+- 桌面默认样式优先挂输入卡工具行之后；缺工具行时，问询/权限确认面板卡（data-elicitation-dialog-card）挂面板内容列末行（footer 之后，无 footer 退化整卡末尾，v408），其余回退 body 级 fixed；药丸样式在所属输入卡下方居中（opt-in 可改挂宿主「已完成/文件变更/活动历史」原生状态胶囊行内右侧附加位，specs/pill-position.md：槽不带 `data-status-capsule`、恒行末、文档流内定位（内联 static 盖掉样式表的 fixed）、常规单行 → 紧凑单行 → 两行三级阶梯带回差、行缺失/被隐藏自动退下方），表面随输入卡主题和状态变化。样式挂在条内，几何避开输入框中心点命中检测，避免自遮挡闪烁；宽度和窄窗策略见 overlay-ui 规则。
 - 配置/更新/安装锁跨 Python 与 Node；OS advisory 锁文件永久保留，不通过删锁文件解锁。更新租约/所有者与旧锁恢复是另一层协议，保留各自规则，不把冲突当成功，也不删运行目录绕过并发或热修保护。
 - `.gitattributes` 固定 LF。发现 CRLF 或未提交改动时先保留数据，用干净的独立工作树验证；禁止用强制 reset/clean/重新检出解决问题而丢失用户修改。
 ## 5. 必须保持的行为契约（分叉硬约束）
@@ -203,6 +203,14 @@ python3 -B scripts/check_all.py   # 上面全部的一键跑法：两套测试�
 - **VM 切片 ctx 的同名桩会掩盖真实页面错误**（上游 v417 沉淀，本分叉同病同修）：给 ctx 注入与源码同名变量（如 `panel`/`gear`）后用例断言的是桩调用，而真实页面里该名字越出作用域只抛 `ReferenceError` 且被事件分发吞掉——测试全绿但功能静默失效（先例：增强历史「设置」按钮 v350 起失效，上游 v417 `__zuOpenEnhSettings` 钩子与分叉同轮修复互相收编）。harness 只注入真实作用域存在的名字；排查「点击没反应」先从 harness 删桩。配套分片作用域契约：`01-*` 等文档级壳层只有 IIFE 级名字，`panel`/`gear`/`activateSettingsSec` 等是 `spawnInstance` 闭包私有；壳层要回调实例功能走入口 DOM 钩子模式（实例侧把闭包函数挂到入口元素、壳层沿入口元素分发，先例 `chip.__zuOpenSub`/`b.__zuOpenEnhSettings`；复用旧节点每拍刷新钩子、函数体内 inactive 自卫），并对该路径加源码级断言锁防复发。v513 起被 `00-ui-*` 分片 wrapper 化的函数，其所在分片被测试整段切片求值时夹具须先 `readOverlayPart` 预拼对应 `00-ui-*` 分片。
 - **失败断言的差分炸弹**：`assert.equal`/`assert.deepStrictEqual` 失败时 Node 对两侧做全深度 `util.inspect` 再跑差分，两侧是带 `parent`/`children` 回链的 DOM 桩时输出指数膨胀（实测一条失败 120 万行、1 秒 15GB，`check_all.py` 的看门狗兜底）。DOM 桩的回链字段定义成不可枚举；节点身份断言用 `assert.ok(a === b, msg)`；存在性断言一律 `assert.ok(!el)` 或比 `querySelectorAll(...).length`，不把 Element 当 assert 实际值——桩只挂在 actual 一侧同样引爆。
 - **环境性既有失败与回归定责**：本机有一批与改动无关的既有失败（真实 Chrome 无头夹具族、gitTick/git watcher 族、POSIX 专属断言等；名单随版本演进，持久基线在 `.git/node_fork_final.txt`）。定责用**双树对照**：`git worktree add --detach` 检出改动前基线，两侧失败名单（normalize：剥时长尾巴与前缀、CRLF 归一、`sort -u`）逐一相同即非本次引入。上游新增测试落入本机既有环境红族（同文件同根因）按族归责；真实 CDP/实机前提的用例有抖动，复跑定责勿一次定红。
+- **真浏览器夹具族用哪份浏览器、跑没跑**：`tests/helpers/pill-theme-fixture.cjs` 找浏览器的顺序是环境变量 `ZUSAGE_TEST_CHROME` → macOS → Linux → `%PROGRAMFILES%\Google\Chrome\Application\chrome.exe`，**不含 Chrome Dev 目录**；正式版就装在这个标准路径上，所以不设变量时夹具静默改用正式版，全绿且无任何提示（夹具用临时 `--user-data-dir`，不碰日常配置目录，但二进制是正式版）。浏览器用途隔离的总则见用户级 AGENTS.md「浏览器用途隔离」；它在本项目落到的要求是：跑这一族、或跑全量门禁之前，先设变量再跑。
+
+  ```bash
+  ZUSAGE_TEST_CHROME="C:/Program Files/Google/Chrome Dev/Application/chrome.exe" node --test tests/<文件>.test.cjs
+  ZUSAGE_TEST_CHROME="C:/Program Files/Google/Chrome Dev/Application/chrome.exe" python -B scripts/check_all.py   # 子进程继承环境变量
+  ```
+
+  核实用的是哪份：看进程的可执行路径，或页面 `navigator.userAgent` 里的 Chrome 主版本号（以两份 `chrome.exe` 所在目录下的版本号子目录为准）。核实跑没跑：找不到浏览器时这一族经 `skipReason` 整族跳过、门禁同样照样绿，要看证据目录 `node-test.log` 里 `Chromium/Chrome not available` 的计数是否为 0。「门禁全绿」既不证明用的是对的浏览器，也不证明这一层跑过。本机实测记录在主检出根目录的 `wikis/`（不入库的本地知识，一篇一个文件；各工作树里没有这一份），上下文压缩后先读它恢复结论。
 - **VERSION 升代必红 3 例属维护锁**：`overlay-notes`/`overlay-substat`/`overlay-subagent-row` 三处以精确正则锁 `var VERSION = "vNNN";`，每升一代同步三处锁值。
 - **Windows + Git Bash 工具链陷阱**（本机实测）：Python 把 `/tmp` 解析到 `<cwd 盘>:\tmp`（临时目录给 Windows 绝对路径）；MSYS 改写 `/` 开头参数与 `git <rev>:<path>`（加 `MSYS_NO_PATHCONV=1`）；大段 heredoc 可能截断/搅坏转义、中文经 stdin 管道按 ANSI 双重编码——脚本化改中文文件走「完整新块 + 锚点单段精确替换（断言命中 1 次）+ `write_bytes`」，不用 heredoc 内联中文；`sync_plugin.py` 偶发 `WinError 1224` 原样重试一次即过；Node 一律 `ELECTRON_RUN_AS_NODE=1 "<宿主 ZCode.exe>"`（`--run-as-node` 参数会启动完整客户端）。
 - **探针必须用测试模块自己加载的那份 `zusage`**：`tests/test_incremental_perf.py` 等用 `spec_from_file_location("zusage_inc", …)` 另加载一份模块；探针脚本若自己也 `import zusage`，清缓存、数重建、看 `_INCR_STATES` 全落在另一份实例的全局状态上——「状态表是空的」「补丁没生效」都是假象。探针写 `import test_x as T; z = T.zusage`，并且时序要与被复现的用例逐步一致（漏掉一步中间刷新曾导致「上游没有缺口」的反向误判）。给补丁新写的等价性测试要尽早跑：先例是它抓出了补丁自身的漏检（建态到首次 sync 之间的翻转）。
@@ -243,6 +251,7 @@ python3 -B scripts/check_all.py   # 上面全部的一键跑法：两套测试�
 - 更新渠道由 `readChannel` 按注册来源**和市场缓存清单**共同判定：清单为 zip 源的 GitHub/GitCode 来源是 Release 渠道（ZIP、manifest、版本一致，安装后由 `verifyCommittedRelease` 复核宿主安装记录）；清单为源码路径的仓库来源判为 `market` 渠道，与本地目录来源同链，由宿主插件管理器按清单直接更新。原「市场清单必须与 Release 一致」的安装前校验门（`validateCatalog`）已按维护者决定移除，不要重新加回。不静默切换用户市场来源，不启用被禁用插件。
 
 - `--publish`/`--confirm` 是工具安全门，不是用户授权的替代。提交、推送、tag、创建 Release、渠道写入均按**当前明确授权**执行，本指南不授予持续发布权限。
+- **分支合回**：用户级 AGENTS.md「分支合回纪律」的第一道门（评审清零）在本仓不设——分支变更不要求先经代码评审智能体评到清零；压缩整理与变基合回两步照旧，合回 `clean`（本仓的集成分支）同样以当次明确指令为准。
 
 - 实际目标仓库先检查 `git remote -v`，不要混用 fork/上游；源码/渠道 branch、tag、Release 必须分别确认。
 - 本仓 remote：`origin` = neoblackxt（读写，唯一推送目标）、`upstream` = ByteRax（只读，rebase 基点）；没有上游的 `fork` 双 push URL 与 `gitcode` remote，不做 GitCode 镜像（`plugin-releases-gitcode` 与 `--gitcode-repo` 是上游流程，本仓不调用）。更新器的 GitCode Release 渠道支持随上游保留（代码在、本仓不发）。
