@@ -3418,7 +3418,9 @@
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
       '</div>' +
       settingRow('<input type="checkbox" class="zu-mascot-habitat-enable">', L("显示昼夜像素摆件", "Show day/night habitat prop"), L("在输入卡片顶缘最右侧随时间展示 11 款昼夜像素摆件（台灯、灯笼、烛火、篝火、水晶、星光罐、仙人掌、沙漏、热咖啡、书堆、黑胶唱片），单击摆件可切换款式。默认开启。", "Displays 11 time-of-day pixel habitat props on the right edge (lamp, lantern, candle, campfire, crystal, star jar, cactus, hourglass, coffee, books, vinyl). Click the prop to cycle styles. On by default.")) +
-      '</div>' +
+      /* v698：zu-pet3-root 到「动画预览」卡之后、互动设置 pane 闭合时才关——此处原先多一个 </div>，
+       * 把 root 提前关掉，后面 3483 的三连闭合随之把本分区与 .zu-settings-body 穿透弹掉，
+       * 11 个分区溢出到面板直子、布局行被压成 0 高（左侧导航塌没）。 */
       '<div class="zu-settings-card">' +
       '<div class="zu-layout-head"><strong>' + L("动画预览", "Animation preview") + '</strong></div>' +
       '<div class="pnote">' + L("点击姿态按钮预览当前配置的状态动画；可轻戳左右、4 连击挠痒痒（6 连击生气）、拖拽叠 5 层塔（≥3 层触发 Gemini 猫彩虹极光；4 连击 GLM 小智代码星光）。专属按钮只展示对应宠物效果。", "Click a pose to preview it; poke left/right, 4-click to tickle (6-click angry), drag to stack up to 5 tiers (3+ triggers the Gemini aura; 4 clicks give GLM its code sparkles). Exclusive buttons show that pet only.") + '</div>' +
@@ -3483,7 +3485,8 @@
       '</div></div></div>' +
       '<div class="zu-pet3-pane zu-pet3-paneset" data-pane="settings" id="zu-pet3-pane-settings" hidden>' +
       (typeof zuPetCenterSettingsHtml === "function" ? zuPetCenterSettingsHtml() : "") +
-      '</div></div></section>' +
+      /* v698：此处只关互动设置 pane 与 mascot 分区；原先多出的 </div> 会把 .zu-settings-body 一并穿透闭合 */
+      '</div></section>' +
       '<section class="zu-settings-section" data-sec="enhance-provider"' + secHiddenAttr("enhance-provider") + '><div class="cap">' + L("提示词增强", "Prompt enhancement") + '</div>' +
       '<div class="zu-settings-card">' +
       settingRow('<input type="checkbox" class="zu-enhance-toggle">', L("增强提示词按钮", "Prompt enhance button"), typeof mobileMode !== "undefined" && mobileMode
