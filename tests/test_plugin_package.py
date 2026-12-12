@@ -288,6 +288,25 @@ class PluginPackageTests(unittest.TestCase):
         self.assertNotIn("gh pr merge", text)
         self.assertNotIn("git push fork", text)
 
+    def test_release_skill_bumps_userscript_version_with_plugin_version(self):
+        # 油猴脚本的两个 .user.js 资产由 CI 按发布源码现建，版本号只认 src/mobile/00-meta.js 的 @version；
+        # 这一处没有版本一致类的契约测试守（两份 plugin.json 与 marketplace 条目有），版本推进提交漏递增
+        # 要到发版后验收才暴露，而资产那时已公开、不能覆盖。技能须在提交前置与发布前检查里都写明，
+        # 且检查带可执行命令——只写一句提醒不足以在发版现场拦住。
+        skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## 提交与 tag（阶段 B）\n", text)
+        stage_b = text.split("## 提交与 tag（阶段 B）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("版本推进提交改的不止三处", "src/mobile/00-meta.js", "@version", "递增到下一个空号", "没有测试守它"):
+            self.assertIn(requirement, stage_b, requirement)
+        checks = (skill / "references" / "pre-publish-checks.md").read_text(encoding="utf-8")
+        self.assertIn("## 油猴脚本 @version 递增检查\n", checks)
+        section = checks.split("## 油猴脚本 @version 递增检查\n", 1)[1].split("\n## ", 1)[0]
+        blocks = re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", section)
+        self.assertEqual(len(blocks), 1, "递增检查必须有且只有一个命令块")
+        for requirement in ('"${PREV_TAG}:src/mobile/00-meta.js"', "sort -V"):
+            self.assertIn(requirement, blocks[0], requirement)
+
     def test_release_skill_is_project_only_and_uses_root_tools(self):
         skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")

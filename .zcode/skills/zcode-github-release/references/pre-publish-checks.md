@@ -2,10 +2,10 @@
 - 本文件检查在发布 worktree 根目录执行且只读。
 
 ## 阶段 A 只读核查分工
-主 agent 改完三处 manifest 版本并完成 build/verify 后，派发 3–4 路只读 subagent（子代理 4 拆分时至多 5）；只读核查，不往发布 worktree 写任何字节。派发节奏见 SKILL.md「多 Subagent 派发策略」。
+主 agent 改完 manifest 版本与 `src/mobile/00-meta.js` 的 `@version` 并完成 build/verify 后，派发 3–4 路只读 subagent（子代理 4 拆分时至多 5）；只读核查，不往发布 worktree 写任何字节。派发节奏见 SKILL.md「多 Subagent 派发策略」。
 
 - 子代理1 运行环境纪律：PYTHONDONTWRITEBYTECODE=1 与 python3 -B，或 clone --no-hardlinks 到临时目录（克隆缺未提交版本改动，须先拷入目标文件再测）。
-- 子代理2：VERSION 台账严格递增校验、历史正式 tag 的 release_unpack.py 校验候选 ZIP、PREV_TAG..TARGET 冷文件 diff 出重启结论。
+- 子代理2：VERSION 台账严格递增校验、油猴脚本 `@version` 相对上一个正式 tag 的递增校验、历史正式 tag 的 release_unpack.py 校验候选 ZIP、PREV_TAG..TARGET 冷文件 diff 出重启结论。
 - 子代理3：按 update-log-delivery.md §1–§5 核查 plugin-release.cjs/plugin-updater.cjs/inject-main.cjs/overlay.js 的日志消费实现与测试覆盖。
 - 子代理4：按 release-notes.md 盘点 PREV_TAG..TARGET 提交/PR、核实素材真伪、产无句号白话草稿，主 agent 定稿。
 
@@ -92,3 +92,21 @@ git diff --name-only PREV_TAG..TARGET -- inject-main.cjs main-supervisor.cjs dom
 
 - 只改热文件时，对显式关闭热重载的用户同样要在相关条目补重启句，不能写「无需重启」。
 - 有输出时心里分两档：inject-main.cjs、main-supervisor.cjs、account-*.cjs 与安装链文件是真冷（所有人都要重启）；只出现热换子模块与 domain-*.cjs 时，运行中的版本已带热换／监督核的用户零重启，旧版本用户仍要重启——重启句照写。
+
+## 油猴脚本 @version 递增检查
+
+油猴脚本的两个 `.user.js` 资产由 CI 按发布源码现建（内嵌完整的桌面 overlay，内容每版都在变），版本号只认 `src/mobile/00-meta.js` 头部的 `@version`。这一处没有测试守，版本推进提交漏递增要到发版后验收才暴露，而那时资产已公开、不能覆盖——所以发布前在这里核一遍：
+
+```bash
+PREV_TAG=vX.Y.Z   # 换成上一个正式 tag
+NEWV=$(grep -m1 '@version' src/mobile/00-meta.js | awk '{print $3}')
+OLDV=$(git show "${PREV_TAG}:src/mobile/00-meta.js" | grep -m1 '@version' | awk '{print $3}')
+if [ -n "$NEWV" ] && [ -n "$OLDV" ] && [ "$NEWV" != "$OLDV" ] && [ "$(printf '%s\n%s\n' "$OLDV" "$NEWV" | sort -V | tail -1)" = "$NEWV" ]; then
+  echo "油猴脚本 @version 递增检查：$NEWV > $OLDV，通过"
+else
+  echo "油猴脚本 @version 递增检查：未通过（本版「$NEWV」，$PREV_TAG 里是「$OLDV」）"; false
+fi
+```
+
+- 未通过只有两种原因：版本推进提交漏了递增 `src/mobile/00-meta.js`，或 `PREV_TAG` 写错；先分清是哪一种，不得为了过检查随手跳号。
+- 取值变量要写成 `"${PREV_TAG}"`：它后面紧跟着 `:src/…`，不加花括号时 zsh 会把冒号后的字母当作路径修饰符吞掉（同升级链一节的 `:r`）。

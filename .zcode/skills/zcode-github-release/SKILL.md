@@ -82,7 +82,7 @@ python release_tool.py verify --repo neoblackxt/zcode-token-usage-statusbar \
 ```
 
 - Windows 上临时目录给绝对路径（`C:/Users/…/AppData/Local/Temp/…`）；Python 把 `/tmp` 解析到 `<当前盘>:\tmp`，`build` 会报 `[WinError 5] Access is denied: '\\tmp'`。
-- 按 [发布前检查](references/pre-publish-checks.md) 做 VERSION 代际检查、升级链验证（历史 tag 的解包器逐个校验新包）、重启要求判定。升级链的 tag 列表取**本仓历次 Release**（`gh release list`）里 v1.5.21 及以后的：≤v1.5.20 的在野解包器不认 v1.5.21 起的 Release 资产形态清单，对本仓之后的任何包都报 `marketplace plugin name/version/source disagrees`（v1.5.29、v1.5.31 两次实测），属已知既有限制（CLEAN_FORK.md §六），不算新红；v1.5.21 及以后有任何一版拒绝或取不到才不得发布。
+- 按 [发布前检查](references/pre-publish-checks.md) 做 VERSION 代际检查、油猴脚本 `@version` 递增检查、升级链验证（历史 tag 的解包器逐个校验新包）、重启要求判定。升级链的 tag 列表取**本仓历次 Release**（`gh release list`）里 v1.5.21 及以后的：≤v1.5.20 的在野解包器不认 v1.5.21 起的 Release 资产形态清单，对本仓之后的任何包都报 `marketplace plugin name/version/source disagrees`（v1.5.29、v1.5.31 两次实测），属已知既有限制（CLEAN_FORK.md §六），不算新红；v1.5.21 及以后有任何一版拒绝或取不到才不得发布。
 - **打包前核对分叉最高原则**（本仓特有，上游没有）：解包后的 ZIP 实物里 `hooks/prompt-submit.py` 只有 `emit("")`、`hooks/session-start.py` 不写 `additionalContext`、`overlay_install.py` 的 `run_hook` 体内没有安装/补桥/提示调用、自动行为缺省关守卫在位（八项：`plugin_auto_update`、`auto_compact_patch`、`cdp_debug_port`、`mobile_relay.enabled`、`pricing.fetch`、资源与性能中心总开关 `sysmonCfg.enabled`、`suggest_enabled`（建议下一条提示词）、轮播扩展词包远程下载（`extraFetch`）——后两项上游 v1.5.30 起缺省开；另核对两项界面缺省：像素伙伴默认全员休息、昼夜摆件默认关（2026-12-03 裁定）；资源中心那项在 `overlay.js` 里：`zuRcDefaultCfg` 返回 `enabled: false`，`zuRcRegNormalize` 的兜底是 `dflt.enabled` 而不是写死的 `true`）、随包文档不指向官方上游包。做法：`python scripts/release_fork_check.py --zip <包>`（零依赖，退出码 0/1；CI 在 `verify` 之后自动跑同一检查，`tests/test_release_fork_check.py` 用注入回归形态的变异包确认每项都拦得住）。上游新版本可能引入新的注入形态，rebase 时已按原则裁剪，发版前再核一遍实物；检查本身与 `tests/` 冲突时以 `tests/` 为准并修脚本，不放宽测试。
 
 ## 更新说明
@@ -97,7 +97,9 @@ python release_tool.py verify --repo neoblackxt/zcode-token-usage-statusbar \
 
 ## 提交与 tag（阶段 B）
 
-1. **确认前置**：`git status` 干净；两份 `.zcode-plugin/plugin.json` 与根 `marketplace.json` 的 `version` 都是 `X.Y.Z`；`marketplace.json` 的 `source.url` 指向 `vX.Y.Z` 资产、`sha256` 是 64 个 `0`（过渡态占位，`catalog_source_error` 允许）；`tests/test_plugin_contract` 等契约测试绿。
+**版本推进提交改的不止三处**：两份 `plugin.json` 的 `version`、根 `marketplace.json` 条目的 `version`／`source.url`／`source.sha256`（64 个 `0` 占位），再加 `src/mobile/00-meta.js` 头部的 `@version`（递增到下一个空号）。油猴脚本的两个 `.user.js` 资产由 CI 按发布源码现建、内嵌完整的桌面 overlay，内容每版都在变；版本号只认这个文件，没有测试守它（`plugin.json` 与 `marketplace.json` 的版本一致有契约测试守）。漏递增时油猴扩展不会提示更新，发布后验收的「`@version` 高于上一个 Release」也过不了，而那时资产已公开、不能覆盖。
+
+1. **确认前置**：`git status` 干净；两份 `.zcode-plugin/plugin.json` 与根 `marketplace.json` 的 `version` 都是 `X.Y.Z`；`marketplace.json` 的 `source.url` 指向 `vX.Y.Z` 资产、`sha256` 是 64 个 `0`（过渡态占位，`catalog_source_error` 允许）；`src/mobile/00-meta.js` 的 `@version` 高于上一个正式 tag 里的值（按 [发布前检查](references/pre-publish-checks.md)「油猴脚本 @version 递增检查」跑一遍）；`tests/test_plugin_contract` 等契约测试绿。
 2. **推分支**（单独授权）：rebase 之后本地与远端分叉，需要 `git push --force-with-lease origin clean`。授权问题里写明这是强推、覆盖远程 `clean`、本地领先多少个提交。
 3. **打 tag**（本地，不需授权）：`git tag -d vX.Y.Z`（若本地有 fetch 带来的上游同名 tag——它指向上游提交，直接推会发布错的东西）→ `git tag -a vX.Y.Z -m "vX.Y.Z：<一句话>" <本仓提交>` → **`git rev-parse 'vX.Y.Z^{commit}'` 核实指向本仓提交**。上两次都在这一步出过问题：第一次 hook 拦了整条命令导致删/打 tag 没执行、只推了上游 tag；所以删、打、核实三步一条命令内完成，核实通过后再单独推。
 4. **推 tag**（单独授权；问题里写全「会触发 CI 公开发布并向渠道分支 `plugin-releases` 与 `clean` 各追加一个提交，发布不可撤回」）：`git push origin vX.Y.Z`，然后 `git ls-remote --tags origin 'refs/tags/vX.Y.Z^{}'` 回读，确认远端 tag 指向本仓提交。
@@ -125,7 +127,7 @@ CI 成功后本地要做的只有一件：`git pull --ff-only origin clean` 拿�
   `import release_tool; release_tool.zip_members(本地包) == release_tool.zip_members(线上包)`（`zip_members` 返回 `[(成员名, 解压后的字节)]`）。上游 v1.5.24 起 ZIP 成员一律 DEFLATE-9，**压缩字节随打包机的 zlib 实现变化**（本机 Windows 与 CI 的 ubuntu 不保证相同），所以不能要求 sha256 相等——字节恰好相同更好（此时 sha256 必然一致），不同则以成员内容为准。成员内容不等说明 CI 构建的提交与本地不是同一份内容，停下查清。
 - **sha256 以线上为准**：`release-manifest.json` 资产里的 `asset.sha256` 就是实际托管那份 ZIP 的哈希，CI 写进渠道清单与 `clean` 的都是它；核对它等于 `gh release view --json assets` 里 ZIP 的 `digest`。
 - **正文**：CI 把标签注解当正文（`git tag -l --format='%(contents)'`），所以此时只有一句话。用 `gh release edit vX.Y.Z --repo neoblackxt/zcode-token-usage-statusbar --notes-file <release-notes.md>` 换成完整正文，然后回读 `--json body` 比对（只允许 CRLF 与末尾空白差异）。这是发版里唯一还需要人工写的对外内容。
-- **油猴脚本资产**：两个 `.user.js` 的头部 `@downloadURL`/`@updateURL` 是 `https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/…`，`@version` 高于上一个 Release 里的版本。下载资产核对。
+- **油猴脚本资产**：两个 `.user.js` 的头部 `@downloadURL`/`@updateURL` 是 `https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/…`，`@version` 高于上一个 Release 里的版本。下载资产核对：头部字段名后是两个空格，脚本比对用 `\s+` 匹配；`@version` 的值应等于发布提交里 `src/mobile/00-meta.js` 的值，二者不等或没递增都说明发布前检查没做。
 - **渠道与回填**：按下面两节回读。
 - 冷文件有变更时 `plugin-updater.cjs` 会给用户点亮待重启红点；这是预期行为，不需要处理。
 
