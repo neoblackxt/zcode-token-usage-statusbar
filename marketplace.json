@@ -12,7 +12,7 @@
         "source": "url",
         "type": "zip",
         "url": "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/download/v1.5.34/zcode-token-usage-statusbar-v1.5.34.zip",
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "sha256": "41c06568584184f148b1eeb7f35bc188689ec12f09fa8a96817b73ce7f593d0e",
         "path": "plugins/zcode-token-usage-statusbar",
         "stripRoot": false
       },
