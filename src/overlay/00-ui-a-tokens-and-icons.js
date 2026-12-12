@@ -234,7 +234,9 @@ var ZU_ICONS = {
   heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
   /* v694：项目行「运行中」转圈——宿主会话行转圈（animate-spin）同款 loader-circle 弧线；
    * 体内线宽覆盖先例＝grip/chat，2 在 12px 实效 ≈1px 与宿主 16px×1.5 视重相当 */
-  loaderCircle: '<path d="M21 12a9 9 0 1 1-6.219-8.56" stroke-width="2"/>'
+  loaderCircle: '<path d="M21 12a9 9 0 1 1-6.219-8.56" stroke-width="2"/>',
+  /* v699 胶囊布局卡的「在此项目后拆分」钮（lucide scissors 同款）：固定工厂产物，无用户输入 */
+  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M20 4 8.2 15.8"/><path d="M14.6 14.6 20 20"/><path d="M8.2 8.2 12 12"/>'
 };
 function zuIconBody(name) {
   return ZU_ICONS[name] || ZU_ICONS.dot;

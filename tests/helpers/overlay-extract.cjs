@@ -94,6 +94,9 @@ const NAMED_SLICES = {
    * tip-layout/tooltip-span/speed-chart 家族只切 07 分片进 VM，html() 新引用模块级助手
    * 时必须把这个切片前置拼进 helpers（zuBarSortItems is not defined 断链，62 例回归根因）。 */
   barOrderHelpers: ['  var ZU_BAR_KEYS =', '  var state = {'],
+  /* v699 胶囊布局卡引用线性图标工厂：buildPanel 切片（settings/cmdk-widen 家族）必须前置拼入，
+   * 否则 VM 沙箱里 pillSplitSettingsHtml 调 zuIcon 断链（v481 同款教训）。 */
+  iconFactory: ['var ZU_ICONS = {', 'function zuZ(level) {'],
   /* 速度格稳定占位：展示协调器（08，updateLive 尾部到 liveTipBuiltAt
    * 声明之前的全部实例级状态）与折叠段的折叠/回展循环（12，候选计算到 speedMinOn 回写）。
    * 行为测试见 overlay-speed-slot.test.cjs（协调器时间戳显式注入；折叠循环用可控 scrollWidth 桩）。 */

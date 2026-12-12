@@ -196,7 +196,7 @@
   } catch (e) { }
 
   /* ---------- 共享状态（多实例一致）：显示项/语言/上下文覆盖/最近一次数据 ---------- */
-  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", pillPos: "zusage3.pillPos", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
+  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", pillPos: "zusage3.pillPos", pillSplit: "zusage3.pillSplit", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
     quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabitat: "zusage3.mascotHabitat", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled" };
   /* 状态条排序与优先级只作用于条面八个项目，不改变工具行 Git/额度等宿主按钮。 */
   var ZU_BAR_KEYS = ["speed", "turn", "win", "today", "proj", "tools", "sub", "sysmon"];
@@ -253,6 +253,253 @@
         (ranks[p[key]] === undefined ? 1 : ranks[p[key]]);
       return { key: key, i: i, rank: rank };
     }).sort(function (a, b) { return b.rank - a.rank || b.i - a.i; });
+  }
+
+  /* ---------- clean 分叉 v699：药丸上方形态的胶囊布局（specs/pill-position.md「胶囊布局」）----------
+   * 把条面八个项目拆成 1..N 个胶囊，各自排到 ZCode 原生状态胶囊（已完成/文件变更/活动历史）
+   * 之前或之后。数据模型 zusage3.pillSplit = { v:1, marks:[键...], sides:["left"|"right"...] }：
+   * - marks 是「显示序里在这个项目之后切一刀」的键集合（胶囊边界锚在项目上，拖拽排序后边界跟着项目走；
+   *   barOrder 恒含全部八键——隐藏项也占位，marks 永不失配）；
+   * - sides[i] 是第 i 个胶囊（按显示序分出的连续段）的位置：left=原生胶囊之前、right=原生胶囊之后；
+   * - 缺省（未存偏好）marks=[] + sides=["right"] = 单胶囊排右侧 = 现状，拆分链路完全不启动。
+   * 胶囊内的项目顺序沿用 zusage3.barOrder（「状态栏项目排序与优先级」卡仍是唯一排序入口，
+   * 拆分只决定「哪些项目在哪个胶囊、胶囊在原生胶囊之前还是之后」）。 */
+  var ZU_PILL_SPLIT_SIDES = { left: 1, right: 1 };
+  var ZU_PILL_SPLIT_MAX_MARKS = 7;   /* 胶囊上限 8：八个项目每项一胶囊已是极限，再多个空胶囊无意义 */
+  /* v700：⚙ 齿轮（设置按钮）也进布局序列——gearAfter 是「齿轮排在哪个项目键之后」（""=最左、
+   * "end"=最右（缺省，=现状）；锚键所在段末尾，未拆分态不消费）。 */
+  function zuPillSplitNormalize(raw) {
+    var marks = [], seen = Object.create(null), sides = [];
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.marks)) {
+      raw.marks.forEach(function (key) {
+        /* v702：marks 支持 "gear" 特殊锚（⚙ 齿轮独立胶囊段，非项目键；最多一次） */
+        if (key === "gear") { if (!seen[key]) { seen[key] = true; marks.push(key); } return; }
+        if (ZU_BAR_KEYS.indexOf(key) >= 0 && !seen[key] && marks.length < ZU_PILL_SPLIT_MAX_MARKS) { seen[key] = true; marks.push(key); }
+      });
+    }
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.sides)) {
+      raw.sides.forEach(function (side) { sides.push(ZU_PILL_SPLIT_SIDES[side] ? side : "right"); });
+    }
+    /* sides 长度 = marks.length + 1：短的补 right（现状缺省）、长的截断（他窗旧值/手改残留） */
+    while (sides.length < marks.length + 1) sides.push("right");
+    sides.length = marks.length + 1;
+    var gearAfter = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.gearAfter : undefined;
+    /* 合法锚位：""=首段首格前、"start"=右组首段首格前、"end"=末段壳尾、项目键=该项目之后、
+     * "^键"=该项目之前（该项目所在胶囊的首位）。缺「^键」时，在胶囊里某个项目后切一刀只能把
+     * ⚙ 单独拆成一个胶囊——一次拖放冒出两把剪刀。 */
+    var gearHeadKey = typeof gearAfter === "string" && gearAfter.charAt(0) === "^" ? gearAfter.slice(1) : null;
+    if (gearAfter !== "" && gearAfter !== "start" && gearAfter !== "end" && ZU_BAR_KEYS.indexOf(gearAfter) < 0 && !(gearHeadKey && ZU_BAR_KEYS.indexOf(gearHeadKey) >= 0)) gearAfter = "end";
+    return { v: 1, marks: marks, sides: sides, gearAfter: gearAfter };
+  }
+  /* 按显示序切出胶囊：marks 里的键收拢该段（隐藏项也占位——它所属胶囊的段位不变）。
+   * 返回 [{side, keys:[...]}]，keys 拼接恒等于 order（VM 测试锁这个不变量）。 */
+  function zuPillSplitChunks(order, split) {
+    var src = zuPillSplitNormalize(split), marks = Object.create(null);
+    src.marks.forEach(function (key) { marks[key] = true; });
+    var chunks = [], cur = { side: src.sides[0] === "left" ? "left" : "right", keys: [] };
+    (Array.isArray(order) ? order : ZU_BAR_KEYS).forEach(function (key) {
+      if (ZU_BAR_KEYS.indexOf(key) < 0) return;   /* system 等固定徽标不占段：落进第一个胶囊 */
+      cur.keys.push(key);
+      if (marks[key]) { chunks.push(cur); cur = { side: "right", keys: [] }; }
+    });
+    chunks.push(cur);
+    /* v702：⚙ 齿轮独立胶囊段（marks 含 "gear"）——按 gearAfter 插段：""=最左（首段前）、
+     * "start"=最后一个左段之后（右组最前；无左段=最前）、项目键=该键所在段之后、"end"=末段之后。
+     * "start" 曾被当成「末段之后」处理，与反解/渲染两侧的「右组最前」语义互相矛盾：同一齿轮被
+     * 渲染成两行、再反解后独立段丢失（穷举排列检查抓出）。段 side 此刻尚未按 sides 回填，数左段按 src.sides。 */
+    if (marks["gear"]) {
+      var gearSegIdx = chunks.length - 1;
+      if (src.gearAfter === "") gearSegIdx = -1;
+      else if (src.gearAfter === "start") {
+        gearSegIdx = -1;
+        for (var gst = 0; gst < chunks.length; gst++) if (src.sides[gst] === "left") gearSegIdx = gst;
+      } else if (src.gearAfter !== "end") {
+        for (var gc2 = 0; gc2 < chunks.length; gc2++) {
+          if ((chunks[gc2].keys || []).indexOf(src.gearAfter) >= 0) { gearSegIdx = gc2; break; }
+        }
+      }
+      var gearSegSide = chunks[gearSegIdx] ? chunks[gearSegIdx].side : (src.sides[0] === "left" ? "left" : "right");
+      chunks.splice(gearSegIdx + 1, 0, { side: gearSegSide, keys: [], gear: true });
+    }
+    chunks.forEach(function (chunk, i) {
+      if (src.sides[i] === "left") chunk.side = "left";
+      else chunk.side = "right";
+      if (!chunk.keys.length) chunk.keys = [];   /* 空段（连续两个 mark）照常输出，拆分链路按「无格子」跳过 */
+    });
+    return chunks;
+  }
+  /* 拆分是否生效：≥2 个胶囊，或单胶囊但要求排原生胶囊之前（现状是恒排右侧，单 right 段=现状零改动）。 */
+  function zuPillSplitIsActive(chunks) {
+    if (!Array.isArray(chunks) || !chunks.length) return false;
+    return chunks.length >= 2 || chunks[0].side === "left";
+  }
+  /* ---------- v700 布局序列（排序卡的统一交互模型）----------
+   * 排序列表把「项目顺序、胶囊边界、与原生胶囊的相对位置」合成一个可拖拽序列：
+   *   [{t:"item",key},{t:"cut",after},{t:"native"},...]——cut 行是胶囊分界（剪刀），native 行是
+   * ZCode 原生状态胶囊组；native 把序列分成左右两组（之前的段排原生之前、之后的排之后）。
+   * 渲染：chunks 按视觉序展开（左段们 → native → 右段们），同组内的段间插 cut（跨 native 的
+   * 段界由 native 行自己表达，不插 cut）；缺省单 right 段 = native 在头；单 left 段 = native 在尾。
+   * 反解：order = 项目键序；marks = 每个 cut 左侧最近的项目键 ∪ native 左侧最近的项目键
+   * （native 在序列头/尾——前后无项目——时不产生锚）；sides = 非空段按段序的 side
+   * （段首项目在 native 前 → left，否则 right）。两函数互逆（round-trip 由 VM 测试锁住）；
+   * 重复边界（cut 紧邻 native 等）反解时归一折叠。 */
+  function zuPillSplitSequence(order, split) {
+    var src = zuPillSplitNormalize(split);
+    var raw = zuPillSplitChunks(order, split), lefts = [], rights = [], c;
+    for (c = 0; c < raw.length; c++) (raw[c].side === "left" ? lefts : rights).push(raw[c]);
+    var chunks = lefts.concat(rights);   /* 交错 sides 归一成左段们+右段们（视觉等价；marks 集合不变） */
+    var hasGearSeg = false;
+    for (c = 0; c < chunks.length; c++) if (chunks[c].gear) { hasGearSeg = true; break; }
+    var seq = [], gearPlaced = false, prevHas = false, prevGear = false, prevKeys = [], prevSide = "";   /* prev*：上一个有内容的段的参照 */
+    /* 第 from 段之后是否还有「带项目的 side 段」（其后只剩空段=没有胶囊可分） */
+    function laterHasKeys(from, side) {
+      for (var lh = from + 1; lh < chunks.length; lh++) {
+        if (!(chunks[lh].keys || []).length) continue;
+        if (!side || chunks[lh].side === side) return true;
+      }
+      return false;
+    }
+    function placeGear() {
+      if (gearPlaced) return;
+      seq.push({ t: "gear" });
+      gearPlaced = true;
+    }
+    for (c = 0; c < chunks.length; c++) {
+      /* 首个右段之前先出原生行（它的位置=左右分界）。齿轮段排右组最前时列表形态为「原生行 → ⚙」：
+       * 原生行已是分界，不再在两者之间发剪刀——发了会被反解当成齿轮段前界，与「⚙ 紧跟原生行且
+       * 下有剪刀」的判定互相兜底，两把剪刀怎么删都删不掉。 */
+      if (chunks[c].side === "right" && seq.every(function (r) { return r.t !== "native"; })) {
+        seq.push({ t: "native" });
+        if (src.gearAfter === "start" && !hasGearSeg) placeGear();   /* 锚定「右组最前」；gear 段模式下 gear 行由段渲染（两处都发=同一齿轮两行） */
+      }
+      /* 段前界剪刀行：每个分界只发一把。
+       * - 上一个有内容的段是项目段：同侧相邻（或本段是齿轮段）才发，锚键=该项目段末项目；
+       *   原生行夹在中间（左→右）时它本身就是分界，两侧都不发剪刀，齿轮段也不例外——
+       *   右组最前的齿轮段没有前界剪刀行。
+       * - 上一个有内容的段是齿轮段：这条分界由齿轮段的后界剪刀行（after="gear"）表达，
+       *   本段不再发——曾按「上一个项目段」参照再发一把，同一个分界两行、删一把没效果。
+       * 空段（末项目之后的遗留切点）透明：它没有胶囊可分，不发剪刀、不刷新参照。 */
+      var curKeys = chunks[c].keys || [];
+      var hasContent = !!chunks[c].gear || curKeys.length > 0;
+      var nativeBetween = chunks[c].side === "right" && prevSide === "left";
+      if (hasContent && prevHas && !prevGear && !nativeBetween && (chunks[c].gear || (curKeys.length && chunks[c].side === prevSide))) seq.push({ t: "cut", after: prevKeys[prevKeys.length - 1] });
+      if (chunks[c].gear) {
+        seq.push({ t: "gear" });   /* v702：⚙ 齿轮独立胶囊段（keys 空段，壳只装齿轮） */
+        /* 后界剪刀行（试用反馈：条面分界成功但设置列表一个剪刀都没有）：after="gear"，由反解按
+         * 「独立段后界」消化。左组末尾的齿轮段不发——它的后面紧接原生行，原生行已是分界。
+         * 紧贴原生行的那把剪刀不仅多余（一次拖放冒出两把），而且 ✕ 删它没有效果。 */
+        var nativeAfter = chunks[c].side === "left" && !laterHasKeys(c, "left");
+        if (!nativeAfter && laterHasKeys(c)) seq.push({ t: "cut", after: "gear" });
+      }
+      for (var k = 0; k < curKeys.length; k++) {
+        if (!hasGearSeg && src.gearAfter === "^" + curKeys[k]) placeGear();   /* 锚「该项目之前」=该胶囊首位 */
+        seq.push({ t: "item", key: curKeys[k] });
+        if (!hasGearSeg && src.gearAfter === curKeys[k]) placeGear();   /* gear 段模式下 gear 行由段渲染，不再嵌段内 */
+      }
+      if (hasContent) { prevHas = true; prevGear = !!chunks[c].gear; prevKeys = curKeys; prevSide = chunks[c].side; }
+    }
+    if (seq.every(function (r) { return r.t !== "native"; })) seq.push({ t: "native" });   /* 全是左段：native 兜底在尾 */
+    if (!hasGearSeg) {                                        /* gear 段模式下 gear 行已由段渲染 */
+      if (src.gearAfter === "") seq.unshift({ t: "gear" });   /* 最左（非 gear 段模式） */
+      else if (!gearPlaced) {
+        /* "end"=末段壳尾。全左布局里末段在原生胶囊左边，齿轮行须排在原生行上方（列表位置=条面位置）——
+         * 排在下方会被反解成「原生右边的独立胶囊」，列表与条面不同步。 */
+        if (src.gearAfter === "end" && seq.length >= 2 && seq[seq.length - 1].t === "native" && seq[seq.length - 2].t === "item") seq.splice(seq.length - 1, 0, { t: "gear" });
+        else placeGear();          /* 最右（缺省）；"start" 无右段可锚时兜底在尾 */
+      }
+    }
+    return seq;
+  }
+  function zuPillSplitFromSequence(seq) {
+    var rows = Array.isArray(seq) ? seq.filter(function (r) { return r && r.t; }) : [];
+    var order = [], nativeIdx = -1, gearAfter = "end", i;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].t === "item" && ZU_BAR_KEYS.indexOf(rows[i].key) >= 0) order.push(rows[i].key);
+      else if (rows[i].t === "native" && nativeIdx < 0) nativeIdx = i;
+    }
+    if (nativeIdx < 0) return { order: order, split: zuPillSplitNormalize(null) };   /* 防御：无 native 行按缺省处理 */
+    var marks = [], sides = [], lastKey = null, curSide = null;
+    /* 剪刀行预扫（只看它的下一非剪刀行）：下一行是原生行=左右分界本身（原生行已表达），无状态效果；
+     * 下一行是齿轮行=「齿轮上方的剪刀」，它只负责切开前段的项目（齿轮属于哪个胶囊由齿轮行自己判）。 */
+    var cutGearAbove = Object.create(null), cutBeforeNative = Object.create(null);
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].t !== "cut") continue;
+      for (var j3 = i + 1; j3 < rows.length; j3++) {
+        if (rows[j3].t === "cut") continue;
+        if (rows[j3].t === "gear") cutGearAbove[i] = true;
+        else if (rows[j3].t === "native") cutBeforeNative[i] = true;
+        break;
+      }
+    }
+    function closeSeg() {
+      if (lastKey === null) return;
+      sides.push(curSide);
+      curSide = null;
+      lastKey = null;
+    }
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.t === "item") {
+        lastKey = r.key;
+        if (curSide === null) curSide = i < nativeIdx ? "left" : "right";
+      } else if (r.t === "gear") {
+        /* ⚙ 和项目一样是胶囊成员：剪刀行（以及列表端点、原生行）划定胶囊，齿轮属于它行位所在的那个胶囊。
+         * 列表位置即条面位置：排在原生行上方=原生胶囊左边，下方=右边。
+         * 所在侧的端点也算界：左侧=列表头与原生行之间，右侧=原生行之后到列表尾。
+         *   两侧都被界住 → ⚙ 独立胶囊段；
+         *   只有左侧被界住 → 落在下一个项目所在胶囊的首位（本侧第一个胶囊：左侧 ""、右侧 "start"；
+         *                    否则锚 "^键"=该项目之前）；
+         *   否则 → 上一个项目之后（锚键；后面再没有项目="end"，末段壳尾）。
+         * 旧规则让「齿轮独立」另有多条判定（前有剪刀 / 紧跟原生行且下有剪刀 / 本侧无宿主胶囊），
+         * 互相兜底：删任一把剪刀另一条仍成立，剪刀弹回；又因缺「胶囊首位」锚位，在齿轮前切一刀只能
+         * 把它单独拆出去——一次拖放冒出两把剪刀（排列穷举抓出）。 */
+        var onLeft = i < nativeIdx;
+        var leftBounded = i === 0 || rows[i - 1].t === "cut" || rows[i - 1].t === "native";
+        var nextRowG = i + 1 < rows.length ? rows[i + 1] : null;
+        var rightBounded = !nextRowG || nextRowG.t === "cut" || nextRowG.t === "native";
+        var prevItemG = "", nextItemG = "", gearItemAfter = false, sameSideBefore = false;
+        for (var pg = i - 1; pg >= 0; pg--) if (rows[pg].t === "item") { prevItemG = rows[pg].key; break; }
+        for (var ga = i + 1; ga < rows.length; ga++) if (rows[ga].t === "item") { nextItemG = rows[ga].key; gearItemAfter = true; break; }
+        for (var sb = i - 1; sb >= 0; sb--) if (rows[sb].t === "item" && (sb < nativeIdx) === onLeft) { sameSideBefore = true; break; }
+        if (leftBounded && rightBounded) {
+          if (marks.indexOf("gear") < 0) marks.push("gear");
+          sides.push(onLeft ? "left" : "right");   /* 段 side 按行位，不靠 normalize 补齐猜 */
+          gearAfter = prevItemG;   /* chunks 按它把 gear 段插到对应段之后 */
+          if (!prevItemG && !onLeft) gearAfter = "start";   /* 原生行后、其前无任何项目=右组最前 */
+        } else if (leftBounded) {
+          gearAfter = sameSideBefore ? "^" + nextItemG : (onLeft ? "" : "start");
+        } else {
+          gearAfter = lastKey !== null ? lastKey : "";
+        }
+        if (!gearItemAfter) gearAfter = "end";   /* 后面再没有项目=末段壳尾 */
+      } else if (r.t === "cut" || r.t === "native") {
+        var isNative = r.t === "native";
+        var tail = isNative && rows.slice(i + 1).every(function (x) { return !x || x.t !== "item"; });   /* native 后无项目：纯尾标记 */
+        if (isNative && tail) { closeSeg(); curSide = null; continue; }
+        if (cutBeforeNative[i]) continue;   /* 原生行上方紧贴的剪刀=左右分界本身（原生行已表达），无状态效果 */
+        if (cutGearAbove[i]) {
+          /* 齿轮上方的剪刀：只切开前段的项目（齿轮属于哪个胶囊由齿轮行自己判）。齿轮之后还有项目
+           * → 记前段切点——中置齿轮段前后两个项目胶囊分属两段，左组末尾的齿轮段则由它记录左右分界
+           * （段结构只认 marks，不看原生行）；齿轮之后再没有项目 → 不记，免得在末项目后生出空段。 */
+          var gIdx = i + 1, hasItemAfterG = false;
+          while (gIdx < rows.length && rows[gIdx].t === "cut") gIdx++;
+          for (var ha = gIdx + 1; ha < rows.length; ha++) if (rows[ha].t === "item") { hasItemAfterG = true; break; }
+          if (hasItemAfterG && lastKey !== null && marks.indexOf(lastKey) < 0) marks.push(lastKey);
+          closeSeg();
+          continue;
+        }
+        /* 列表末尾的剪刀行（后面再没有项目、也不是齿轮段的前界）切不开任何东西：无状态效果。
+         * 旧逻辑把它记成「末项目之后切一刀」，生出一个没有格子的空尾段——列表里挂着一把剪刀、
+         * 条面上却什么都没有。 */
+        var itemAfterCut = false;
+        for (var ia = i + 1; ia < rows.length; ia++) if (rows[ia].t === "item") { itemAfterCut = true; break; }
+        if (!itemAfterCut) continue;
+        if (lastKey !== null && marks.indexOf(lastKey) < 0) marks.push(lastKey);
+        closeSeg();
+      }
+    }
+    if (curSide !== null) sides.push(curSide);   /* 尾段 */
+    return { order: order, split: zuPillSplitNormalize({ v: 1, marks: marks, sides: sides, gearAfter: gearAfter }) };
   }
 
   /* ---------- v356 系统状态（issue #338 / statusbar-system-status.md（git 历史））：纯展示层。
@@ -834,6 +1081,8 @@
     /* v226 默认样式水平对齐：between|start|end（均分/居左/居右），仅默认档生效；药丸恒 flex-start */
     barJust: "between",
     pillPos: "",   /* clean 分叉：药丸位置——空串=输入框下方（现状），显式 "above"=原生状态胶囊行内（opt-in） */
+    /* clean 分叉 v699：胶囊布局（药丸上方形态）——缺省单胶囊排右侧=现状，拆分链路不启动 */
+    pillSplit: { v: 1, marks: [], sides: ["right"] },
     barOrder: ZU_BAR_KEYS.slice(),
     barPriority: zuBarPriorityNormalize(null),
     /* v535：统计卡密度 compact|standard|detail，
@@ -962,7 +1211,7 @@
   function lsSet(k, v) {
     try { localStorage.setItem(k, v); } catch (e) { return; }
     if (typeof zuPlat === "undefined" || !zuPlat || !zuPlat.onDisplayPrefsChanged || displayPrefsNotifyPending) return;
-    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.pillPos && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;   /* clean 分叉：pillPos 跨窗回读同白名单 */
+    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.pillPos && k !== LS.pillSplit && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;   /* clean 分叉：pillPos/pillSplit 跨窗回读同白名单 */
     // 合并同一事件内的显示格与自动切档，loader 只回读最终落盘的显示偏好。
     displayPrefsNotifyPending = true;
     Promise.resolve().then(function () {
@@ -1069,6 +1318,7 @@
     }
     try { state.barOrder = zuBarOrderNormalize(JSON.parse(ls(LS.barOrder, "null"))); } catch (eOrder) { state.barOrder = ZU_BAR_KEYS.slice(); }
     try { state.barPriority = zuBarPriorityNormalize(JSON.parse(ls(LS.barPriority, "null"))); } catch (ePriority) { state.barPriority = zuBarPriorityNormalize(null); }
+    try { state.pillSplit = zuPillSplitNormalize(JSON.parse(ls(LS.pillSplit, "null"))); } catch (ePillSplit) { state.pillSplit = zuPillSplitNormalize(null); }
     state.density = zuDensityNormalize(ls(LS.density, ""));   // v535：读侧归一，缺键/非法=standard
     state.sysmonCfg = loadSysmonCfg();   // v356：损坏/缺字段经归一化回缺省，不重建对象引用
     state.ctxOv = ls(LS.ctxOv, "");
@@ -1174,6 +1424,8 @@
    * 配套：12 分片 storage 监听对两键做归一化回读同步）。 */
   function persistBarOrder() { lsSet(LS.barOrder, JSON.stringify(state.barOrder)); }
   function persistBarPriority() { lsSet(LS.barPriority, JSON.stringify(state.barPriority)); }
+  /* v699 胶囊布局：定向持久化（不搭全量 persist，跨窗互覆防线同 barOrder/barPriority） */
+  function persistPillSplit() { lsSet(LS.pillSplit, JSON.stringify(state.pillSplit)); }
 
   /* ---------- v535 统计卡密度 ----------
    * 唯一枚举 compact|standard|detail；缺键/非法/旧残留值回 standard（=现状零差异）。
@@ -1445,6 +1697,13 @@
   function setPillPos(pos) {
     state.pillPos = pos === "above" ? "above" : "";
     lsSet(LS.pillPos, state.pillPos);
+  }
+  /* clean 分叉 v699：胶囊布局（zusage3.pillSplit）。仅药丸+上方形态消费；track 每帧读
+   * state.pillSplit，改值下一帧生效（拆分链路签名对账自动重建/拆掉），无需逐实例通知。 */
+  function setPillSplit(next) {
+    state.pillSplit = zuPillSplitNormalize(next);
+    persistPillSplit();
+    return state.pillSplit;
   }
   var remoteCache = {};
   var remoteTodayCache = {};

@@ -550,8 +550,10 @@
      * → v694 项目行运行圈改宿主同款弧线（2026-12-08 用户实报「没有转动的动画」并附宿主转圈参考件）：活体探针实证 v578 的 1.5px border 圆弧环 transform 确实在动（键帧注册、playState running、宿主动画能力正常、活体页隐藏探针三采样值转动），但 12px 面积＋单缺口细边环的旋转肉眼不可辨——按参考件改与宿主会话行转圈完全同款：ZU_ICONS 新增 loaderCircle（lucide loader-circle，体内 stroke-width 2 覆盖＝12px 实效 ≈1px 与宿主 16px×1.5 等重，grip/chat 先例），05 分片 zuProjRunBuild 改 innerHTML=zuIcon("loaderCircle",12)（固定工厂产物无用户输入，05-market-nav 同款；typeof zuIcon 守卫＝pet-center 沙箱先例；裸 <svg 不新增，工厂是全部线性图标唯一 <svg 出口的棘轮契约保持），.zu-proj-run>svg 显式 display:block/100% 定宽高（v688 svg reset 教训）；旋转动画引用宿主自家 @keyframes spin（参考件 animate-spin 的动画源，真机 CSSOM 实证注册且活跃、与宿主改动同进退），zuProjRunSpin 键帧与 prefers-reduced-motion 守卫退役（宿主 animate-spin 无守卫，守卫会复现「圈停宿主转」异貌）；颜色改 color: Token 链喂 currentColor（Token→宿主变量→字面量回退链字符串不变）。回归：tests/overlay-project-running-spinner.test.cjs 源码契约钉（spin 键帧引用、旧键帧与守卫零残留、00 注册 loaderCircle、05 zuIcon 调用、svg display:block 钉）；四处 VERSION 钉随批顺延 v694（overlay-notes 两处/market-chip/subagent-row/substat，subagent-row 与 substat 读构建产物须 rebuild）＋task-background-running 的 loaderCircle 摘除钉改复辟钉。inject-main、快照协议、Python 零改动。编 v694：原编 v691/v692/v693 三度被并行批（#795/#796/#797）抢先落库，按合入顺序顺延
      * → v696 速度格并行数角标削顶修复（2026-12-08 用户实报截图「子上面的数量，超出顶部被裁剪了」）：v683 的 .zu-si-cnt top:-4px 在真机削顶 2px（根因与修法见上方 v683 注释块内的 v696 注记；无头 Chrome 按产物原样 CSS 量矩形复测：旧值两档字号均精确复现 badgeTop 1<cellTop 3 的 2px 削顶、新值 badgeTop 5=内容盒顶 0 削顶；当年 v683 夹具放行疑因图标按 16px 固定尺寸假设）；.zu-si-cnt CSS 原文锁随改（tests/overlay-speed-slot）。编 v696：原编 v686（基线 514c86ab=v685 之后下一个空位），推送前 fork/main 已落 v686 鸣谢与支持批与 v687~v694 各线，v695 在途（性能 P1 与 #805），按合入顺序顺延取 v696
      * → v697 联系与支持弹窗短视口内滚（每日巡检 WDA-131，上轮记录 W9-1；2026-12-08）：壳 .zu-mp-modal 的 max-height:76vh 只约束内容盒（content-box），内容高过它时先溢进下内边距、再画出圆角框外——隔离 Chromium 实测 800×400 两张艺术码卡的说明与「查看支持者名单」行落在壳外 72px（#786 加 supnav 行后更易触发；v652 注释与 specs/contact-support.md 写的「短屏靠壳 max-height 内滚」在实现里并不成立）。只给 .zu-cs-overview 加内滚不够：壳仍按 76vh 截，800×500 这种原先装得下的高度会多出一条滚动条、二维码底部被裁约 17px（实测）；所以高度帽一并改成 calc(100vh - 74px)——按视口留 16px 上下边，壳是 content-box，帽要连 40px 内边距与 2px 边框一起扣（只减 32px 时壳会比视口高出 10px，实测 800×400 顶部到 −12.5px）；内容装得下时与原先一样不滚，装不下才由 .zu-cs-overview{min-height:0;overflow-y:auto} 内滚（.zu-sup-body 同款做法）；宽度断点、卡片与颜色规则零改动。回归：tests/overlay-contact-support.test.cjs 源码契约钉（高度帽与内滚规则在位、后续规则不改写 overflow）；四处 VERSION 钉随批顺延 v697（overlay-notes/market-chip/subagent-row/substat，后两者读构建产物须 rebuild）。编 v697：原编 v695，#808 先落库取 v696，按合入顺序顺延
+     * → v699 药丸上方形态的胶囊布局（specs/pill-position.md「胶囊布局」）：条面项目可拆成 1..N 个胶囊、各排 ZCode 原生状态胶囊（已完成/文件变更/活动历史）之前或之后——数据模型 zusage3.pillSplit（marks=显示序里「在此项目之后切一刀」的键集、sides=各段 left/right；缺省单段 right=现状零改动），胶囊内项目顺序沿用 barOrder（排序卡仍是唯一排序入口）。渲染是槽/条/主区三层 display:contents 透明化＋胶囊壳 .zu-pillpos-grp 成行 flex 子项（CSS order：原生胶囊恒 0 不动、左段负值右段正值），DOM 序不变故 08 的 tips 下标对账保持；拆分态跳过测量拍与速度档位（槽无盒、条宽是假 0），折行交给原生行 flex-wrap；签名对账（段结构+格子键序+壳存活）变了才重建。⚙「状态条显示」新增胶囊布局卡（独立卡根防 refreshLayoutEditor 误换；项目行尾 ✂ 切边界、胶囊头位置单选与并回钮）。00：zuPillSplitNormalize/zuPillSplitChunks/zuPillSplitIsActive 纯函数＋setPillSplit/persistPillSplit＋lsSet 白名单；05：Apply/Tick/AfterRender/Teardown＋tick 拆分态跳测量＋detach 先拆壳；08 渲染后同拍重挂；12 track 每帧对账＋bar display contents 对账＋applyBarTheme 块显隐；09 事件委托与整卡刷新。回归：tests/overlay-pill-split.test.cjs（VM 契约）＋tests/overlay-pill-split-browser.test.cjs（真浏览器，红绿双证）。编 v699：v698 已被设置面板塌陷修复（a42a7d15，注释标记，未升 var）占用，顺延
+     * → v700 胶囊布局交互重做＋⚙ 齿轮入列＋真机试用缺陷修复批（specs/pill-position.md「胶囊布局」）：①交互重做（用户裁定：独立胶囊布局卡要人在「顺序」与「边界」两卡间来回跳，不符合操作逻辑）——「状态栏项目排序与优先级」卡成为唯一布局编辑器：排序卡改序列驱动（00 分片 zuPillSplitSequence/zuPillSplitFromSequence 互逆纯函数，round-trip VM 锁），三类行＋两源——项目行（既有五列 Grid）、胶囊分界行（剪刀+虚线，可拖拽/✕ 并回）、原生胶囊行（ZCode 已完成/文件变更/活动历史，可拖拽=左右分组分界：之前段排原生之前、之后段排之后；缺省单 right 段=native 行在列表头）、卡头剪刀源（.zu-layout-cutsrc，拖到行上=该行后切开——缺省无分界行，从零切第一刀靠它）、⚙ 齿轮行（gearAfter 锚键入 pillSplit 数据模型：""=最左/键=锚段尾/end=最右缺省）；↑↓ 在序列上交换相邻行（项目↔cut=边界移动、项目↔native=改分组）；排序卡「重置」一并还原胶囊布局；跨窗回填比对整条序列 id 串；交错 sides 渲染时归一为左段们+右段们（视觉等价）。②真机试用缺陷⑳修复：齿轮曾收进末壳——壳住 main 子树被数据泵 innerHTML 整体重写连齿轮抹掉（持久节点不得住数据驱动区），齿轮留 bar 原地、内联 order=gearAfter 锚段 order+0.5、拆分态胶囊观感纯 CSS、倒回/分发双防线、签名追加 gearAfter（拖齿轮只变 gearAfter 不变段结构——签名不带就不重挂）。③切片沙箱断链修复：overlay-extract 注册 iconFactory 命名切片（var ZU_ICONS 起），settings/cmdk-widen/sysmon 三族 buildPanel/syncPanel 切片前置拼入（v481 同款教训）。回归：overlay-pill-split.test.cjs（VM 契约 11 例含序列 round-trip/交错归一/gear 锚）＋overlay-pill-split-browser.test.cjs（真浏览器 5 例：合成 DnD 拖剪刀/native 行移位重括号/齿轮锚/数据泵重建幸存/退下方整链还原）。编 v700：v699 同批真机试用后修正，顺延
      */
-    var VERSION = "v697";
+    var VERSION = "v700";
     /* issue #55：这三个 var 必须先于下方 buildPanel() 的调用完成赋值——var 只提升声明不提升
      * 赋值，而 buildPanel → syncUpdate 首轮执行就会读它们（赋值语句曾排在调用点之后，
      * v1.5.2 首轮读到 undefined 抛 TypeError 拖垮实例创建）。配套函数是声明有提升，留在原位。 */
@@ -669,6 +671,9 @@
       ".zu-settings .zu-layout-row[draggable='true']{cursor:grab}.zu-settings .zu-layout-row[draggable='true']:active{cursor:grabbing}" +
       ".zu-settings .zu-layout-row:hover .zu-layout-grip{color:var(--zu-ui-c-text,var(--color-foreground,#ccc))}" +
       ".zu-settings .zu-layout-row.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.07)))}" +
+      /* v701：三类新行（分界/原生胶囊/设置按钮）的拖拽落点高亮——原规则只匹配 .zu-layout-row，
+       * 拖到原生胶囊行上无任何提示（用户试用反馈）。 */
+      ".zu-settings .zu-layout-cutrow.zu-drag-over,.zu-settings .zu-layout-nativerow.zu-drag-over,.zu-settings .zu-layout-gearrow.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));border-style:solid;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 8%,transparent)}" +
       ".zu-settings .zu-layout-grip{grid-column:1;grid-row:1;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#888));flex:0 0 10px;user-select:none}.zu-settings .zu-layout-grip svg{display:block;width:10px;height:16px}" +
       /* 信息组（ico+名称+说明一个整体）：显式逐属性压制通用 label/label>span 规则 */
       ".zu-settings .zu-layout-info{grid-column:2;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0;min-height:0;padding:0;margin:0;border-radius:0;cursor:pointer}" +
@@ -713,6 +718,30 @@
       ".zu-settings .zu-layout-prio{grid-column:2;grid-row:2;justify-self:start}" +
       ".zu-settings .zu-layout-actions{grid-column:3/6;grid-row:2;justify-self:end}" +
       "}" +
+      /* v700 排序卡内的胶囊分界行（剪刀可拖入）与原生胶囊行（交互重做：独立胶囊布局卡退役）。
+       * cut 行是细行（grip + 剪刀 + 虚线 + 标签 + ✕/↑↓）；native 行复用排序行的 Grid 五列
+       * （手柄 + 信息组 + ↑↓，无开关/优先级——宿主控件）。 */
+      ".zu-settings .zu-layout-cutrow{display:flex;align-items:center;gap:8px;min-height:30px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 28%,transparent);border-radius:8px;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 5%,transparent)}" +
+      ".zu-settings .zu-layout-cutrow .zu-layout-grip{flex:0 0 10px}" +
+      ".zu-settings .zu-layout-cutline{display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff))}" +
+      ".zu-settings .zu-layout-cutline svg{display:block;width:12px;height:12px;flex:0 0 auto}" +
+      ".zu-settings .zu-layout-cutdash{flex:1 1 auto;min-width:24px;border-top:1px dashed color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 55%,transparent)}" +
+      ".zu-settings .zu-layout-cutlabel{flex:0 0 auto;font-size:calc(var(--ui-font-size,14px) - 3px);white-space:nowrap}" +
+      ".zu-settings .zu-layout-cutrow .zu-layout-actions{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px}" +
+      ".zu-settings .zu-layout-nativerow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:10px;align-items:center;min-height:44px;padding:5px 8px;border:1px dashed color-mix(in srgb,var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14))) 90%,transparent);border-radius:8px}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-grip{grid-column:1;grid-row:1}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-info{grid-column:2;grid-row:1;cursor:grab}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-actions{grid-column:3;grid-row:1;display:inline-flex;align-items:center;gap:4px}" +
+      ".zu-settings .zu-layout-gearrow{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:10px;align-items:center;min-height:44px;padding:5px 8px;border:1px solid color-mix(in srgb,var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14))) 90%,transparent);border-radius:8px}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-grip{grid-column:1;grid-row:1}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-info{grid-column:2;grid-row:1;cursor:grab}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-fixed{grid-column:3;grid-row:1}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-actions{grid-column:4;grid-row:1;display:inline-flex;align-items:center;gap:4px}" +
+      /* v700：卡头的剪刀源（从零切第一刀的入口——拖到列表两行之间即产生分界行；缺省列表无分界行） */
+      ".zu-settings .zu-layout-cutsrc{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:8px;border:1px dashed color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 45%,transparent);border-radius:7px;color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:grab}" +
+      ".zu-settings .zu-layout-cutsrc:active{cursor:grabbing}" +
+      ".zu-settings .zu-layout-cutsrc svg{display:block;width:13px;height:13px;flex:0 0 auto}" +
+      ".zu-settings .zu-layout-cutsrc:focus-visible{outline:2px solid var(--zu-ui-c-focus,var(--color-input-border-focused,var(--color-brand,#57c8ff)));outline-offset:2px}" +
       /* v226 水平对齐（仅默认档挂类）：居左直接改 justify；居右不用字面 flex-end——LTR 下 start 侧
        * 溢出不可滚动也不计入 scrollWidth，收缩检测会失效、左格无声硬裁、.zu-clip 渐隐错边；改用首格
        * margin-left:auto 吸收自由空间等效右聚拢，溢出时 auto 归零、内容右向溢出，收缩/渐隐兜底不变 */
@@ -1962,6 +1991,27 @@
       ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.sep{margin-left:2px;margin-right:2px}" +
       ".zusage-root.zu-pill.zu-pillpos-compact .zu-gear{padding-left:4px;padding-right:4px}" +
       ".zu-pillpos-slot:not(:has(>.zusage-root)),.zu-pillpos-slot:has(>.zusage-root[style*=\"display: none\"]){display:none}" +
+      /* clean 分叉 v699：胶囊布局（specs/pill-position.md「胶囊布局」）——拆分激活时槽/条/主区三层
+       * display:contents（05 分片内联写入）让出自己的盒子，胶囊壳成为原生行的直接 flex 子项：
+       * CSS order 决定与原生胶囊的相对位置（原生胶囊 order 恒 0 不动；左段负值、右段正值），
+       * 原生行的 flex-wrap 承担折行（壳整体换行）。壳观感镜像 .zusage-root.zu-pill 的胶囊面
+       * （同一组 --zu-pill-* 设计变量）；「.zu-main>.it」直接子选择器对壳内格子失效的少数几条
+       * 在下面逐条补齐（flex 基线/速度格宽与边距/极窄档），不复制窄宽与折叠规则——拆分模式
+       * 跳过测量拍，折叠链只属于 default 档。 */
+      ".zu-pillpos-grp{display:flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;" +
+      "min-height:32px;padding:2px 6px;box-sizing:border-box;" +   /* 32=原生胶囊高（宿主事实，specs 本文件「宿主事实」节）；原胶囊高由 26px 齿轮撑出，无齿轮的壳不补齐会矮一档 */
+      "background:var(--zu-pill-bg,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))));" +
+      "border-width:var(--zu-pill-border-width,1px);border-style:var(--zu-pill-border-style,solid);" +
+      "border-color:var(--zu-pill-border-color,var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent))));" +
+      "border-radius:var(--zu-pill-radius,12px)}" +
+      ".zu-pillpos-grp>.it{flex:0 0 auto}" +
+      ".zu-pillpos-grp>.it.zu-speed{box-sizing:border-box;width:6.6em;overflow:hidden}" +
+      ".zu-pillpos-grp>.it.zu-speed:not([data-zu-speed-min='1']){padding-right:0}" +
+      ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed{margin-right:7px}" +
+      ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed:last-child{margin-right:0}" +   /* 速度格收壳尾：条面 7px 右边距在胶囊缘是死空隙 */
+      ".zu-pillpos-grp>.it.zu-speed[data-zu-speed-min='1']{width:2.75em}" +
+      ".zu-pillpos-grp>.sep{width:1px;height:15px;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.09)));flex:0 0 auto;margin:0 3px}" +   /* .sep 基础规则的壳内副本（基础规则本就是类选择器，此处仅保险） */
+      ".zu-main>.sep[data-zu-grp-cut]{display:none}" +   /* 段界/收尾分隔线：壳间自有行距，壳缘不再画线 */
       ".zu-settings .zu-settings-detail .pnote{font-size:calc(var(--ui-font-size,14px) - 2px)}" +
       /* v523 致谢卡片（借鉴 obsidian-prism 的信息架构，独立实现）：两列自适应网格、卡片两行、右上 ↗；
        * 颜色一律经语义 Token，避免 UI 一致性棘轮新增违规。 */
@@ -3136,6 +3186,14 @@
         ["zhipu-intl", "Z.ai (GLM)", "https://api.z.ai/api/coding/paas/v4", "openai-chat-completions"]] }
     ];
 
+    /* v700 排序卡＝统一布局编辑器（specs/pill-position.md「胶囊布局」交互重做）：序列模型
+     * （00 分片 zuPillSplitSequence）驱动三类行——
+     *   item 行：现有五列 Grid（手柄/信息/开关/优先级/↑↓），拖拽=排序；
+     *   cut 行：剪刀+虚线的胶囊分界（可拖拽移动、✕ 删除），拖到两行之间即切开胶囊；
+     *   native 行：ZCode 原生状态胶囊组（已完成/文件变更/活动历史），可拖拽——它的位置就是
+     * 「左右分组」的分界（在它之前的段排原生之前、之后的排之后），单 right 段（现状）时在列表头。
+     * ↑↓ 在序列上交换相邻行（项目↔cut=边界移动、项目↔native=改分组）。旧的独立「胶囊布局」卡
+     * 退役（pillSplitSettingsHtml 删除）：顺序、边界、相对位置本来就该在一个列表里表达。 */
     function barOrderSettingsHtml() {
       /* 行说明沿用旧六条 settingRow 文案（v352 迁移，不丢失）；图标与条面各格同 path
        * （07 分片 it(ico(...)) 处，两处需同步改）。格名走 00 分片 ZU_BAR_TITLES 共享表。 */
@@ -3159,15 +3217,82 @@
           sub: '<circle cx="5" cy="5" r="3"/><circle cx="19" cy="8" r="3"/><circle cx="5" cy="19" r="3"/><path d="M5 8v8m0-4h9a5 5 0 0 0 5-1"/>',
           sysmon: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M9 21h6m-3-4v4"/>'   // v356：与条面 sysmon 格/0 分片 SYSMON_ICONS.monitor 同 path
         };
-      var result = '<div class="zu-layout-card">' +
-        '<div class="zu-layout-head"><strong>' + L("状态栏项目排序与优先级", "Item order & priority") + '</strong>' +
-        '<button type="button" class="zu-layout-reset" title="' + L("仅还原显示顺序与优先级，不影响显示开关等其它设置", "Restores item order and priority only; display toggles are not touched") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>' + L("重置", "Reset") + '</button></div>' +
-        '<div class="zu-layout-note">' + L("拖拽排序；空间不足时优先折叠低优先级项目，仍可通过「···」查看；也可用 ↑↓ 键盘排序。", "Drag to reorder; when space runs short, lower-priority items fold first and stay reachable under More. Arrow buttons sort with the keyboard too.") + '</div>' +
-        '<div class="zu-layout-list" role="list">';
+      /* 卡签名（顺序+胶囊布局序列）：跨窗回填按它判断要不要整卡重建（09 分片 syncPanel） */
       var order = Array.isArray(state.barOrder) ? state.barOrder : Object.keys(ZU_BAR_TITLES);
       var priorities = state.barPriority || {};
-      order.forEach(function (key, i) {
-        if (key === "sysmon" && typeof supportsFeature === "function" && !supportsFeature("systemStatus")) return;
+      var seq = zuPillSplitSequence(order, state.pillSplit);
+      var showKeys = state.show || {};
+      function sysmonVisible(key) { return key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus"); }
+      var visible = seq.filter(function (r) { return r.t !== "item" || sysmonVisible(r.key); });
+      /* 序列 id 串即卡签名：与 09 分片 zuLayoutSeqIdOf 同口径。gear 行必须记成 "gear"——
+       * 曾并入 "native"，⚙ 与原生行相邻互换时签名不变、卡片不重建，列表停在旧位置。 */
+      var sigRows = visible.map(function (r) {
+        return r.t === "item" ? r.key : (r.t === "cut" ? "cut:" + (r.after || "") : r.t === "gear" ? "gear" : "native");
+      }).join("|");
+      var cardSig = JSON.stringify(priorities) + "|" + sigRows;
+      var gripSvg = '<span class="zu-layout-grip" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">' +
+          '<circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/>' +
+          '<circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/>' +
+          '<circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></span>';
+      var shiftSvg = function (dir, label, disabled) {
+        return '<button type="button" class="zu-layout-action" data-zu-shift="' + dir + '" aria-label="' + label + '"' + (disabled ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          (dir < 0 ? '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>' : '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>') + '</svg></button>';
+      };
+      /* ↑↓ 可用性与 09 分片的挪动同一判定（zuLayoutMoveSeq）：不在端点、但目标位是「透明行」
+       * 且无处再顺移时，按了状态不变、列表弹回原位——这种按钮直接禁用，不出「能按但没反应」
+       * 的死按钮（排列穷举：只按端点判禁用时，4104 个可按按钮里有 300 个按了没效果，全是剪刀行）。 */
+      var shiftDead = function (si, dir) {
+        var to = si + dir;
+        if (to < 0 || to >= visible.length) return true;
+        if (typeof zuLayoutMoveSeq !== "function") return false;
+        try { return !zuLayoutMoveSeq(visible, si, to); } catch (eSD) { return false; }
+      };
+      var result = '<div class="zu-layout-card" data-zu-sig="' + cardSig.replace(/"/g, "&quot;") + '">' +
+        '<div class="zu-layout-head"><strong>' + L("状态栏项目排序与优先级", "Item order & priority") + '</strong>' +
+        '<span class="zu-layout-cutsrc" draggable="true" data-zu-seq-id="newcut" title="' + L("拖到两行之间，在那里切开胶囊", "Drag between two rows to split a capsule there") + '">' + zuIcon("scissors", 13) + '<span>' + L("胶囊分界", "Capsule boundary") + '</span></span>' +
+        '<button type="button" class="zu-layout-reset" title="' + L("还原显示顺序、优先级与胶囊布局，不影响显示开关等其它设置", "Restores item order, priority and capsule layout; display toggles are not touched") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>' + L("重置", "Reset") + '</button></div>' +
+        '<div class="zu-layout-note">' + L("拖拽排序；把剪刀行拖到两行之间即可把状态条项目拆成多个胶囊；拖动「ZCode 原生胶囊」行决定你的胶囊排在它之前还是之后；空间不足时优先折叠低优先级项目，仍可通过「···」查看；也可用 ↑↓ 键盘排序。", "Drag to reorder. Drag the scissors row between two rows to split the status bar into capsules. Drag the ZCode native capsules row to decide whether your capsules go before or after it. When space runs short, lower-priority items fold first and stay reachable under More. Arrow buttons sort with the keyboard too.") + '</div>' +
+        '<div class="zu-layout-list" role="list">';
+      visible.forEach(function (row, si) {
+        if (row.t === "cut") {
+          result += '<div class="zu-layout-cutrow" role="listitem" draggable="true" data-zu-cut-after="' + (row.after || "") + '" data-zu-seq-id="cut:' + (row.after || "") + '">' +
+            gripSvg +
+            '<span class="zu-layout-cutline">' + zuIcon("scissors", 12) +
+            '<span class="zu-layout-cutdash" aria-hidden="true"></span>' +
+            '<span class="zu-layout-cutlabel">' + L("胶囊分界", "Capsule boundary") + '</span></span>' +
+            '<span class="zu-layout-actions">' +
+            '<button type="button" class="zu-layout-action" data-zu-cut-del="1" aria-label="' + L("删除这条胶囊分界", "Remove this capsule boundary") + '" title="' + L("删除分界（两侧胶囊并回一个）", "Remove the boundary (the two capsules merge back into one)") + '">' + zuIcon("x", 12) + '</button>' +
+            shiftSvg(-1, L("上移胶囊分界", "Move the boundary up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移胶囊分界", "Move the boundary down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        if (row.t === "native") {
+          result += '<div class="zu-layout-nativerow" role="listitem" draggable="true" data-zu-native="1" data-zu-seq-id="native">' +
+            gripSvg +
+            '<div class="zu-layout-info" title="' + L("ZCode 原生状态胶囊：已完成、文件变更、活动历史。拖动这一行，决定你的胶囊排在它们之前还是之后。", "ZCode's native status capsules: Completed, Files changed, Activity history. Drag this row to decide whether your capsules go before or after them.") + '">' +
+            '<span class="zu-layout-ico" aria-hidden="true">' + zuIcon("blocks", 16) + '</span>' +
+            '<span class="zu-layout-name"><b>' + L("ZCode 原生胶囊", "ZCode native capsules") + '</b><small>' + L("已完成 / 文件变更 / 活动历史——拖动本行决定胶囊排它之前还是之后", "Completed / Files changed / Activity history — drag this row to place capsules before or after it") + '</small></span></div>' +
+            '<span class="zu-layout-actions">' +
+            shiftSvg(-1, L("上移原生胶囊行", "Move the native capsules row up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移原生胶囊行", "Move the native capsules row down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        if (row.t === "gear") {
+          result += '<div class="zu-layout-gearrow" role="listitem" draggable="true" data-zu-seq-id="gear">' +
+            gripSvg +
+            '<div class="zu-layout-info" title="' + L("状态条的 ⚙ 设置按钮。拖动这一行，决定它紧跟在哪个胶囊后面。", "The status bar's gear (settings) button. Drag this row to decide which capsule it follows.") + '">' +
+            '<span class="zu-layout-ico" aria-hidden="true">' + zuIcon("settings", 16) + '</span>' +
+            '<span class="zu-layout-name"><b>' + L("设置按钮", "Settings button") + '</b><small>' + L("状态条的 ⚙——拖动本行决定它紧跟哪个胶囊", "The status bar's gear — drag this row to choose the capsule it follows") + '</small></span></div>' +
+            '<span class="zu-layout-fixed" title="' + L("永远显示：⚙ 是设置入口，不参与折叠", "Always shown: the gear is the settings entry and never folds") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>' + L("固定", "Fixed") + '</span>' +
+            '<span class="zu-layout-actions">' +
+            shiftSvg(-1, L("上移设置按钮行", "Move the settings button row up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移设置按钮行", "Move the settings button row down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        var key = row.key;
         var t = ZU_BAR_TITLES[key] || [key, key];
         var title = L(t[0], t[1]);
         var d = descs[key] || ["", ""];
@@ -3175,11 +3300,8 @@
         /* v359 五区 Grid：手柄|信息组(图标+名称+说明)|显示开关或固定徽标|优先级|上下排序。
          * 名称区 label 经 for/id 与开关显式关联（点名称即切换，id 带 slot 保多实例唯一）；
          * speed 行信息组用 div（无可关联开关），固定语义收进徽标 title。 */
-        result += '<div class="zu-layout-row" role="listitem" draggable="true" data-zu-layout-key="' + key + '">' +
-          '<span class="zu-layout-grip" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">' +
-          '<circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/>' +
-          '<circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/>' +
-          '<circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></span>' +
+        result += '<div class="zu-layout-row" role="listitem" draggable="true" data-zu-layout-key="' + key + '" data-zu-seq-id="' + key + '">' +
+          gripSvg +
           (key === "speed"
             ? '<div class="zu-layout-info" title="' + title + L("：", ": ") + L(d[0], d[1]) + '">'
             : '<label class="zu-layout-info" for="zu-show-' + slot + '-' + key + '" title="' + title + L("：", ": ") + L(d[0], d[1]) + '">') +
@@ -3187,7 +3309,7 @@
           '<span class="zu-layout-name"><b>' + title + '</b><small>' + L(d[0], d[1]) + '</small></span></' + (key === "speed" ? "div" : "label") + '>' +
           (key === "speed"
             ? '<span class="zu-layout-fixed" title="' + L("始终显示：有有效速度数据即保留，空间不足时最后折叠", "Always shown: kept whenever a live speed sample exists; folded last when space runs out") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>' + L("固定", "Fixed") + '</span>'
-            : '<input type="checkbox" id="zu-show-' + slot + '-' + key + '" class="zu-layout-vis" data-k="' + key + '"' + (state.show[key] ? ' checked' : '') + ' aria-label="' + title + '">') +
+            : '<input type="checkbox" id="zu-show-' + slot + '-' + key + '" class="zu-layout-vis" data-k="' + key + '"' + (showKeys[key] ? ' checked' : '') + ' aria-label="' + title + '">') +
           '<span class="zu-layout-prio" role="radiogroup" data-zu-priority="' + key + '" aria-label="' + title + L(" 优先级", " priority") + '">' +
           [["high", L("高", "High")], ["normal", L("普通", "Normal")], ["low", L("低", "Low")]].map(function (opt) {
             return '<label><input type="radio" name="zu-prio-' + slot + '-' + key + '" value="' + opt[0] + '"' +
@@ -3195,10 +3317,9 @@
               '><span>' + opt[1] + '</span></label>';
           }).join("") + '</span>' +
           '<span class="zu-layout-actions">' +
-          '<button type="button" class="zu-layout-action" data-zu-shift="-1" aria-label="' +
-          L("上移 ", "Move up ") + title + '"' + (i === 0 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>' +
-          '<button type="button" class="zu-layout-action" data-zu-shift="1" aria-label="' +
-          L("下移 ", "Move down ") + title + '"' + (i === order.length - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></button></span>' +
+          shiftSvg(-1, L("上移 ", "Move up ") + title, shiftDead(si, -1)) +
+          shiftSvg(1, L("下移 ", "Move down ") + title, shiftDead(si, 1)) +
+          '</span>' +
           '</div>';
       });
       return result + '</div></div>';
@@ -3317,7 +3438,7 @@
       '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("药丸位置", "Pill position") + '">' +
       '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos !== "above" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label>' +
       '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos === "above" ? " checked" : "") + '><span>' + L("输入框上方", "Above the composer") + '</span></label></div>' +
-      '<div class="pnote">' + L("仅药丸样式生效：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）右侧，与原生胶囊同一条线、作为一组整体居中；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history), on the same line to the right of the native capsules, the group centred as a whole; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
+      '<div class="pnote">' + L("仅药丸样式生效：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）上（v700 起可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history) — from v700 the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
       barOrderSettingsHtml() +
       ((typeof supportsFeature !== "function" || supportsFeature("systemStatus")) ? sysmonSettingsHtml() : "") +
       settingRow('<input type="checkbox" data-k="subRate">', L("子代理行内速率", "Sub-agent row rate"), L("在会话流的 Agent 工具行内实时显示各子代理 tok/s（运行期估算，完成后切换为真实平均速率；悬停看明细）。默认开启。", "Shows each sub-agent's live tok/s inside its Agent tool row (running estimate, actual average after completion; hover for details). On by default.")) +

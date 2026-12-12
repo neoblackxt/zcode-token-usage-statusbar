@@ -1335,7 +1335,10 @@
         /* v177：让位抑制期间不得复显——dedupBars 只在 heavy（600ms）里锁 dupSuppress，
          * track 每帧无条件复显会把抑制打穿（首帧隐藏、次帧复显，此后 heavy 因已锁不再隐藏
          * = 双条永久并存，Windows 最小化/还原场景失效）。复显在 heavy 解除抑制后的下一帧发生。 */
-        if (!dupSuppress && curDisplay !== "flex") { bar.style.display = "flex"; curDisplay = "flex"; }
+        /* v699 胶囊布局：拆分态条内联 display:contents（05 分片 Apply 同拍也写），本帧对账按
+         * 当前拆分态收敛——不感知 contents 的话，curDisplay 停在 contents 时这行会逐帧写回 flex 打架。 */
+        var wantDisp = zuPillSplitIsApplied(bar) ? "contents" : "flex";
+        if (!dupSuppress && curDisplay !== wantDisp) { bar.style.display = wantDisp; curDisplay = wantDisp; }
         /* clean 分叉：药丸位置＝输入框上方（zusage3.pillPos 显式 "above" 才生效，opt-in）。条挂进
          * 原生状态胶囊行的槽里（05-pill-position 分片）：文档流内布局，跳过下方 fixed 几何/让位带/
          * 裁剪；稳态帧只剩「槽是否仍是行内末子节点」的指针读取，几何测量走 500ms 节流拍
@@ -1353,6 +1356,10 @@
            * 真机实测教训：两形态交替的一拍里下方裁剪可能被写成整幅，而上方形态不再重写它，
            * 对话与输入框会一起消失——这里保证下一帧即还原（10 分片的整幅护栏是第二道防线）。 */
           syncPillClip(null);
+          /* v699 胶囊布局每帧对账：算段 → 签名比对 → 重建/拆除（稳态帧只做指针读）。
+           * 拆分态下 05 分片的 Tick 已跳过测量拍（槽透明化无盒可量）；退回下方时 zuPillPosTick
+           * → zuPillPosDetach 内部先拆壳还原，这里不用补拆。 */
+          zuPillSplitTick(bar, main, state.barOrder, state.pillSplit);
         } else if (pillAboveActive) {
           pillAboveActive = false;   /* 退回下方：槽已被 Tick 摘除并还原 fixed 基线，几何下一帧重写 */
         }
@@ -1426,6 +1433,31 @@
         } else if (cardMode) {
           trackOvPending = true;   // 本帧欠账：一次性宽度信号不因节流丢失（轻量帧不读显隐）
         }
+        /* v701：⚙ 齿轮监听委托（bar 持久节点——胶囊布局拆分态下齿轮随段壳被数据泵重建，节点会换）。
+         * 闭包函数经 bar 入口钩子（09 分片挂载）跨分片调用；gear 的 click 直挂（09）以 stopPropagation
+         * 挡住本委托，原节点不双触发；重建节点无直挂，经本委托可达。注册晚于 10 分片的 tip bar-click
+         * 首现，不破 v249 切片窗口。 */
+        bar.addEventListener("click", function (e) {
+          if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearOpenSettings) {
+            e.stopPropagation();
+            bar.__zuGearOpenSettings();
+          }
+        });
+        bar.addEventListener("mouseover", function (e) {
+          if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdEnter) bar.__zuGearUpdEnter();
+        });
+        bar.addEventListener("focusin", function (e) {
+          if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdEnter) bar.__zuGearUpdEnter();
+        });
+        bar.addEventListener("mouseout", function (e) {
+          if (e.target.closest && e.target.closest(".zu-gear") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".zu-gear")) && bar.__zuGearUpdLeave) bar.__zuGearUpdLeave();
+        });
+        bar.addEventListener("focusout", function (e) {
+          if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdLeave) bar.__zuGearUpdLeave();
+        });
+        bar.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearHideUpdNote) bar.__zuGearHideUpdNote();
+        });
         positionSubPop();
         everMounted = true;
         /* clean 分叉：药丸上方形态自成一种挂载形态（诊断按形态切换落一次盘；bottomGap 等下方几何字段在该形态下无锚点矩形，记 null） */

@@ -147,6 +147,7 @@ function zuPillPosDetach(bar) {
   if (!mem) return;
   zuPillPosWrapRestore(mem);
   zuPillPosSetCompact(bar, mem, false);   /* 紧凑态只属于上方形态：下方形态恢复常规宽度 */
+  if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));   /* v699：退回下方先拆壳还原（幂等） */
   if (mem.slot) {
     try {
       if (bar.parentElement === mem.slot && bar.parentElement.removeChild) bar.parentElement.removeChild(bar);
@@ -324,6 +325,12 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
   }
   var mounted = !!(mem.slot && mem.slot.isConnected && bar.parentElement === mem.slot);
   if (mounted) {
+    if (zuPillSplitIsApplied(bar)) {
+      /* v699 拆分态：槽/条/主区三层 display:contents 已无盒可量，测量拍整段跳过（几何对账与
+       * 速度档位同步都作废）；溢出折行由原生行的 flex-wrap 承担。稳态补挂照旧——槽仍要末位。 */
+      if (mem.row && mem.row.lastElementChild !== mem.slot) mem.row.appendChild(mem.slot);
+      return true;
+    }
     if (now - mem.measuredAt >= ZU_PILLPOS_MEASURE_MS) {
       mem.measuredAt = now;
       if (!zuPillPosMeasure(bar, mem, now, measure)) {
@@ -373,4 +380,302 @@ function zuPillPosTeardown(bar) {
   if (mem && mem.slot) zuPillPosDetach(bar);
   else if (mem) zuPillPosWrapRestore(mem);
   zuPillPosMem.delete(bar);
+}
+
+/* ================= clean 分叉 v699：胶囊布局（specs/pill-position.md「胶囊布局」） =================
+ * 拆分激活（≥2 个胶囊，或单胶囊要求排原生胶囊之前）时，把条面八个项目分装进 1..N 个胶囊壳，
+ * 壳作为原生胶囊行的直接 flex 子项参与排布——与原生胶囊（已完成/文件变更/活动历史）同一条线，
+ * 每个壳可整体排在原生胶囊之前或之后；胶囊内项目的顺序沿用 zusage3.barOrder（排序卡仍是唯一
+ * 排序入口）。实现是三层透明化：槽、条（.zusage-root）、主区（.zu-main）内联 display:contents
+ * 让出自己的盒子，壳（.zu-pillpos-grp）挂在 .zu-main 里、经 CSS order 成为行的 flex 子项——
+ * 原生胶囊的 order 恒 0 不动（不劫持宿主控件），左胶囊取负值、右胶囊取正值（同侧按段序）。
+ *
+ * 与既有链路的边界：
+ * - DOM 顺序不变：格子只是搬进壳里，壳插在首格原位，document 序 == 渲染串序——08 分片
+ *   「els[i].__tip = h.tips[i]」的下标对账保持成立（系统徽标 system 落第一段）。
+ * - 拆分模式跳过测量拍（槽已无盒，量不出几何）与速度格档位同步（条宽是 contents 态的假 0），
+ *   溢出由原生行的 flex-wrap 天然折行承担（壳整体换行，不在段内截断）；折叠链只属于 default
+ *   档，与拆分（仅药丸档）无交集。
+ * - 每帧签名对账：段结构 + 格子键序 + 壳是否还在（数据泵重建 innerHTML 会把壳连根抹掉），
+ *   变了才重建——稳态帧只做指针读。 */
+var ZU_PILLPOS_SPLIT_CLS = "zu-pillpos-split";   /* 拆分激活标记（条上）：CSS 作用域钩子 */
+var ZU_PILLPOS_GRP_CLS = "zu-pillpos-grp";       /* 胶囊壳：观感镜像 .zusage-root.zu-pill 的胶囊面 */
+var zuPillSplitMem = new WeakMap();   /* bar -> { applied, sig, wraps, chunks } */
+
+/* 是否处于拆分态（指针读，稳态帧可用）：Tick / Detach / 12 分片的 display 对账共用。 */
+function zuPillSplitIsApplied(bar) {
+  var mem = zuPillSplitMem.get(bar);
+  return !!(mem && mem.applied);
+}
+
+/* 每个胶囊的 CSS order：原生胶囊 order 恒 0；左段取负值（段序越靠前越负=越靠左）、右段取正值。 */
+function zuPillSplitOrders(chunks) {
+  var left = 0, i;
+  for (i = 0; i < chunks.length; i++) if (chunks[i].side === "left") left++;
+  var orders = [], li = 0, ri = 0;
+  for (i = 0; i < chunks.length; i++) {
+    if (chunks[i].side === "left") orders.push(-(left - li++));
+    else orders.push(++ri);
+  }
+  return orders;
+}
+
+/* 对账签名：段结构（side+键序）+ 格子键序 + 分隔线数。格子键序取 querySelectorAll(".it") 的
+ * document 序——搬壳不改变它（apply 前后同值），签名因此跨 apply 幂等；数据泵重建后键序同值
+ * 但壳已不在，由 wraps[0] 的存活检查兜住（见 Tick）。 */
+function zuPillSplitSig(chunks, main) {
+  var sig = "", i;
+  for (i = 0; i < chunks.length; i++) sig += chunks[i].side + ":" + (chunks[i].keys || []).join(",") + "|";
+  try {
+    var cells = main.querySelectorAll(".it"), keys = [];
+    for (i = 0; i < cells.length; i++) keys.push(cells[i].dataset ? (cells[i].dataset.zuKey || "?") : "?");
+    sig += "#" + keys.join(",") + "#" + main.querySelectorAll(".sep").length;
+  } catch (eS) { sig += "#err"; }
+  /* 空串（首段首格前）必须与 "end"（末段壳尾）签出不同的签名：`|| "end"` 会把两者并成一个，
+   * 齿轮从胶囊尾拖到胶囊头时签名不变、不触发重挂——列表更新了、条面不动（真机实报）。 */
+  return sig + "@" + (arguments.length > 2 && typeof arguments[2] === "string" ? arguments[2] : "end");
+}
+
+/* 拆分激活：把格子分发进胶囊壳（壳插在段首格原位，document 序不变）、齿轮进末壳、
+ * 三层透明化。全空（格子一个不剩）视为不拆。返回是否处于拆分态。 */
+/* ⚙ 齿轮按 gearAfter 落位（纯数据驱动；05 Apply 与 08 重建插回共用同一实现，两边永远一致）：
+ *   gear 段模式 → 专属壳（chunks 里 gear:true 的空段）；
+ *   ""=首个项目壳首格前；"start"=首个右段壳首格前；"end"=末个项目壳尾；
+ *   项目键=锚键所在壳内、锚键之后；"^键"=锚键所在壳内、该项目之前（该胶囊首位）。
+ * 不按 data-zu-key 找格子：隐藏项与空间不足时折叠的项没有格子，"start" 根本没有对应项目——
+ * 旧实现「找不到格子就甩到末壳尾」，齿轮会在下一次数据泵重建（1.5s 一帧）或项目折叠时
+ * 自己跑到最后一个胶囊（真机实报「位置错误」）。shellOf 按段下标取壳（调用方给在场的壳）。 */
+function zuPillSplitGearPlace(gear, chunks, anchor, shellOf) {
+  if (!gear || !chunks || !chunks.length || typeof shellOf !== "function") return false;
+  var i, k, w, last, lastIdx;
+  var firstLive = function (pred) {
+    for (var ci = 0; ci < chunks.length; ci++) if (pred(chunks[ci])) { var s = shellOf(ci); if (s) return s; }
+    return null;
+  };
+  for (i = 0; i < chunks.length; i++) {
+    if (!chunks[i].gear) continue;
+    w = shellOf(i);
+    if (!w) return false;
+    w.appendChild(gear);
+    return true;
+  }
+  if (anchor === "" || anchor === "start") {
+    w = firstLive(anchor === "" ? function (c) { return !c.gear; } : function (c) { return c.side === "right" && !c.gear; });
+    if (!w) return false;
+    w.insertBefore(gear, w.firstChild);   /* 首格前（壳内无格子=append） */
+    return true;
+  }
+  if (anchor === "end") {
+    for (i = chunks.length - 1; i >= 0; i--) if (!chunks[i].gear) { w = shellOf(i); if (w) break; }
+    if (!w) return false;
+    w.appendChild(gear);
+    return true;
+  }
+  /* 项目键=锚键所在壳内、段内键序不晚于锚键的最后一格在场格子之后（没有则壳首）；
+   * "^键"=锚键所在壳内、段内键序不早于该项目的第一格在场格子之前（没有则壳尾）。 */
+  var headKey = typeof anchor === "string" && anchor.charAt(0) === "^" ? anchor.slice(1) : "";
+  var anchorKey = headKey || anchor;
+  for (i = 0; i < chunks.length; i++) {
+    var keys = chunks[i].keys || [], pos = keys.indexOf(anchorKey);
+    if (pos < 0) continue;
+    w = shellOf(i);
+    if (!w) {   /* 锚段整段没有在场格子（全隐藏/全折叠）：落到其后第一个在场的项目壳首 */
+      for (k = i + 1; k < chunks.length && !w; k++) if (!chunks[k].gear) w = shellOf(k);
+      if (!w) return false;
+      w.insertBefore(gear, w.firstChild);
+      return true;
+    }
+    if (headKey) {
+      var refH = null;
+      for (k = 0; k < w.children.length; k++) {
+        var hk = w.children[k].dataset ? w.children[k].dataset.zuKey : "";
+        if (hk && keys.indexOf(hk) >= pos) { refH = w.children[k]; break; }
+      }
+      w.insertBefore(gear, refH);   /* null=壳尾 */
+      return true;
+    }
+    var before = keys.slice(0, pos + 1);
+    last = null; lastIdx = -1;
+    for (k = 0; k < w.children.length; k++) {
+      var ck = w.children[k].dataset ? w.children[k].dataset.zuKey : "";
+      if (ck && before.indexOf(ck) >= 0) { last = w.children[k]; lastIdx = k; }
+    }
+    w.insertBefore(gear, last ? (w.children[lastIdx + 1] || null) : w.firstChild);
+    return true;
+  }
+  return false;
+}
+function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
+  var mem = zuPillSplitMem.get(bar);
+  if (!mem) { mem = { applied: false, sig: "", wraps: [], wrapsByChunk: null, chunks: null, slot: null, gearAfter: "end" }; zuPillSplitMem.set(bar, mem); }
+  try {
+    /* 先把既有的壳原地倒回：再次 Apply 时 main.children 是旧壳而非裸格子（格子还在壳里），
+     * 直接分发会把旧壳当「无键子节点」整体吞进新壳——格嵌壳、壳嵌壳，旧壳从此脱离 mem 口径
+     * 成为孤儿（真浏览器实测）。倒回到裸格子态再分发，等价于 teardown 的 DOM 半步。
+     * 壳里的齿轮（旧现场/漏网）直送条：齿轮是持久节点，留在 main 子树会被数据泵 innerHTML 重建抹掉。 */
+    for (var guard = 0; guard < 4; guard++) {
+      var found = false, kids0 = Array.prototype.slice.call(main.children);
+      for (var g = 0; g < kids0.length; g++) {
+        if (!kids0[g].classList || !kids0[g].classList.contains(ZU_PILLPOS_GRP_CLS)) continue;
+        found = true;
+        var ow = kids0[g];
+        while (ow.firstChild) {
+          var n0 = ow.firstChild;
+          if (n0.classList && n0.classList.contains("zu-gear")) { bar.appendChild(n0); continue; }
+          main.insertBefore(n0, ow);
+        }
+        try { ow.remove(); } catch (eO) { }
+      }
+      if (!found) break;
+    }
+    try { var cuts0 = main.querySelectorAll("[data-zu-grp-cut]"); for (var c0 = 0; c0 < cuts0.length; c0++) cuts0[c0].removeAttribute("data-zu-grp-cut"); } catch (eC0) { }
+    var keyChunk = Object.create(null), orders = zuPillSplitOrders(chunks), i;
+    for (i = 0; i < chunks.length; i++) {
+      var keys = chunks[i].keys || [];
+      for (var j = 0; j < keys.length; j++) keyChunk[keys[j]] = i;
+    }
+    var wraps = [];
+    function wrapOf(gi, ref) {
+      if (!wraps[gi]) {
+        var w = document.createElement("span");
+        w.className = ZU_PILLPOS_GRP_CLS;
+        w.style.order = String(orders[gi] || 0);
+        main.insertBefore(w, ref);
+        wraps[gi] = w;
+      }
+      return wraps[gi];
+    }
+    var kids = Array.prototype.slice.call(main.children), prevGi = -1, solid = [];
+    for (var k = 0; k < kids.length; k++) {
+      var el = kids[k];
+      var isSep = !!(el.classList && el.classList.contains("sep"));
+      if (isSep) {
+        /* 分隔线归属：下一格与前一格同段才跟进壳内；跨界/收尾分隔线就地裁掉（壳间自有 8px 行距，
+         * 壳缘再画一条分隔线是噪声）。留在 main 的裁剪分隔线由 data-zu-grp-cut 隐藏，teardown 摘标记还原。 */
+        var nxt = -1;
+        for (var m = k + 1; m < kids.length; m++) {
+          if (kids[m].classList && kids[m].classList.contains("sep")) continue;
+          var nk = kids[m].dataset ? (kids[m].dataset.zuKey || "system") : "system";
+          nxt = keyChunk[nk] !== undefined ? keyChunk[nk] : 0;
+          break;
+        }
+        if (nxt >= 0 && nxt === prevGi) wraps[prevGi].appendChild(el);
+        else el.setAttribute("data-zu-grp-cut", "1");
+        continue;
+      }
+      var key = el.dataset ? (el.dataset.zuKey || "system") : "system";
+      if (!(el.classList && el.classList.contains("it"))) {
+        /* 持久节点（齿轮等）不进壳：住在 main 子树会被数据泵 innerHTML 重建连根抹掉
+         * （真机实测：齿轮随壳被抹、设置入口消失）。挪回条原地，让内联 order 负责排布。 */
+        if (el.classList && el.classList.contains("zu-gear") && el.parentElement !== bar) bar.appendChild(el);
+        continue;
+      }
+      var gi = keyChunk[key] !== undefined ? keyChunk[key] : 0;   /* system 等固定徽标落第一段 */
+      var w2 = wrapOf(gi, el);
+      w2.appendChild(el);
+      prevGi = gi;
+    }
+    /* ⚙ 齿轮独立段的壳与齿轮节点解耦创建（真机实测根因）：数据泵重建时 08 先摘下齿轮保活，
+     * AfterRender 重进本函数时 bar 里查不到齿轮——若壳只在 if(gear) 块里建，齿轮段壳就永远
+     * 缺失，08 插回时找不到空壳、兜底把齿轮塞进首壳（⚙ 与首段项目粘成一个胶囊，每帧冲掉
+     * 用户布局）。段在壳就在：空壳先进 solid（teardown 也靠 mem.wraps 收编它），齿轮在不在
+     * 只决定要不要往壳里放节点。 */
+    for (i = 0; i < chunks.length; i++) if (chunks[i].gear) wrapOf(i, null);
+    for (i = 0; i < wraps.length; i++) if (wraps[i]) solid.push(wraps[i]);
+    if (!solid.length) return false;   /* 没有格子（全部显示项关闭）：无可拆之物，保持现状 */
+    /* 齿轮不进壳（重建免疫），留在条原地：bar 的 display:contents 把它透传成行的排布成员，
+     * 内联 order 按 gearAfter 锚定段（v700：⚙ 齿轮也是序列成员）——gear 与锚段同 order
+     * （CSS order 是 <integer>，小数被 CSSOM 静默拒收——真机实测 +0.5 写入无效、内联停留旧值），
+     * 同 order 下文档序保证齿轮贴该段尾壳右侧；""（最左）= 首段 order-1；"end"（缺省）= 末段。 */
+    /* ⚙ 齿轮按 gearAfter **精确插位**（v702：项目级粒度——用户反馈「段尾」不符合拖动预期，
+     * 齿轮应落在拖放时的确切位置即锚键之后）；与段内项目同胶囊、「固定」语义同速度格。
+     * 监听已委托到 bar（09 分片），节点进壳安全；数据泵 innerHTML 重建时 08 分片先摘下
+     * 保活、重挂后按同一锚键插回。清拆分态可能遗留的内联 order。 */
+    var gear = bar.querySelector(".zu-gear");
+    if (gear) {
+      solid[solid.length - 1].appendChild(gear);   /* 兜底：末壳尾（落位函数返回 false 时留在这里） */
+      try { gear.style.removeProperty("order"); } catch (eGO) { }
+      /* ""（首段首格前）必须原样传下去：`gearAfter || "end"` 会把空串吞成「末尾」——拖完的那一拍
+       * 齿轮落在胶囊尾，下一次数据泵重建才被纠正到胶囊头（真机实报「位置错误」：1.5 秒后自己跳位）。 */
+      var gearAnchorRaw = typeof gearAfter === "string" ? gearAfter : "end";
+      zuPillSplitGearPlace(gear, chunks, gearAnchorRaw, function (ci) { return wraps[ci] || null; });
+    }
+    /* 三层透明化的第一层是槽：槽仍是 flex 盒的话，壳只会成为槽自己的 flex 子项、排不进原生行。
+     * 槽在 detached 桩上（VM 夹具 bar.parentElement 为空）跳过，只写条/主区两层。 */
+    var slot = bar.parentElement;
+    mem.slot = (slot && slot.classList && slot.classList.contains(ZU_PILLPOS_SLOT_CLS)) ? slot : null;
+    if (mem.slot) mem.slot.style.display = "contents";
+    bar.classList.add(ZU_PILLPOS_SPLIT_CLS);
+    main.style.display = "contents";
+    bar.style.display = "contents";   /* track 的 curDisplay 对账下一帧收敛，两个方向都写不坏 */
+    bar.classList.remove("zu-speed-mid", "zu-speed-tight");   /* 拆分态无档位同步，遗留档位类清掉 */
+    mem.applied = true; mem.sig = sig; mem.wraps = solid; mem.chunks = chunks; mem.gearAfter = gearAnchorRaw;   /* 空串=首段首格前，原样留存（AfterRender 重挂用同一个值） */
+    mem.wrapsByChunk = wraps;   /* 按段下标索引的壳（solid 是去掉空洞的有序表，不能当段下标用）——08 重建插回齿轮时取壳 */
+    return true;
+  } catch (e) { return false; }
+}
+
+/* 拆除：壳内节点原地倒回（insertBefore 到壳原位，document 序精确还原）、裁剪分隔线摘标记、
+ * 齿轮回条、display 摘内联让样式表接管。幂等；未激活时调用是空操作。 */
+function zuPillSplitTeardown(bar, main) {
+  var mem = zuPillSplitMem.get(bar);
+  if (mem && mem.applied) {
+    var wraps = mem.wraps || [];
+    for (var i = 0; i < wraps.length; i++) {
+      var w = wraps[i];
+      if (!w || !w.isConnected) continue;
+      var parent = w.parentElement;
+      if (!parent) continue;
+      while (w.firstChild) {
+        var n = w.firstChild;
+        if (n.classList && n.classList.contains("zu-gear")) { bar.appendChild(n); continue; }   /* 旧现场兜底：齿轮直送条 */
+        parent.insertBefore(n, w);
+      }
+      try { w.remove(); } catch (eW) { }
+    }
+    try { main.querySelectorAll("[data-zu-grp-cut]").forEach(function (el) { el.removeAttribute("data-zu-grp-cut"); }); } catch (eC) { }
+  }
+  try {
+    var gear = bar.querySelector(".zu-gear");
+    if (gear) {
+      if (gear.parentElement !== bar) {
+        var live = bar.querySelector(".zu-sr-only");
+        if (live) bar.insertBefore(gear, live); else bar.appendChild(gear);
+      }
+      gear.style.removeProperty("order");   /* 非拆分态回到样式表原位（最右） */
+    }
+  } catch (eG) { }
+  try { main.style.removeProperty("display"); } catch (eM) { }
+  try { bar.classList.remove(ZU_PILLPOS_SPLIT_CLS, "zu-speed-mid", "zu-speed-tight"); } catch (eB) { }
+  try { bar.style.removeProperty("display"); } catch (eD) { }
+  if (mem && mem.slot && mem.slot.style) { try { mem.slot.style.removeProperty("display"); } catch (eS) { } }   /* 槽恢复 flex 盒（05 挂载链的宿主） */
+  if (mem) { mem.applied = false; mem.sig = ""; mem.wraps = []; mem.chunks = null; mem.slot = null; mem.gearAfter = "end"; }
+}
+
+/* 每帧对账（12 分片 track 在 above 形态帧里调）：算段 → 不激活就拆干净返回 false；
+ * 激活则签名比对，变了（或壳被数据泵重建抹掉）才重建。返回是否处于拆分态。 */
+function zuPillSplitTick(bar, main, order, split) {
+  if (!bar || !main || !main.isConnected) return false;
+  var chunks = zuPillSplitChunks(order, split);
+  var mem = zuPillSplitMem.get(bar);
+  if (!zuPillSplitIsActive(chunks)) {
+    if (mem && mem.applied) zuPillSplitTeardown(bar, main);
+    return false;
+  }
+  var alive = !!(mem && mem.applied && mem.wraps && mem.wraps.length &&
+    mem.wraps[0] && mem.wraps[0].isConnected && mem.wraps[0].parentElement === main);
+  var gearAfter = zuPillSplitNormalize(split).gearAfter;
+  var sig = zuPillSplitSig(chunks, main, gearAfter);
+  if (alive && mem.sig === sig) return true;
+  return zuPillSplitApply(bar, main, chunks, sig, gearAfter);
+}
+
+/* 数据泵整条重建（08 分片 main.innerHTML）后的同拍恢复：壳被连根抹掉时立即重挂，
+ * 不等下一帧（避免裸格子闪一帧）。未拆分时是空操作。 */
+function zuPillSplitAfterRender(bar, main) {
+  if (!bar || !main) return;
+  var mem = zuPillSplitMem.get(bar);
+  if (mem && mem.applied && mem.chunks && mem.sig) {
+    try { zuPillSplitApply(bar, main, mem.chunks, mem.sig, mem.gearAfter); } catch (eR) { }
+  }
 }

@@ -3363,7 +3363,17 @@
       var expectedOrder = (state.barOrder || []).filter(function (key) {
         return key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus");
       });
-      if (domOrder.length && domOrder.join("|") !== expectedOrder.join("|")) refreshLayoutEditor(null, null);
+      /* v700：序列漂移比对取代纯行序比对——他窗改了 pillSplit（cut/native 行位置变）同样整卡重建 */
+      var domSeq = domOrder.length && (function () {
+        var card = panel.querySelector(".zu-layout-card:not(.zu-syscfg)");
+        return card ? Array.prototype.map.call(card.querySelectorAll("[data-zu-seq-id]"), function (el) {
+          return el.getAttribute("data-zu-seq-id");
+        }).join("|") : "";
+      })();
+      if (domSeq) {
+        var wantSeq = zuLayoutSeqFromState().map(function (r) { return zuLayoutSeqIdOf(r); }).join("|");
+        if (domSeq !== wantSeq) refreshLayoutEditor(null, null);
+      } else if (domOrder.length && domOrder.join("|") !== expectedOrder.join("|")) refreshLayoutEditor(null, null);
       /* v356 系统状态配置卡回填（他窗 storage 同步/重建后值态一致）；预览行由 sysmonTick 帧驱动。
        * 切片沙箱纪律：state.sysmonCfg 可能缺字段，守卫回退归一化缺省。 */
       var sysCfgL = (state.sysmonCfg && state.sysmonCfg.thresholds) ? state.sysmonCfg : normalizeSysmonCfg(null);
@@ -3510,8 +3520,21 @@
 
     /* 自定义排序：HTML Drag and Drop + 明确的键盘上下移动按钮，均沿用展示配置存储。
      * v352：单根 .zu-layout-card 整卡替换；焦点目标被 disabled 时回退同行可用控件。 */
-    var zuDragKey = "", zuDragOverRow = null;
-    function refreshLayoutEditor(focusKey, focusSelector) {
+    var zuDragId = "", zuDragOverRow = null;
+    /* v700 序列交互（specs「胶囊布局」交互重做）：排序卡是统一布局编辑器——项目行/剪刀分界行/
+     * 原生胶囊行三类行构成一个可拖拽序列（00 分片 zuPillSplitSequence 渲染、zuPillSplitFromSequence
+     * 反解）。拖拽与 ↑↓ 都在序列上移动一格，反解出 barOrder+pillSplit 一起落盘；旧的独立胶囊布局卡
+     * 退役。三类行共享 data-zu-seq-id 定位（item=键、cut=分界锚键、native）。 */
+    function zuLayoutSeqIdOf(row) {
+      return row.t === "item" ? row.key : (row.t === "cut" ? "cut:" + (row.after || "") : row.t === "gear" ? "gear" : "native");
+    }
+    function zuLayoutSeqFromState() {
+      var seq = zuPillSplitSequence(state.barOrder, state.pillSplit);
+      return seq.filter(function (r) {
+        return r.t !== "item" || r.key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus");
+      });
+    }
+    function refreshLayoutEditor(focusId, focusSelector) {
       var oldCard = panel.querySelector(".zu-layout-card:not(.zu-syscfg)");   // v362 review A2：显式排除系统状态卡（同为 zu-layout-card，DOM 序耦合曾靠 buildPanel 顺序隐式保证）
       if (!oldCard) return;
       var container = document.createElement("div");
@@ -3519,9 +3542,9 @@
       var updated = container.firstElementChild;
       if (!updated || !updated.classList || !updated.classList.contains("zu-layout-card")) return;
       oldCard.replaceWith(updated);
-      if (focusKey && focusSelector) {
-        var row = panel.querySelector('.zu-layout-row[data-zu-layout-key="' + focusKey + '"]');
-        var focus = row && row.querySelector(focusSelector);
+      if (focusId) {
+        var row = panel.querySelector('[data-zu-seq-id="' + focusId + '"]');
+        var focus = row && row.querySelector(focusSelector || ".zu-layout-action:not(:disabled)");
         if (focus && focus.disabled) {   // 移到端点后同向按钮已禁用：焦点回退同行可用控件
           focus = row.querySelector(".zu-layout-action:not(:disabled)") ||
                   row.querySelector(".zu-layout-prio input:not(:disabled)");
@@ -3543,19 +3566,72 @@
       foldDirty = true;   // v359：显式联动折叠重算（render 路径经 didRebuild 本会置位，此处防御短路；同级右先折的候选位次跟手）
       renderAll(false);
     }
+    /* v700：序列变更统一入口——反解出 order+split 定向落盘（跨窗互覆防线同 barOrder），整卡重建 */
+    /* 在布局序列上把 from 行挪到 to 位，返回 { seq, to }（to=该行在新序列里的下标，供焦点/播报用）。
+     * 相邻=对调；跨行=摘除后插到目标行原位（目标行及中间行顺移）。
+     * 目标位可能是「透明行」——挪过去状态不变、列表弹回原位（如原生行下方紧跟着的齿轮段前界
+     * 剪刀：原生行与它对调后，剪刀成了「原生行上方」的无状态剪刀）。按一下/拖一次必须真的动一步：
+     * 相邻挪动后状态没变就再顺移一行（三行轮转），无处可动返回 null。 */
+    function zuLayoutMoveSeq(seq, from, to) {
+      if (from < 0 || to < 0 || from === to || to >= seq.length) return null;
+      var solved0 = zuPillSplitFromSequence(seq);
+      var same = function (s) { return JSON.stringify(s.split) === JSON.stringify(solved0.split) && s.order.join(",") === solved0.order.join(","); };
+      var adjacent = Math.abs(to - from) === 1;
+      var land = adjacent ? to : (from < to ? to - 1 : to);
+      var out = seq.slice(), row = out[from];
+      if (adjacent) { out[from] = out[to]; out[to] = row; }
+      else { out.splice(from, 1); out.splice(land, 0, row); }
+      if (!adjacent || !same(zuPillSplitFromSequence(out))) return { seq: out, to: land };
+      var to2 = to + (to > from ? 1 : -1);
+      if (to2 < 0 || to2 >= seq.length) return null;
+      out = seq.slice();
+      out[from] = seq[to]; out[to] = seq[to2]; out[to2] = row;
+      return same(zuPillSplitFromSequence(out)) ? null : { seq: out, to: to2 };
+    }
+    /* ✕ 删除第 at 行剪刀，返回新序列（不是剪刀行、或删了状态不变返回 null）。
+     * 语义=「把这一界两侧并回一个胶囊」。齿轮是胶囊成员：删它上方的剪刀=并回上一个项目所在的胶囊，
+     * 删它下方的剪刀=并回下一个项目所在的胶囊（排其首位）——项目段之间的剪刀则是两侧项目并回。
+     * 删行后状态不变（两侧本来就在同一胶囊，或这一界已由列表端点、原生行划定）返回 null，调用方不重渲染；
+     * 排列穷举契约保证渲染输出的规范列表里每把剪刀删掉都必然改变状态。 */
+    function zuLayoutDeleteCut(seq, at) {
+      if (!seq || at < 0 || at >= seq.length || seq[at].t !== "cut") return null;
+      var cur = zuPillSplitFromSequence(seq), out = seq.slice();
+      out.splice(at, 1);
+      var solved = zuPillSplitFromSequence(out);
+      if (JSON.stringify(solved.split) === JSON.stringify(cur.split) && solved.order.join(",") === cur.order.join(",")) return null;
+      return out;
+    }
+    function applyLayoutSequence(seq, focusIdx) {
+      var solved = zuPillSplitFromSequence(seq);
+      state.barOrder = zuBarOrderNormalize(solved.order);
+      state.pillSplit = solved.split;
+      persistBarOrder();
+      persistPillSplit();
+      var fid = focusIdx >= 0 && seq[focusIdx] ? zuLayoutSeqIdOf(seq[focusIdx]) : null;
+      refreshLayoutEditor(fid, null);
+      if (fid && ariaLiveState) {
+        var moved = seq[focusIdx];
+        ariaLiveState.textContent = moved.t === "item" ? (function () {
+          var t = ZU_BAR_TITLES[moved.key] || [moved.key, moved.key];
+          return L(t[0], t[1]) + L(" 已移动", " moved");
+        })() : moved.t === "cut" ? L("胶囊分界已移动", "Capsule boundary moved") : moved.t === "gear" ? L("设置按钮已移动", "Settings button moved") : L("原生胶囊行已移动", "Native capsules row moved");
+      }
+      foldDirty = true;
+      renderAll(false);
+    }
     panel.addEventListener("dragstart", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow,.zu-layout-cutsrc");
       if (!row || (e.target.closest && e.target.closest("input,select,button"))) { e.preventDefault(); return; }
-      zuDragKey = row.dataset.zuLayoutKey;
-      if (!zuDragKey || state.barOrder.indexOf(zuDragKey) < 0) { e.preventDefault(); return; }
+      zuDragId = row.getAttribute("data-zu-seq-id") || "";
+      if (!zuDragId) { e.preventDefault(); return; }
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", zuDragKey);
+        e.dataTransfer.setData("text/plain", zuDragId);
       }
     });
     panel.addEventListener("dragover", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
-      if (!zuDragKey) return;
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
+      if (!zuDragId) return;
       if (!row) {   // 行间隙：清掉上一行高亮，不让描边滞留
         if (zuDragOverRow) { zuDragOverRow.classList.remove("zu-drag-over"); zuDragOverRow = null; }
         return;
@@ -3569,27 +3645,40 @@
       }
     });
     panel.addEventListener("dragleave", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
       if (row && (!e.relatedTarget || !row.contains(e.relatedTarget))) {
         if (zuDragOverRow === row) zuDragOverRow = null;
         row.classList.remove("zu-drag-over");
       }
     });
     panel.addEventListener("drop", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
-      if (!row || !zuDragKey) return;
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
+      if (!row || !zuDragId) return;
       e.preventDefault();
-      var target = row.dataset.zuLayoutKey, from = state.barOrder.indexOf(zuDragKey), to = state.barOrder.indexOf(target);
-      var moving = zuDragKey;
-      zuDragKey = "";
+      var seq = zuLayoutSeqFromState(), from = -1, to = -1, k;
+      for (k = 0; k < seq.length; k++) {
+        var id = zuLayoutSeqIdOf(seq[k]);
+        if (id === zuDragId) from = k;
+        if (id === row.getAttribute("data-zu-seq-id")) to = k;
+      }
+      var dragging = zuDragId;
+      try { window.__dropLog = window.__dropLog || []; window.__dropLog.push({ dragging: dragging, from: from, to: to, seq: seq.map(function (r) { return zuLayoutSeqIdOf(r); }).join("|") }); } catch (eDL) { }
+      zuDragId = "";
+      if (dragging === "newcut") {   /* v700：卡头剪刀源落到某行上=在该行后切开（锚键由反解自动确定） */
+        /* gear 行恒在序列里（渲染恒出且只出一行），to<0 只可能是脏现场——不在这里另写一套落盘逻辑：
+         * 状态只经 applyLayoutSequence 的反解产生，列表与条面才永远同源。 */
+        if (to < 0) return;
+        seq.splice(to + 1, 0, { t: "cut" });
+        applyLayoutSequence(seq, to + 1);
+        return;
+      }
       if (from < 0 || to < 0 || from === to) return;
-      var order = state.barOrder.slice();
-      order.splice(from, 1);
-      order.splice(to, 0, moving);
-      applyLayoutOrder(order, moving, null);   // HTML5 DnD 期间焦点本不在行上，鼠标拖放不还焦点
+      /* 落到目标行的原位（目标行及中间行顺移）；目标位是透明行时顺移一行——与 ↑↓ 同一实现 */
+      var dropMv = zuLayoutMoveSeq(seq, from, to);
+      if (dropMv) applyLayoutSequence(dropMv.seq, dropMv.to);   // 落点下标供焦点/播报定位
     });
     panel.addEventListener("dragend", function () {
-      zuDragKey = "";
+      zuDragId = "";
       if (zuDragOverRow) { zuDragOverRow.classList.remove("zu-drag-over"); zuDragOverRow = null; }
       panel.querySelectorAll(".zu-drag-over").forEach(function (el) { el.classList.remove("zu-drag-over"); });
     });
@@ -3737,20 +3826,31 @@
       if (reset) {
         state.barPriority = zuBarPriorityNormalize(null);
         persistBarPriority();
+        setPillSplit(null);   // v700：重置一并还原胶囊布局（回单胶囊排右侧=现状）
         applyLayoutOrder(ZU_BAR_KEYS.slice(), null, null);
         var newReset = panel.querySelector(".zu-layout-reset");
         if (newReset && newReset.focus) newReset.focus();   // 整卡替换后焦点跟到新按钮，键盘用户不被甩出
         return;
       }
+      /* v700：↑↓ 在布局序列上交换相邻行——项目↔项目=排序、项目↔cut=边界移动、项目↔native=改分组 */
       var shift = e.target.closest && e.target.closest("[data-zu-shift]");
       if (shift) {
-        var row = shift.closest(".zu-layout-row"), key = row && row.dataset.zuLayoutKey;
-        var from = state.barOrder.indexOf(key), to = from + Number(shift.dataset.zuShift);
-        if (from >= 0 && to >= 0 && to < state.barOrder.length) {
-          var next = state.barOrder.slice();
-          next.splice(from, 1); next.splice(to, 0, key);
-          applyLayoutOrder(next, key, '[data-zu-shift="' + shift.dataset.zuShift + '"]');
-        }
+        var row = shift.closest && shift.closest("[data-zu-seq-id]");
+        var seqId = row && row.getAttribute("data-zu-seq-id");
+        var seq = zuLayoutSeqFromState(), from = -1, k;
+        for (k = 0; k < seq.length; k++) if (zuLayoutSeqIdOf(seq[k]) === seqId) { from = k; break; }
+        var shiftMv = from >= 0 ? zuLayoutMoveSeq(seq, from, from + Number(shift.dataset.zuShift)) : null;
+        if (shiftMv) applyLayoutSequence(shiftMv.seq, shiftMv.to);
+        return;
+      }
+      /* v700：✕ 删除剪刀分界行（两侧胶囊并回一个）；条面下一帧由 zuPillSplitTick 签名对账自动重挂/拆壳 */
+      var cutDel = e.target.closest && e.target.closest("[data-zu-cut-del]");
+      if (cutDel) {
+        var cutRow = cutDel.closest && cutDel.closest("[data-zu-seq-id]");
+        var seqDel = zuLayoutSeqFromState(), delAt = -1, dk;
+        for (dk = 0; dk < seqDel.length; dk++) if (zuLayoutSeqIdOf(seqDel[dk]) === (cutRow && cutRow.getAttribute("data-zu-seq-id"))) { delAt = dk; break; }
+        var delSeq = delAt >= 0 ? zuLayoutDeleteCut(seqDel, delAt) : null;   /* 删后界=齿轮并回右侧胶囊，不可能是空操作 */
+        if (delSeq) applyLayoutSequence(delSeq, -1);
         return;
       }
       if (typeof zuRotatorPanelClick === "function" && zuRotatorPanelClick(e, panel)) return;
@@ -4167,11 +4267,13 @@
     /* v413：待重启红点时悬停/聚焦 ⚙ 弹更新日志卡（壳与收放是 01 分片文档级单例）。
      * 绑定放在 click 注册之后——大量 VM 切片以「gear.addEventListener("click"」收尾，
      * 放前面会被一并切进无 gear 桩的沙箱求值而 ReferenceError。 */
-    gear.addEventListener("mouseenter", onGearUpdEnter);
-    gear.addEventListener("focus", onGearUpdEnter);
-    gear.addEventListener("mouseleave", onGearUpdLeave);
-    gear.addEventListener("blur", onGearUpdLeave);
-    gear.addEventListener("keydown", function (e) { if (e.key === "Escape" && typeof hideUpdNoteTip === "function") hideUpdNoteTip(); });
+    /* v701：⚙ 齿轮监听委托到 bar 的部分改在 12 分片注册（晚于 10 分片的 tip bar-click 首现，
+     * 不破 v249 切片窗口）；本分片只把闭包函数挂成 bar 入口钩子（壳层模式，AGENTS §4 同款）。
+     * gear 的 click 直挂保留（stopPropagation 挡住 12 委托，openSettings 不双触发）。 */
+    bar.__zuGearOpenSettings = function () { openSettings({ toggle: true, focusOrigin: document.activeElement }); };
+    bar.__zuGearUpdEnter = onGearUpdEnter;
+    bar.__zuGearUpdLeave = onGearUpdLeave;
+    bar.__zuGearHideUpdNote = function () { if (typeof hideUpdNoteTip === "function") hideUpdNoteTip(); };
     panel.addEventListener("input", function (e) {
       var field = e.target;
       if (((typeof supportsFeature === "function" && !supportsFeature("promptEnhance")) ||
