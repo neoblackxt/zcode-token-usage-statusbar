@@ -1597,6 +1597,10 @@
       var didRebuild = h.s !== lastHtml;
       if (didRebuild) {
         lastHtml = h.s;
+        /* v701 胶囊布局拆分态：⚙ 齿轮住在末壳里（main 子树）——innerHTML 前先摘下保活，
+         * 重挂后插回末壳（aria/焦点语义随节点保留）。 */
+        var gearKeep = (typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar)) ? bar.querySelector(".zu-gear") : null;
+        if (gearKeep) { try { gearKeep.remove(); } catch (eGK) { } }
         /* v757：条面内容变化不再整条 innerHTML 重建。重建会把几十个节点拆掉重插，宿主主区域整棵子树随之重算样式
          * （规则 35；流式期约每秒一次）。改走树同步：对得上的节点原地改文字与属性，只有真正新增 / 消失的节点
          * 才插入 / 摘除；同步不了（切片沙箱不解析 HTML、中途抛错）退回整写。节点上的属性一律对齐到新 HTML（格上的
@@ -1619,6 +1623,25 @@
            * 才是零几何读取的优化点。 */
           if (typeof curDisplay !== "undefined" && curDisplay === "none") trackDirty = true;
         } else trackDirty = true;
+        /* v699 胶囊布局：拆分态下 innerHTML 把胶囊壳连根抹掉——同拍重挂，不等下一帧
+         * （裸格子会闪一帧）。分发只搬节点不改 document 序，下面的 __tip 下标对账保持成立。 */
+        if (typeof zuPillSplitAfterRender === "function") { try { zuPillSplitAfterRender(bar, main); } catch (eSplit) { } }
+        if (gearKeep) {
+          /* 与 05 分片 Apply 同一落位实现（zuPillSplitGearPlace）：按 gearAfter 数据落位——
+           * 旧实现在这里另写一套「按锚键格子找」，"start" 没有对应格子、隐藏/折叠项没有格子，
+           * 找不到就甩到末壳尾：齿轮拖到右组最前，下一次数据泵重建（1.5s）就自己跑到最后。 */
+          var grpsKeep = main.querySelectorAll(".zu-pillpos-grp");
+          try {
+            var gearMemK = zuPillSplitMem.get(bar);
+            var gearAnchorK = (typeof zuPillSplitNormalize === "function" && typeof state !== "undefined" && state.pillSplit) ? zuPillSplitNormalize(state.pillSplit).gearAfter : "end";
+            var placedGearK = !!(gearMemK && gearMemK.chunks && typeof zuPillSplitGearPlace === "function" &&
+              zuPillSplitGearPlace(gearKeep, gearMemK.chunks, gearAnchorK, function (ci) {
+                var sK = gearMemK.wrapsByChunk ? gearMemK.wrapsByChunk[ci] : null;
+                return sK && sK.parentElement === main ? sK : null;   /* 只认本次重建后在场的壳 */
+              }));
+            if (!placedGearK) { var gT3 = grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar; gT3.appendChild(gearKeep); }
+          } catch (eGA) { try { (grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar).appendChild(gearKeep); } catch (eGK2) { } }
+        }
       }
       var els = main.querySelectorAll(".it");
       for (var i = 0; i < els.length; i++) els[i].__tip = h.tips[i] || null;

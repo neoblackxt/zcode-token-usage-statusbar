@@ -99,7 +99,8 @@ test('v563 viewport sync never reads bar/card rects, clears legacy inline anchor
   assert.equal(syncs, 2, '关闭态不执行');
 });
 test('buildPanel initializes and rebuilds controls without losing state or scroll position', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   let oldBody = null, syncs = 0;
   const body = { scrollTop: 0 };
@@ -134,7 +135,8 @@ test('buildPanel initializes and rebuilds controls without losing state or scrol
   assert.equal(syncs, 2);
 });
 test('v494: ⚙ settings panel renders no extension quick buttons in either language', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   for (const lang of ['zh', 'en']) {
     const body = { scrollTop: 0 }, input = { value: '' };
@@ -869,13 +871,14 @@ test('panel retains all controls, scroll position and settings-only styling', ()
   assert.match(source, /panel.className = "panel zu-settings"/);
   /* v350 六格开关迁移进排序卡（barOrderSettingsHtml 运行时生成 data-k）：
    * 契约改「运行时求值生成 HTML 含各键 data-k」+ 模板串静态锁双断言，强度不降。 */
-  const layoutSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const layoutSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function barOrderSettingsHtml() {', '    /* 面板文案可随语言重建');
   const layoutCtx = {
     slot: 0,
     L: (zh) => zh,
     ZU_BAR_TITLES: Object.fromEntries(['speed', 'turn', 'win', 'today', 'proj', 'tools', 'sub'].map(k => [k, [k, k]])),
-    state: { show: { turn: 1, win: 1, today: 1, sub: 1, tools: 1, proj: 1 }, barOrder: ['speed', 'turn', 'win', 'today', 'proj', 'tools', 'sub'], barPriority: {} },
+    state: { show: { turn: 1, win: 1, today: 1, sub: 1, tools: 1, proj: 1 }, barOrder: ['speed', 'turn', 'win', 'today', 'proj', 'tools', 'sub'], barPriority: {}, pillSplit: { v: 1, marks: [], sides: ['right'] } },
   };
   vm.runInNewContext(layoutSource + '\nglobalThis.__html = barOrderSettingsHtml();', layoutCtx);
   const layoutHtml = layoutCtx.__html;
@@ -941,6 +944,7 @@ function relaySettingsHarness(initial = {}, lang = 'zh', options = {}) {
     context.__panel = el;
     const api = vm.runInContext('(function (panel) { var slot = 0, gear = null; function syncSettingsScroll() {}\n' +
       extract('    function settingRow(', '    function syncSettingsScroll() {') +
+      getNamedSlice('iconFactory') + '\n' +
       extract('    function updFingerprint(u) {', '    function syncPanel() {') +
       extract('    panel.addEventListener("change",', '    listenGlobal(document, "mousedown",') +
       '\nbuildPanel(); return { syncUpdate: syncUpdate, build: buildPanel, change: panel.handler }; })(__panel);', context);
@@ -1054,7 +1058,8 @@ test('mobile relay failure retains the newest broadcast and detached panes relea
 const ISSUES_URL = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/issues';
 const MOBILE_SCRIPT_URL = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js';
 test('mobile settings owns the localized script entry and relay disclosure stays in about', () => {
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const mobileBox = {}, statusNode = {};
@@ -1394,7 +1399,8 @@ test('old protocol rows without tier/circuit fields render no badge or hint and 
 });
 
 test('mobile mode keeps desktop relay authorization in navigation and content in both languages', () => {
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   for (const lang of ['zh', 'en']) {
     const body = { scrollTop: 0 };
@@ -1419,7 +1425,8 @@ test('mobile mode keeps desktop relay authorization in navigation and content in
   }
 });
 test('mobile hides the Git, sysmon and reply-stat controls without changing unrelated settings', () => {
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const context = {
     slot: 0, supportsFeature: id => id === 'mobileScriptLink',
@@ -1449,7 +1456,8 @@ test('mobile hides the Git, sysmon and reply-stat controls without changing unre
 test('mobile mode hides desktop-only sections and general rows that depend on the desktop host', () => {
   /* v544/v545 审查修复：resmon / accountHub / mascot 依赖桌面主进程或输入卡，远控页按 mobileMode 收缩；
    * 通用页的后台标识 / 平滑光标 / 自定义项目图标与「上下文洞察入口」同款不渲染。 */
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const context = {
     slot: 0, mobileMode: true, supportsFeature: id => id === 'mobileScriptLink',
@@ -1474,7 +1482,8 @@ test('mobile mode hides desktop-only sections and general rows that depend on th
   assert.equal(context.activeSettingsSec(), 'display', 'the hidden remembered section falls back to the first visible one');
 });
 test('desktop keeps the resource center, account hub, mascot section and desktop-only general rows', () => {
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const context = {
     slot: 0, supportsFeature: () => true,
@@ -1533,7 +1542,8 @@ test('a feature restored to support keeps its locally stored off value until the
    * statusbar-cross-platform-architecture.md 实施细节），此处不锁现行广播门的偶然行为。 */
 });
 test('a section whose every child is hidden leaves the navigation and falls back to the first visible section', () => {
-  const buildSource = extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    extract('  var ZU_BAR_KEYS =', '  var state = {') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {
@@ -1569,7 +1579,8 @@ test('readonly userscript URL clicks never open a page, install or enqueue an ac
   }
 });
 test('feedback button sits in the footer with localized copy', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {
@@ -1590,7 +1601,8 @@ test('feedback button sits in the footer with localized copy', () => {
   assert.match(context.panel.innerHTML, /class="zu-settings-feedback">Report an issue<\/button>/);
 });
 test('v379/v563 footer restart button sits left of the flex spacer with localized copy and the relaunch action', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {
@@ -1724,7 +1736,8 @@ test('footer feedback click falls back to window.open when the bridge is absent'
 });
 
 test('v342 contact button sits left of feedback with localized copy', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {
@@ -1910,7 +1923,8 @@ test('force KMB rounds token half boundaries up without changing count or defaul
 });
 
 test('buildPanel shows the 万/亿 toggle only in Chinese and restores its checked state', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const cnBox = {};
@@ -1944,7 +1958,8 @@ test('buildPanel shows the 万/亿 toggle only in Chinese and restores its check
 });
 
 test('buildPanel generates the force-units toggle in both languages and restores its state', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   for (const lang of ['zh', 'en']) {
     const box = {}, body = { scrollTop: 0 };
@@ -2119,7 +2134,8 @@ test('language toggle bumps the rich-text unit epoch too (v177: third unit switc
 });
 
 test('the update section goes straight from the buttons to the status line without the retired reinstall prompt', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   for (const lang of ['zh', 'en']) {
@@ -2263,7 +2279,8 @@ test('update source line names the host: GitHub, GitCode or the local directory'
 
 /* ---------- v100：设置面板分区导航（ZCode 设置侧栏同款） ---------- */
 function buildHarness(state) {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {
@@ -2468,7 +2485,8 @@ test('applyProjPath gates the path display on <html> and tolerates hostile docum
 });
 
 test('buildPanel shows the full-path toggle in both languages and restores its checked state', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const ppBox = {};
@@ -2501,7 +2519,8 @@ test('buildPanel shows the full-path toggle in both languages and restores its c
 });
 
 test('buildPanel places the prompt-enhance toggle once, before its configuration form in both languages', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   for (const lang of ['zh', 'en']) {
     const context = {
@@ -3761,7 +3780,8 @@ test('session assets toggle wiring stays three-way bound and the main-process co
 
 /* ---------- v685 鸣谢与支持底栏入口（specs/supporters.md）：contact 后、feedback 前，委托只开名单弹窗 ---------- */
 test('v685 supporters button sits between contact and feedback with bilingual copy', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const context = {

@@ -117,8 +117,9 @@ test('drag drop splices in both directions and persists through the dedicated wr
     show: {}, lang: 'zh',
     barOrder: ['speed','turn','win','today','proj','tools','sub'],
     barPriority: {speed:'high',turn:'high',win:'normal',today:'normal',proj:'normal',tools:'low',sub:'low'},
+    pillSplit: { v: 1, marks: [], sides: ['right'] },
   };
-  let persisted = 0, renders = 0;
+  let persisted = 0, persistedSplit = 0, renders = 0;
   const context = {
     panel: {
       addEventListener: (t, fn) => { (handlers[t] = handlers[t] || []).push(fn); },
@@ -127,6 +128,7 @@ test('drag drop splices in both directions and persists through the dedicated wr
     },
     state,
     persistBarOrder: () => { persisted++; },
+    persistPillSplit: () => { persistedSplit++; },   // v700：序列统一落盘（order+split 各自定向写）
     renderAll: () => { renders++; },
     ariaLiveState: { textContent: '' },
     L: (zh) => zh,
@@ -135,19 +137,23 @@ test('drag drop splices in both directions and persists through the dedicated wr
   };
   vm.runInNewContext(dragSource, context);
   assert.ok(handlers.dragstart && handlers.drop && handlers.dragend, 'drag listeners registered');
-  const rowFor = key => ({ dataset: { zuLayoutKey: key }, classList: { add() {}, remove() {} }, contains: () => false });
-  handlers.dragstart[0]({ target: { closest(sel) { return sel === '.zu-layout-row' ? rowFor('sub') : null; } }, dataTransfer: { setData() {} } });
+  const rowFor = key => ({ getAttribute: k => k === 'data-zu-seq-id' ? key : null, classList: { add() {}, remove() {} }, contains: () => false });
+  const closestZu = key => sel => (sel && sel.indexOf('zu-layout') >= 0) ? rowFor(key) : null;   // dragstart(四类)与 drop(三类)的选择器串都含 zu-layout
+  handlers.dragstart[0]({ target: { closest: closestZu('sub') }, dataTransfer: { setData() {} } });
   const dropOnto = key => handlers.drop[0]({
-    target: { closest(sel) { return sel === '.zu-layout-row' ? rowFor(key) : null; } },
+    target: { closest: closestZu(key) },
     preventDefault() {},
   });
   dropOnto('turn');   // 末位 sub 拖到第 1 位（from=6, to=1）；sysmon 缺项经归一化补尾
   assert.equal(state.barOrder.join('|'), 'speed|sub|turn|win|today|proj|tools|sysmon', '跨 realm 数组断言用 join');
   assert.equal(persisted, 1);
+  assert.equal(persistedSplit, 1, 'pillSplit rides the same sequence write (default identity)');
   assert.equal(renders, 1);
-  handlers.dragstart[0]({ target: { closest(sel) { return sel === '.zu-layout-row' ? rowFor('sub') : null; } }, dataTransfer: { setData() {} } });
-  dropOnto('tools');   // 拖回末位（from=1, to=6：向下滑动的 splice 数学）
-  assert.equal(state.barOrder.join('|'), 'speed|turn|win|today|proj|tools|sub|sysmon');
+  handlers.dragstart[0]({ target: { closest: closestZu('sub') }, dataTransfer: { setData() {} } });
+  dropOnto('tools');   // 拖回：落到「工具」行的原位，工具及其后各行顺移（与 ↑↓ 的对调语义一致——
+  //                      落到目标行之后会让相邻下拖变成原地不动，且与列表高亮的整行目标不符）
+  assert.equal(state.barOrder.join('|'), 'speed|turn|win|today|proj|sub|tools|sysmon');
+  assert.equal(persisted, 2, 'the downward drop did move the row (never a silent no-op)');
   handlers.drop[0]({ target: { closest: () => null } });   // 无行：忽略不崩
   assert.equal(persisted, 2);
   handlers.dragend[0]({});

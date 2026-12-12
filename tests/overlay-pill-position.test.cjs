@@ -740,6 +740,7 @@ test('contract: settings UI — pill-only block, two options, below is the defau
   assert.match(DOM_SRC, /value="below"' \+ \(state\.pillPos !== "above" \? " checked" : ""\)/, 'below is pre-checked unless explicitly above');
   assert.match(DOM_SRC, /zu-pillpos-choice" name="zu-pillpos-'/);
   assert.match(SET_SRC, /classList\.contains\("zu-pillpos-choice"\)/);
+  /* v699：勾选才写偏好；v700 起独立胶囊卡退役，处理器回归单一动作 */
   assert.match(SET_SRC, /if \(t2\.checked\) setPillPos\(t2\.value\);/);
 });
 
@@ -765,7 +766,8 @@ test('contract: slot stylesheet — wraps onto its own line, collapses when the 
 
 test('contract: mount shard — tick drives the pill branch, above form releases the pad and keeps the timeline unclipped', () => {
   assert.match(MOUNT_SRC, /var pillAbove = state\.theme === "pill" && zuPillPosTick\(bar, composer, state\.pillPos === "above"/);
-  assert.match(MOUNT_SRC, /if \(pillAbove\) \{\s*\n\s*if \(!pillAboveActive\) \{[\s\S]*?releasePads\(\);\s*\n\s*\}\s*\n[\s\S]*?syncPillClip\(null\);\s*\n\s*\} else if \(pillAboveActive\) \{/, 'entering above releases the pad; every above frame clears the clip');
+  /* v699：above 分支内新增胶囊布局每帧对账（zuPillSplitTick），锁放行该语句、仍锁进入/退出的语义 */
+  assert.match(MOUNT_SRC, /if \(pillAbove\) \{\s*\n\s*if \(!pillAboveActive\) \{[\s\S]*?releasePads\(\);\s*\n\s*\}\s*\n[\s\S]*?syncPillClip\(null\);\s*\n[\s\S]*?zuPillSplitTick\(bar, main, state\.barOrder, state\.pillSplit\);\s*\n\s*\} else if \(pillAboveActive\) \{/, 'entering above releases the pad; every above frame clears the clip and reconciles the split');
   assert.match(MOUNT_SRC, /if \(state\.theme === "pill" && !pillAbove\) \{\s*\n\s*ensureCardPad\(\);/, 'below pad/visibility only when not mounted above');
   assert.match(MOUNT_SRC, /if \(!pillAbove\) \{\s*\n\s*anchor = /, 'below geometry (anchor/ar reads) skipped in above form');
   assert.match(MOUNT_SRC, /zuPillPosTeardown\(bar\); pillAboveActive = false;/, 'applyBarTheme leaves pill: detach');
