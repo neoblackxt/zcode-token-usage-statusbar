@@ -10,8 +10,8 @@
 
 | 文件或目录 | 用途 |
 |---|---|
-| `install.py` | 桌面一键安装与卸载，管理运行目录、独立 MCP 和 `/usage` 注册 |
-| `patch_install.py` | 在客户端入口增删本项目注入行，自检后原子替换；不靠备份回滚客户端。附带三平台零驻留 app.asar 更新自愈监听（macOS launchd / Linux systemd / Windows 计划任务；`watch-install` / `watch-remove` / `watch-status`，`watch-heal` 是监听回调，系统级 systemd 场景执行 `/usr/lib/raxbox` 下 root 属主脚本副本）。自愈落盘时客户端仍在跑（更新后自动重启抢在自愈前启动）且 `heal_second_jump_enabled` 显式 true 时，`second-jump` 等待器会在会话静默后温和重启一次 ZCode 装载注入（⚙ 面板开关，默认关，一次性，30 分钟窗口） |
+| `install.py` | 桌面一键安装与卸载，管理运行目录、独立 MCP 和 `/usage` 注册；clean 分叉里只有显式 `--watch` 才登记自愈监听（上游缺省登记） |
+| `patch_install.py` | 在客户端入口增删本项目注入行，自检后原子替换；不靠备份回滚客户端。附带三平台零驻留 app.asar 更新自愈监听（clean 分叉的安装链不登记它，见 CLEAN_FORK 改造表 #18；macOS launchd / Linux systemd / Windows 计划任务；`watch-install` / `watch-remove` / `watch-status`，`watch-heal` 是监听回调，系统级 systemd 场景执行 `/usr/lib/raxbox` 下 root 属主脚本副本）。自愈落盘时客户端仍在跑（更新后自动重启抢在自愈前启动）且 `heal_second_jump_enabled` 显式 true 时，`second-jump` 等待器会在会话静默后温和重启一次 ZCode 装载注入（⚙ 面板开关，默认关，一次性，30 分钟窗口） |
 | `install_monitor.py` | 提醒重启、确认加载，以及受校验的待替换文件收尾 |
 | `overlay.js` | 桌面状态条、明细面板和 tooltip |
 | `inject-main.cjs` | 主进程加载器，跟踪窗口会话，监听数据库变化并推送快照 |
@@ -34,7 +34,7 @@
 | `config.example.json` | 运行设置模板；真实 `config.json` 不入库 |
 | `tests/` | 隔离回归、真实宿主 CLI 沙箱测试和交互演示 |
 
-插件专有入口位于包内：`overlay_install.py` 管理浮层安装；`token_rate.py` 查询逐问速率；`hooks/session-start.py` 处理会话启动；`hooks/prompt-submit.py` 记录提问并注入上一轮速率背景行。
+插件专有入口位于包内：`overlay_install.py` 管理浮层安装；`token_rate.py` 查询逐问速率；`hooks/session-start.py` 处理会话启动；`hooks/prompt-submit.py` 只记录提问时间；clean 分叉不注入任何上下文（回答末尾的统计行由前端渲染）。
 
 `specs/` 里栈基（#712 系列分叉点）之后仍活跃维护的规格保留（市场、PC4、会话资源、统计中心等 35 份），其余历史规格已删除：设计取舍、验收口径与事件记录都在 git 历史里（`git log --all -- specs/<文件名>`、`git show <提交>:specs/<文件名>`）。源码注释、测试说明与文档里残留的 `specs/…` 提法如指向已删文件，不对应工作树里的任何路径；现行行为契约以源码与测试为准，规则层在 [docs/rules/](rules/)。
 

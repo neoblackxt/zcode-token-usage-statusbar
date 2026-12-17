@@ -16,7 +16,7 @@
   - `localStorage["zusage3.mascotMode"]`：宠物配置模式，闭集 `"duo" | "quad" | "quad_crabs" | "five_crabs" | "custom" | "off"`，缺省 `"custom"`。
   - `localStorage["zusage3.mascotRoster"]`：6 项单宠开关 JSON（`{g,c,k,d,w,m}`），缺省仅 `g` 为 `1`；已有配置保持原样。
   - `localStorage["zusage3.mascotEnabled"]`：兼容开关，缺省 `"1"`（开启小智），仅显式开启或任一宠物启用时为 `"1"`。
-  - `localStorage["zusage3.mascotHabitat"]`：昼夜像素摆件开关，缺省为开启（`1`），显式 `"0"` 关闭。
+  - `localStorage["zusage3.mascotHabitat"]`：v729 起不再读取——昼夜像素摆件的开关改由宠物配置 `environment.dayNight` 承接（面板在「环境」页签）；上游缺省开，clean 分叉缺省关。
 - **设置入口**：⚙ 设置面板左侧导航独立分区「像素伙伴 / Pixel mascot」（`data-sec="mascot"`）：
   - 六张花名册卡（`.zu-mascot-card[data-roster=g|c|k|d|w|m]`，Claude 蟹 / Gemini 猫 / GPT 白龙 / DeepSeek 蓝鲸 / 迷你小蟹角）：点击切换单宠上场（`aria-pressed="true"`、显示「上场中」）与休息，圆点色固定；
   - 五个预设按钮（`.zu-mascot-preset-btn[data-mpreset=duo|quad|quad_crabs|five_crabs|off]`）：双宠经典 / 四宠同台 / 四宠+三蟹 / 五宠+三蟹 / 全员休息，一键写入花名册；面板按当前花名册反向派生高亮的预设（自由组合即「自定义」语义，无按钮高亮）；
