@@ -93,6 +93,10 @@ GUARDS = (
     ("src/overlay/00-boot-state-i18n.js", r"mascotEnabled: 0,", "像素伙伴默认全员休息"),
     ("src/overlay/05-pet-config-core.js", r"dayNight: false,", "昼夜像素摆件默认关（渲染端）"),
     ("src/pet/08-companion-config.cjs", r"dayNight: false,", "昼夜像素摆件默认关（引擎）"),
+    ("install.py", r"should_watch = args\.watch and not args\.no_watch and not isolated_no_watch",
+     "独立安装器只有显式 --watch 才登记自愈监听"),
+    (HOOK_FILE, r'detail = "未注册（本分叉不登记自愈监听；ZCode 升级后请重新运行 /install-overlay）"',
+     "体检「自愈监听」行按分叉事实陈述"),
 )
 # 改到这些源文件就要重跑对应的同步脚本（副本是生成物）
 SYNC_STEPS = (

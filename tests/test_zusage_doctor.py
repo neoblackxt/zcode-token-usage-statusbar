@@ -532,22 +532,25 @@ class DoctorTests(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             self.watcher_probes(stack, registered=True)
             report, _ = self.run_doctor()
-        self.assertLine(report, "OK", "自愈监听", "已就绪")
+        line = self.assertLine(report, "OK", "自愈监听", "已就绪")
+        self.assertIn("本分叉的安装链不登记自愈监听", line)   # 已注册只可能是上游残留或显式 --watch
 
-    def test_unregistered_watcher_line_names_the_session_start_fallback(self):
-        # issue #847：插件用户没有 install.py（源码检出的独立链才有），「可用 install.py --watch」是死指引；
-        # 未注册本身不是故障（SessionStart 安装链每次会话都会补），保持 OK 级、不进建议动作。
+    def test_unregistered_watcher_line_states_the_fork_stance(self):
+        # clean 分叉：安装链与 SessionStart 都不登记自愈监听，未注册是常态。这一行说明分叉不登记、升级后
+        # 重跑 /install-overlay 装回；不劝人去开监听、不说「会话启动会补注册」、不提 install.py
+        # （插件用户没有它），保持 OK 级、不进建议动作。
         with contextlib.ExitStack() as stack:
             self.watcher_probes(stack, registered=False)
             report, _ = self.run_doctor()
         line = self.assertLine(report, "OK", "自愈监听", "未注册")
-        self.assertIn("下次会话启动会自动补注册", line)
-        self.assertIn("运行 /install-overlay 立即注册", line)
-        self.assertNotIn("install.py", line)
+        self.assertIn("本分叉不登记自愈监听", line)
+        self.assertIn("ZCode 升级后请重新运行 /install-overlay", line)
+        for gone in ("自动补注册", "立即注册", "install.py"):
+            self.assertNotIn(gone, line)
         self.assertEqual(self.actions(report), [], report)
 
     def test_unregistered_watcher_line_while_install_is_staged(self):
-        # 旧版本排定的待收尾包没有当场注册监听：这一行要说清由谁、何时补上，而不是只给「可启用」。
+        # 安装排定与否不影响结论：分叉不登记监听，这一行照实陈述，不说「会话启动会补注册」。
         make_asar(self.asar, files={"out/main/index.js": b"console.log('official');",
                                     "package.json": self.host_package})
         self.stage("install")
@@ -555,8 +558,8 @@ class DoctorTests(unittest.TestCase):
             self.watcher_probes(stack, registered=False)
             report, _ = self.run_doctor()
         line = self.assertLine(report, "OK", "自愈监听", "未注册")
-        self.assertIn("下次会话启动会自动补注册", line)
-        self.assertNotIn("状态条装上后", line)
+        self.assertIn("本分叉不登记自愈监听", line)
+        self.assertNotIn("自动补注册", line)
         self.assertEqual(len(self.actions(report)), 1, report)   # 仍只有「安装已排定」那一条
         self.assertRegex(self.actions(report)[0], r"^1\. 安装已排定")
 
@@ -567,8 +570,9 @@ class DoctorTests(unittest.TestCase):
             self.watcher_probes(stack, registered=False)
             report, _ = self.run_doctor()
         line = self.assertLine(report, "OK", "自愈监听", "未注册")
-        self.assertIn("状态条装上后每次会话启动也会自动补注册", line)
-        self.assertEqual(self.actions(report), ["1. 运行 /install-overlay；新建或恢复会话也会自动安装"], report)
+        self.assertIn("本分叉不登记自愈监听", line)
+        # 建议动作只有手动入口：分叉的 hook 不自动安装，不说「新建或恢复会话也会自动安装」
+        self.assertEqual(self.actions(report), ["1. 需要状态条时运行 /install-overlay"], report)
 
     def test_unregistered_watcher_line_while_removal_is_staged(self):
         # 卸载进行中不该劝人去装回来：监听是卸载自己注销的，属预期。

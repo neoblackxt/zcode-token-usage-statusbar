@@ -91,6 +91,9 @@ def check(files):
     require("守卫 不登记系统级自愈监听",
             "_sync_launchd_watcher(runtime, pi, enabled=True)" not in installer_src,
             "overlay_install.py 的安装链登记了系统级 app.asar 更新自愈监听（自动修复客户端文件，原则 4；分叉只保留 remove 链的清除调用）")
+    require("守卫 体检自愈监听行按分叉陈述",
+            "本分叉不登记自愈监听；ZCode 升级后请重新运行 /install-overlay" in installer_src,
+            "overlay_install.py 体检的「自愈监听」行不是分叉口径（会让人等会话启动自动补注册，或去登记监听）")
     installer = ast.parse(installer_src)
     identifiers = {node.id for node in ast.walk(installer) if isinstance(node, ast.Name)}
     require("无 Zero-Patch 转述载荷", "ZERO_PATCH_CONTEXT" not in identifiers,

@@ -1408,8 +1408,8 @@ def _pending_install_waiting(pi):
 
 def _staged_operation(pi, operation):
     """指定操作的有效待收尾包是否已排定（sidecar 合法、来源戳与当前 app.asar 一致）。
-    排定 = 操作已受理、只等客户端退出，不是安装器故障：install 据此当场注册系统级自愈监听
-    （issue #847：此前要等收尾后的首次会话启动才注册），两个方向都据此给待收尾专用退出码。
+    排定 = 操作已受理、只等客户端退出，不是安装器故障：两个方向都据此给待收尾专用退出码
+    （上游 install 另据此当场注册系统级自愈监听，issue #847；clean 分叉不登记，见 main 的 install 分支）。
     任何异常都按未排定处理。"""
     try:
         pi.pending_tmp(operation)
@@ -2395,17 +2395,18 @@ def doctor(runtime, pi):
             alive = pi.schtasks_task_exists()
             registered = bool(alive) if alive is not None else (runtime / "asar-watcher-task.sha256").is_file()
         if registered:
-            detail = "已就绪"
+            # clean 分叉：安装链与 SessionStart 都不登记——已注册只可能是上游版留下的，或源码检出用户显式
+            # install.py --watch 登记的
+            detail = "已就绪（本分叉的安装链不登记自愈监听——这是上游版登记的残留，或显式 install.py --watch 登记的）"
         elif pi.pending_operation() == "remove":
             # 卸载还没收尾时说更具体的那个（即便同时有豁免标记）：监听是这次卸载自己注销的
             detail = "未注册（卸载待收尾，属预期）"
         elif optout_marker(runtime).exists():
             detail = "未注册（已豁免自动安装，属预期）"
-        elif facts.get("staged") or facts.get("injected"):
-            # 安装器当场注册（issue #847）；旧版本排定的待收尾包与已注入的安装由 SessionStart 安装链补
-            detail = "未注册（下次会话启动会自动补注册，也可运行 /install-overlay 立即注册）"
         else:
-            detail = "未注册（可运行 /install-overlay 注册；状态条装上后每次会话启动也会自动补注册）"
+            # clean 分叉：安装链与 SessionStart 都不登记系统级自愈监听，未注册是常态而不是待补的缺口——
+            # 这一行只陈述分叉立场与升级后的手动装回入口，不劝人去开监听
+            detail = "未注册（本分叉不登记自愈监听；ZCode 升级后请重新运行 /install-overlay）"
         add("OK", "自愈监听", detail)
         add("OK", "性能体检", "如遇界面卡顿，可打开状态条 ⚙ 设置面板点击「武装 10s 性能体检」并复制脱敏摘要")
 
