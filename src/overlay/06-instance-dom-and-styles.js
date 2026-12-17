@@ -2,7 +2,7 @@
    * slot 0 保留 #zusage-bar/#zusage-tip 兼容 id（泵热更新按它清理），其余实例仅类名。 */
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   // F-01 规则 21：实例内定时器经可见性门控（切片测试无 00 分片工具时回退原生 setInterval）
-    var VERSION = "v799";   // v794 old → v795 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v796 new（clean 分叉：胶囊布局，多胶囊拆分）→ v797 new（clean 分叉：排序卡统一布局编辑器）→ v798 new（clean 分叉：齿轮锚位与监听委托）→ v799 new（clean 分叉：齿轮位置粒度到项目级；本代随上游 v1.5.34 跟进发布：缺省并入、行级折叠、自愈贴回、原生胶囊显隐）
+    var VERSION = "v800";   // v794 old → v795 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v796 new（clean 分叉：胶囊布局，多胶囊拆分）→ v797 new（clean 分叉：排序卡统一布局编辑器）→ v798 new（clean 分叉：齿轮锚位与监听委托）→ v799 new（clean 分叉：齿轮位置粒度到项目级；本代随上游 v1.5.34 跟进发布：缺省并入、行级折叠、自愈贴回、原生胶囊显隐） → v800 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）
     /* issue #55：这三个 var 必须先于下方 buildPanel() 的调用完成赋值——var 只提升声明不提升
      * 赋值，而 buildPanel → syncUpdate 首轮执行就会读它们（赋值语句曾排在调用点之后，
      * v1.5.2 首轮读到 undefined 抛 TypeError 拖垮实例创建）。配套函数是声明有提升，留在原位。 */
@@ -1483,7 +1483,7 @@
       "border-width:var(--zu-pill-border-width,1px);border-style:var(--zu-pill-border-style,solid);" +
       "border-color:var(--zu-pill-border-color,var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent))));" +
       "border-radius:var(--zu-pill-radius,12px)}" +
-      ".zu-pillpos-grp>.it{flex:0 0 auto}" +
+      ".zu-pillpos-grp>.it{flex:0 0 auto;justify-content:center}" +   /* v800：格子被高水位撑宽时内容居中（左右各留一半，不堆在一侧）；等宽时无影响 */
       ".zu-pillpos-grp>.it.zu-speed{box-sizing:border-box;width:6.6em;overflow:hidden}" +
       ".zu-pillpos-grp>.it.zu-speed:not([data-zu-speed-min='1']){padding-right:0}" +
       ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed{margin-right:7px}" +

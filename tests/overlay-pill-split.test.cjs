@@ -255,7 +255,7 @@ test('pillSplit sequence: every arrangeable list is a fixed point (list position
 function makeEl(tag, cls) {
   const el = {
     tagName: tag, className: cls || '', children: [], parentElement: null, attrs: {}, dataset: {}, __root: false,
-    style: { removeProperty(k) { delete this[k]; } },
+    style: { removeProperty(k) { delete this[k]; delete this[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())]; } },   /* 与 CSSStyleDeclaration 同义：removeProperty('min-width') 摘得掉 style.minWidth 写的值 */
     appendChild(c) {
       if (c.parentElement) { const s = c.parentElement.children, i = s.indexOf(c); if (i >= 0) s.splice(i, 1); }
       c.parentElement = this; this.children.push(c); return c;
@@ -302,10 +302,10 @@ function selMatch(el, sel) {
   }
   return el.classList.contains(sel.slice(1));
 }
-function splitApi() {
+function splitApi(extra) {
   const doc = { createElement: tag => makeEl(tag) };
-  const context = { document: doc };
-  vm.runInNewContext(helpers + '\n' + PILL_SRC + '\nglobalThis.api = {ZU_BAR_KEYS, zuPillSplitApply, zuPillSplitTeardown, zuPillSplitTick, zuPillSplitIsApplied, zuPillSplitSig, zuPillSplitOrders, zuPillSplitVerify};', context);
+  const context = Object.assign({ document: doc }, extra || {});   /* v800 用例往里放 getComputedStyle 与可控的 Date.now */
+  vm.runInNewContext(helpers + '\n' + PILL_SRC + '\nglobalThis.api = {ZU_BAR_KEYS, zuPillSplitApply, zuPillSplitTeardown, zuPillSplitTick, zuPillSplitIsApplied, zuPillSplitSig, zuPillSplitOrders, zuPillSplitVerify, zuPillSplitCellWidth, zuPillSplitCellUnpin, ZU_PILLSPLIT_CELL_DECAY_PX, ZU_PILLSPLIT_CELL_DECAY_MS};', context);
   return context.api;
 }
 function buildBar(keys) {
@@ -755,4 +755,118 @@ test('pillSplit layout move: a returned move always changes the state; dead targ
   }
   assert.ok(checked > 3000 && moved > 3000, 'the button space is actually covered; checked ' + checked + ', movable ' + moved);
   assert.deepEqual(bad, [], 'no returned move leaves the state unchanged');
+});
+
+/* ---------- v800：拆分态格子宽度高水位 ---------- */
+/* 原生行整组居中：格子的文字变窄时壳跟着缩，原生胶囊就往回漂（真机实测约 4px）。桩里让每个格子返回可控的
+ * 外框宽（getBoundingClientRect）、条上返回固定的字号与字体族（getComputedStyle）；数据泵重建用
+ * 「清空 main、换一批新格子、再 Apply」模拟。 */
+test('pillSplit v800 cell width high-water mark: grows only, holds on shrink, decays after 5 minutes low, resets on font change, unpins on teardown', () => {
+  let now = 1000000, font = '14px|system-ui';
+  const api = splitApi({ Date: { now: () => now }, getComputedStyle: () => ({ fontSize: font.split('|')[0], fontFamily: font.split('|')[1] }) });
+  const keys = Array.from(api.ZU_BAR_KEYS);
+  assert.equal(api.ZU_PILLSPLIT_CELL_DECAY_PX, 24);
+  assert.equal(api.ZU_PILLSPLIT_CELL_DECAY_MS, 300000);
+  const { bar, main } = buildBar(keys);
+  const width = {};                                   /* 键 → 这一轮的外框宽；没列出的格子量不出宽（隐藏项没有盒子） */
+  const chunks = [{ side: 'left', keys: ['speed'] }, { side: 'right', keys: keys.slice(1) }];
+  const cellOf = key => main.querySelectorAll('.it').filter(c => c.dataset.zuKey === key)[0];
+  const mkCell = key => {
+    const cell = makeEl('span', 'it' + (key === 'speed' ? ' zu-speed' : ''));
+    cell.dataset.zuKey = key;
+    cell.getBoundingClientRect = () => ({ width: Math.max(width[key] || 0, parseFloat(cell.style.minWidth) || 0) });   /* 与真实布局同义：量到的是自然宽与内联撑宽里较大的那个 */
+    return cell;
+  };
+  /* 数据泵重建：main 整写（旧壳连格子一起没了）→ 新一批裸格子 → 同拍重进 Apply */
+  const rebuild = () => {
+    for (const c of main.children.slice()) c.parentElement = null;
+    main.children.length = 0;
+    keys.forEach((key, i) => { if (i) main.appendChild(makeEl('span', 'sep')); main.appendChild(mkCell(key)); });
+    return api.zuPillSplitApply(bar, main, chunks, 'sig');
+  };
+  const pinned = key => cellOf(key).style.minWidth;
+
+  /* ① 首次：按当时的自然宽建记录并写上内联（等宽也写）；速度格固定宽、不参与；
+   *    测量值里的浮点尾数先归到 1/64px（排版的量子）再记账 */
+  width.speed = 70; width.turn = 80; width.today = 60.00007;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '80px', 'pinned at its own natural width');
+  assert.equal(pinned('speed'), undefined, 'the fixed-width speed cell never takes part');
+  assert.equal(pinned('today'), '60px', 'float noise in the measurement never enters the record');
+  /* ② 重建后内容变窄（CPU 占比 15% → 9% 这种）：内联把格子撑回高水位，口径是 border-box */
+  width.turn = 72;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '80px', 'narrower text is held at the widest width seen');
+  assert.equal(cellOf('turn').style.boxSizing, 'border-box', 'min-width is expressed in the same box that was measured');
+  assert.equal(pinned('today'), '60px', 'an unchanged cell keeps its pin');
+  /* ③ 不经重建、只改布局（同一批格子倒回再分发）：倒回时摘掉旧内联，量的才是自然宽，撑宽照旧 */
+  assert.equal(api.zuPillSplitApply(bar, main, [{ side: 'left', keys: ['speed'] }, { side: 'right', keys: keys.slice(1) }], 'sig-layout'), true);
+  assert.equal(pinned('turn'), '80px', 're-applied on the same nodes: still held');
+  /* ④ 内容头一回更宽：记录抬高；此后变窄撑在新记录上（值没变时不重写内联） */
+  width.turn = 90;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '90px', 'the record follows the new widest width');
+  width.turn = 72;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '90px');
+  /* ⑤ 折进「···」的格子不量不写（哪怕它还能量出宽） */
+  width.win = 200;
+  cellOf('win').setAttribute('data-zu-folded', '1');
+  assert.equal(api.zuPillSplitApply(bar, main, chunks, 'sig'), true);
+  assert.equal(pinned('win'), undefined, 'a folded cell is skipped');
+  cellOf('win').removeAttribute('data-zu-folded');
+  /* ⑥ 字号变了：像素值作废，整体清零。这里走「同一批格子重新分发」（改布局那种 Apply，不重建条面）：
+   *    倒回时必须先摘掉旧内联——否则量到的是旧字号下撑出来的宽，新记录又被它顶回去 */
+  font = '15px|system-ui';
+  width.turn = 70;
+  assert.equal(api.zuPillSplitApply(bar, main, chunks, 'sig-font'), true);
+  assert.equal(pinned('turn'), '70px', 'a font change restarts the record from the current width');
+  width.turn = 100;
+  assert.equal(rebuild(), true);                      /* 新字号下重新记到 100 */
+  width.turn = 70;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '100px');
+  /* ⑦ 落回：持续比记录值窄 24px 以上满 5 分钟才放 */
+  width.turn = 40;                                    /* 窄 60px：过了 24px 的门槛 */
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '100px', 'low once: still held');
+  now += api.ZU_PILLSPLIT_CELL_DECAY_MS - 1000;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '100px', 'under 5 minutes low: still held');
+  now += 2000;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '40px', '5 minutes low: the record falls back to the current width');
+  /* 中途回到门槛以内的，计时清零——不会因为断断续续地窄而放掉 */
+  width.turn = 95;
+  assert.equal(rebuild(), true);                      /* 记录回到 95 */
+  width.turn = 60;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '95px');
+  now += 200000;
+  width.turn = 90;                                    /* 只窄 5px：在门槛以内 */
+  assert.equal(rebuild(), true);
+  width.turn = 60;
+  now += 200000;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '95px', 'the clock restarted when the cell came back near its record');
+  now += api.ZU_PILLSPLIT_CELL_DECAY_MS;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '60px', '…and only a full 5 minutes low lets it go');
+  /* ⑧ 退回单胶囊 / 下方：内联摘净 */
+  width.turn = 120;
+  assert.equal(rebuild(), true);
+  width.turn = 70;
+  assert.equal(rebuild(), true);
+  assert.equal(pinned('turn'), '120px');
+  const held = cellOf('turn');
+  api.zuPillSplitTeardown(bar, main);
+  assert.equal(held.parentElement, main, 'the cell is back in main');
+  assert.equal(held.style.minWidth, undefined, 'no min-width leaves the split mode');
+  assert.equal(held.style.boxSizing, undefined, 'no box-sizing leaves the split mode');
+  assert.equal(api.zuPillSplitIsApplied(bar), false);
+  /* ⑨ 没有几何接口的环境（纯桩）：整段跳过，Apply 照常 */
+  const plain = splitApi();
+  const b2 = buildBar(keys);
+  assert.equal(plain.zuPillSplitApply(b2.bar, b2.main, chunks, 'sig'), true);
+  b2.main.querySelectorAll('.it').forEach(c => assert.equal(c.style.minWidth, undefined));
 });

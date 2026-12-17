@@ -34799,6 +34799,8 @@ var zuPetCompanion = (function () {
  *
  * 槽宽 = 高水位：只增不减（条变宽超过历史最宽才放大，持续窄 80px 以上满 5 分钟才落回），
  * 原生胶囊的位置因此不随条内容逐拍微移；行的余量不够放下高水位时槽先让出自己的富余（不窄于条）。
+ * 拆分态没有槽可挂这套高水位：改为每个格子各自记「见过的最宽自然宽」，文字变窄时撑住格宽
+ * （v800，zuPillSplitCellWidth），原生胶囊同样不随内容左右漂。
  * 条的常规宽度在首行上放不下时先进入紧凑态（.zu-pillpos-compact：收紧内边距与分隔线间距，不裁内容、不改字号），
  * 紧凑后仍放不下才折成两行。三级都带回差，主区被右侧面板挤压、窗口缩放时不会来回跳：两行 → 常规放得下回常规单行，
  * 常规放不下但紧凑放得下回紧凑单行（否则开过一次右侧面板就再也回不到一行），紧凑 → 常规要比常规宽多出余量。
@@ -35282,6 +35284,13 @@ function zuPillPosSetFoldLock(bar, on) {
 var ZU_PILLPOS_SPLIT_CLS = "zu-pillpos-split";   /* 拆分激活标记（条上）：CSS 作用域钩子 */
 var ZU_PILLPOS_GRP_CLS = "zu-pillpos-grp";       /* 胶囊壳：观感镜像 .zusage-root.zu-pill 的胶囊面 */
 var zuPillSplitMem = new WeakMap();   /* bar -> { applied, sig, wraps, chunks } */
+/* v800：拆分态格子宽度高水位。原生行整组居中：任一格子的文字变宽或变窄 N px，整组跟着挪 N/2——
+ * 原生胶囊因此随内容左右漂（真机实测约 4px：CPU 占比 15% ↔ 9%）。单胶囊那套高水位挂在槽上，拆分态
+ * 没有槽；改为每个格子各自记「见过的最宽自然宽」，文字变窄时以内联 min-width 撑住：壳宽不变，
+ * 原生胶囊不动，胶囊里别的格子也不挪。只有某格第一次出现更宽的内容（CPU 头一回到 100%、Token 数
+ * 多出一位）时那一格才变宽，原生胶囊挪一次后停住。 */
+var ZU_PILLSPLIT_CELL_DECAY_PX = 24;      /* 拆分态格子：自然宽比高水位窄出这么多…… */
+var ZU_PILLSPLIT_CELL_DECAY_MS = 300000;  /* ……且持续这么久，才把这一格的高水位落回（偶发的超宽内容不留成死空隙） */
 
 /* 是否处于拆分态（指针读，稳态帧可用）：Tick / Detach / 12 分片的 display 对账共用。 */
 function zuPillSplitIsApplied(bar) {
@@ -35403,6 +35412,7 @@ function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
         while (ow.firstChild) {
           var n0 = ow.firstChild;
           if (n0.classList && (n0.classList.contains("zu-gear") || n0.classList.contains("zu-more"))) { bar.appendChild(n0); continue; }   /* 「···」行级折叠时住进末壳，同样直送条 */
+          if (n0.classList && n0.classList.contains("it")) zuPillSplitCellUnpin(n0);   /* v800：倒回时摘掉格子的高水位内联，重新分发后量的才是自然宽 */
           main.insertBefore(n0, ow);
         }
         try { ow.remove(); } catch (eO) { }
@@ -35481,6 +35491,7 @@ function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
       var gearAnchorRaw = typeof gearAfter === "string" ? gearAfter : "end";
       zuPillSplitGearPlace(gear, chunks, gearAnchorRaw, function (ci) { return wraps[ci] || null; });
     }
+    zuPillSplitCellWidth(bar, mem, solid);   /* v800：此时格子都没有内联 min-width，量到的是自然宽；更新记录后写回撑宽 */
     /* 三层透明化的第一层是槽：槽仍是 flex 盒的话，壳只会成为槽自己的 flex 子项、排不进原生行。
      * 槽在 detached 桩上（VM 夹具 bar.parentElement 为空）跳过，只写条/主区两层。 */
     var slot = bar.parentElement;
@@ -35498,6 +35509,56 @@ function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
   } catch (e) { return false; }
 }
 
+/* v800：摘掉格子的高水位内联（min-width 与配套的 box-sizing）。格子回到单胶囊的条里、或被倒回 main 等着
+ * 重新分发时都必须是干净的自然宽——带着撑宽进条，单胶囊形态的格子会凭空多出空白。 */
+function zuPillSplitCellUnpin(cell) {
+  try { cell.style.removeProperty("min-width"); cell.style.removeProperty("box-sizing"); } catch (e) { }
+}
+
+/* v800：拆分态格子宽度高水位（来由见常量处）。每次 Apply 调用一次——数据泵每次重建条面都会重进 Apply，
+ * 所以记录与撑宽在同一拍里完成，不需要测量拍：进壳的格子此刻都没有内联 min-width（新建的，或倒回时
+ * 已摘），一次强制布局把所有格子的自然宽读齐，再统一写回。VM 桩没有几何接口时整段跳过。
+ *  - 只增：自然宽超过记录值才抬高；持续比记录值窄 24px 以上满 5 分钟才落回（按格子各记各的 lowSince）；
+ *  - 字号或字体族变了（设置里调字号）：像素值作废，按「字号|字体族」签名整体清零；
+ *  - 速度格有固定宽度（6.6em）、折进「···」的格子不量不写；量不出宽度的（隐藏）跳过；
+ *  - 每次都写内联、等宽也写（值没变不重写）：两次重建之间条面若被原地改字，撑宽已经在位，不用等下一次
+ *    Apply 才生效；min-width 配 border-box——与量到的外框宽同一种口径；
+ *  - 测量值先归到 1/64px（排版的量子）再记账：挂载那一刻等个别时点的测量带浮点尾数（实测差 0.00005px），
+ *    直接记账会把记录一点点顶高。 */
+function zuPillSplitCellWidth(bar, mem, wraps) {
+  if (typeof getComputedStyle !== "function") return;
+  var epoch = "";
+  try { var bcs = getComputedStyle(bar); epoch = bcs.fontSize + "|" + bcs.fontFamily; } catch (e) { return; }
+  if (mem.cellEpoch !== epoch) { mem.cellEpoch = epoch; mem.cellW = Object.create(null); }
+  var map = mem.cellW || (mem.cellW = Object.create(null));
+  var now = Date.now(), i, k;
+  for (i = 0; i < wraps.length; i++) {
+    var w = wraps[i];
+    if (!w) continue;
+    var kids = w.children || [];
+    for (k = 0; k < kids.length; k++) {
+      var cell = kids[k];
+      if (!cell.classList || !cell.classList.contains("it") || cell.classList.contains("zu-speed")) continue;
+      if (cell.getAttribute && cell.getAttribute("data-zu-folded") === "1") continue;
+      if (!cell.getBoundingClientRect) continue;
+      var r = cell.getBoundingClientRect();
+      if (!r || !(r.width > 0)) continue;
+      var cw = Math.round(r.width * 64) / 64;
+      var key = cell.dataset ? (cell.dataset.zuKey || "system") : "system";
+      var rec = map[key];
+      if (!rec || cw > rec.w) { map[key] = { w: cw, lowSince: 0 }; rec = map[key]; }
+      else if (rec.w - cw > ZU_PILLSPLIT_CELL_DECAY_PX) {
+        if (!rec.lowSince) rec.lowSince = now;
+        else if (now - rec.lowSince >= ZU_PILLSPLIT_CELL_DECAY_MS) { rec.w = cw; rec.lowSince = 0; }
+      } else rec.lowSince = 0;
+      if (cell.style) {
+        if (cell.style.boxSizing !== "border-box") cell.style.boxSizing = "border-box";
+        if (cell.style.minWidth !== rec.w + "px") cell.style.minWidth = rec.w + "px";
+      }
+    }
+  }
+}
+
 /* 拆除：壳内节点原地倒回（insertBefore 到壳原位，document 序精确还原）、裁剪分隔线摘标记、
  * 齿轮回条、display 摘内联让样式表接管。幂等；未激活时调用是空操作。 */
 function zuPillSplitTeardown(bar, main) {
@@ -35512,6 +35573,7 @@ function zuPillSplitTeardown(bar, main) {
       while (w.firstChild) {
         var n = w.firstChild;
         if (n.classList && (n.classList.contains("zu-gear") || n.classList.contains("zu-more"))) { bar.appendChild(n); continue; }   /* 旧现场兜底：齿轮直送条；「···」同理 */
+        if (n.classList && n.classList.contains("it")) zuPillSplitCellUnpin(n);   /* v800：高水位内联不带出拆分态 */
         parent.insertBefore(n, w);
       }
       try { w.remove(); } catch (eW) { }
@@ -35537,7 +35599,7 @@ function zuPillSplitTeardown(bar, main) {
   try { bar.classList.remove(ZU_PILLPOS_SPLIT_CLS, "zu-speed-mid", "zu-speed-tight"); } catch (eB) { }
   try { bar.style.removeProperty("display"); } catch (eD) { }
   if (mem && mem.slot && mem.slot.style) { try { mem.slot.style.removeProperty("display"); } catch (eS) { } }   /* 槽恢复 flex 盒（05 挂载链的宿主） */
-  if (mem) { mem.applied = false; mem.sig = ""; mem.wraps = []; mem.chunks = null; mem.slot = null; mem.gearAfter = "end"; }
+  if (mem) { mem.applied = false; mem.sig = ""; mem.wraps = []; mem.chunks = null; mem.slot = null; mem.gearAfter = "end"; mem.cellW = null; mem.cellEpoch = ""; }
 }
 
 /* 每帧对账（12 分片 track 在 above 形态帧里调）：算段 → 不激活就拆干净返回 false；
@@ -65407,7 +65469,7 @@ function zuRcTopMenuKey(e) {
    * slot 0 保留 #zusage-bar/#zusage-tip 兼容 id（泵热更新按它清理），其余实例仅类名。 */
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   // F-01 规则 21：实例内定时器经可见性门控（切片测试无 00 分片工具时回退原生 setInterval）
-    var VERSION = "v799";   // v794 old → v795 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v796 new（clean 分叉：胶囊布局，多胶囊拆分）→ v797 new（clean 分叉：排序卡统一布局编辑器）→ v798 new（clean 分叉：齿轮锚位与监听委托）→ v799 new（clean 分叉：齿轮位置粒度到项目级；本代随上游 v1.5.34 跟进发布：缺省并入、行级折叠、自愈贴回、原生胶囊显隐）
+    var VERSION = "v800";   // v794 old → v795 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v796 new（clean 分叉：胶囊布局，多胶囊拆分）→ v797 new（clean 分叉：排序卡统一布局编辑器）→ v798 new（clean 分叉：齿轮锚位与监听委托）→ v799 new（clean 分叉：齿轮位置粒度到项目级；本代随上游 v1.5.34 跟进发布：缺省并入、行级折叠、自愈贴回、原生胶囊显隐） → v800 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）
     /* issue #55：这三个 var 必须先于下方 buildPanel() 的调用完成赋值——var 只提升声明不提升
      * 赋值，而 buildPanel → syncUpdate 首轮执行就会读它们（赋值语句曾排在调用点之后，
      * v1.5.2 首轮读到 undefined 抛 TypeError 拖垮实例创建）。配套函数是声明有提升，留在原位。 */
@@ -66888,7 +66950,7 @@ function zuRcTopMenuKey(e) {
       "border-width:var(--zu-pill-border-width,1px);border-style:var(--zu-pill-border-style,solid);" +
       "border-color:var(--zu-pill-border-color,var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent))));" +
       "border-radius:var(--zu-pill-radius,12px)}" +
-      ".zu-pillpos-grp>.it{flex:0 0 auto}" +
+      ".zu-pillpos-grp>.it{flex:0 0 auto;justify-content:center}" +   /* v800：格子被高水位撑宽时内容居中（左右各留一半，不堆在一侧）；等宽时无影响 */
       ".zu-pillpos-grp>.it.zu-speed{box-sizing:border-box;width:6.6em;overflow:hidden}" +
       ".zu-pillpos-grp>.it.zu-speed:not([data-zu-speed-min='1']){padding-right:0}" +
       ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed{margin-right:7px}" +

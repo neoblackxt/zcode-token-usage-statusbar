@@ -588,4 +588,63 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
     await b.waitFor(`document.querySelectorAll('.zu-pillpos-grp').length === 0`, '✕ did not merge the capsules back (a single right capsule is the legacy form: no shells)');
     assert.deepEqual((await listIds()).slice(0, 5), ['native', 'speed', 'turn', 'gear', 'win'], 'back to one capsule with the gear after turn');
   });
+
+  await t.test('v800 cell widths only grow: a cell whose text gets narrower keeps its width, so its capsule and the native capsules stay put', async () => {
+    /* 真机观察：原生行整组居中，任一格子的文字变窄几像素（CPU 占比 15% → 9%），原生胶囊就往回漂一半（约 4px）。
+     * 拆分态每个格子记「见过的最宽自然宽」，文字变窄时撑住——壳宽与原生胶囊的位置都不变。
+     * 「今日」格的文字随 today.total 变：5830万 → 583万（少一位）→ 58.3万（点比数字窄）→ 123.46亿（头一回更宽）。 */
+    const SPLIT = JSON.stringify({ v: 1, marks: ['speed'], sides: ['left', 'right'] });
+    await reset(b, { stored: 'pill', narrow: true, width: 1560, ls: { 'zusage3.pillPos': 'above', 'zusage3.pillSplit': SPLIT } });
+    await b.evaluate(`(${buildHost.toString()})('pane-a', 'card-a', 50, 1500)`);
+    await b.waitFor(`document.querySelectorAll('.zu-pillpos-grp').length === 2`, 'split did not mount');
+    const probe = `(() => {
+      const row = document.querySelector('[data-testid="composer-status-row"]');
+      const caps = [...row.querySelectorAll('[data-status-capsule]')];
+      const cell = document.querySelector('.zusage-root[data-zusage-slot="0"] .it[data-zu-key="today"]');
+      const shell = cell.closest('.zu-pillpos-grp');
+      const R = e => e.getBoundingClientRect();
+      return { capL: R(caps[0]).left, capR: R(caps[caps.length - 1]).right, shellW: R(shell).width, cellW: R(cell).width,
+        text: cell.textContent.trim(), minW: cell.style.minWidth, box: cell.style.boxSizing, jc: getComputedStyle(cell).justifyContent };
+    })()`;
+    const pump = async total => { const f = pumpFrame(88.8); f.today.total = total; await b.evaluate(`window.__zusageUpdate(${JSON.stringify(f)})`); await b.evaluate(raf2); };
+    const near = (a, b2, tol, what) => assert.ok(Math.abs(a - b2) <= tol, what + ': ' + a + ' vs ' + b2);
+    await pump(58300000);                               /* 最宽的文字：记录就是它自己的宽，内联写的就是这个值 */
+    const wide = await b.evaluate(probe);
+    assert.ok(/px$/.test(wide.minW) && wide.box === 'border-box', 'pinned at its own width: ' + JSON.stringify(wide));
+    near(parseFloat(wide.minW), wide.cellW, 0.02, 'the pin equals the measured width');
+    assert.equal(wide.jc, 'center', 'cell content is centred inside a held cell');
+    await pump(5830000);                                /* 少一位 */
+    const narrow = await b.evaluate(probe);
+    assert.notEqual(narrow.text, wide.text, 'the text really changed');
+    assert.equal(narrow.minW, wide.minW, 'held by the same inline min-width as before the text narrowed: ' + JSON.stringify(narrow));
+    near(narrow.cellW, wide.cellW, 0.6, 'cell width held');
+    near(narrow.shellW, wide.shellW, 0.6, 'capsule width held');
+    near(narrow.capL, wide.capL, 0.6, 'native capsules did not move (left edge)');
+    near(narrow.capR, wide.capR, 0.6, 'native capsules did not move (right edge)');
+    await pump(583000);                                 /* 点比数字窄 */
+    const narrow2 = await b.evaluate(probe);
+    near(narrow2.cellW, wide.cellW, 0.6, 'still held');
+    near(narrow2.capL, wide.capL, 0.6, 'still put');
+    await pump(58300000);
+    const wide2 = await b.evaluate(probe);
+    assert.equal(wide2.minW, wide.minW, 'back at the record: the same pin');
+    near(wide2.capL, wide.capL, 0.6, 'back at the record: same spot');
+    /* 头一回出现更宽的内容：那一格变宽，原生胶囊挪一次（整组居中，挪一半），之后停住 */
+    await pump(12345600000);                            /* 123.46亿：多两位 */
+    const widest = await b.evaluate(probe);
+    assert.ok(widest.cellW > wide.cellW + 4, 'the cell grew: ' + widest.cellW + ' vs ' + wide.cellW);
+    assert.ok(parseFloat(widest.minW) > parseFloat(wide.minW) + 4, 'the record followed: ' + widest.minW + ' vs ' + wide.minW);
+    assert.ok(wide.capL - widest.capL > 1, 'natives shifted once: ' + (wide.capL - widest.capL).toFixed(2) + 'px');
+    assert.ok(Math.abs((wide.capL - widest.capL) - (widest.cellW - wide.cellW) / 2) < 1.5, '…by about half the growth: ' + (wide.capL - widest.capL).toFixed(2) + ' vs ' + ((widest.cellW - wide.cellW) / 2).toFixed(2));
+    await pump(5830000);
+    const narrow3 = await b.evaluate(probe);
+    near(narrow3.cellW, widest.cellW, 0.6, 'held at the new record');
+    assert.equal(narrow3.minW, widest.minW, 'by the same pin');
+    near(narrow3.capL, widest.capL, 0.6, 'and stays where that one shift left it');
+    /* 退回下方：内联不带出拆分态 */
+    await withSettings(b, 0, () => b.evaluate(`(() => { const radio = document.querySelector('.zu-settings .zu-pillpos-choice[value="below"]'); if (!radio) throw new Error('below radio missing'); radio.click(); })()`));
+    await b.waitFor(`(() => { const bar = document.querySelector('.zusage-root[data-zusage-slot="0"]'); return !!bar && getComputedStyle(bar).position === 'fixed' && bar.parentElement === document.body; })()`, 'below form did not restore');
+    const left = await b.evaluate(`[...document.querySelectorAll('.zusage-root[data-zusage-slot="0"] .it')].filter(c => c.style.minWidth || c.style.boxSizing).map(c => c.dataset.zuKey)`);
+    assert.deepEqual(left, [], 'no cell carries the hold into the below form');
+  });
 });
