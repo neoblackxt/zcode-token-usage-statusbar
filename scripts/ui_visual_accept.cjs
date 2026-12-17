@@ -179,16 +179,20 @@ function makeCtx(c, errors) {
 
 function mapDiff(a, b) { const keys = new Set([...Object.keys(a), ...Object.keys(b)]); return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])); }
 
-/* 默认 Chrome：CHROME_PATH 显式指定时原样采用（指错了照旧报 NO_CHROME）；否则按固定安装位置依次探测——
+/* 默认 Chrome：CHROME_PATH / ZUSAGE_TEST_CHROME 显式指定时原样采用（指错了照旧报 NO_CHROME）；否则按固定安装位置依次探测——
  * macOS 应用包 → Windows 的 Program Files / Program Files (x86) / LocalAppData（不读注册表，Chrome 的安装器
- * 只落在这三处）；都不存在时回落 macOS 应用包路径，由 main 按既有口径报 NO_CHROME（视觉回归未验证，不是通过）。 */
+ * 只落在这三处）。Windows 上不在 CI 里时不探测安装位置——装在那里的是日常在用的正式版 Chrome，自动化不得
+ * 占用它；直接回落 macOS 应用包路径，由 main 按既有口径报 NO_CHROME（视觉回归未验证，不是通过）。 */
 const CHROME_MAC = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 function defaultChrome(env, exists) {
   env = env || process.env;
   if (env.CHROME_PATH) return env.CHROME_PATH;
+  if (env.ZUSAGE_TEST_CHROME) return env.ZUSAGE_TEST_CHROME;
   const candidates = [CHROME_MAC];
-  for (const base of [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA]) {
-    if (base) candidates.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+  if (!(process.platform === 'win32' && !env.CI)) {
+    for (const base of [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA]) {
+      if (base) candidates.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    }
   }
   return candidates.find((p) => (exists || fs.existsSync)(p)) || CHROME_MAC;
 }

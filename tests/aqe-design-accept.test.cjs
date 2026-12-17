@@ -415,7 +415,11 @@ test('VIS-06：身份全对 → PASS；FAIL 优先于 UNVERIFIED；驱动器拒�
 /* ---------- VIS-02/04/06 端到端（有本机 Chrome 才跑；只渲染冻结夹具到临时目录） ---------- */
 
 const CHROME = ua.defaultChrome();
-test('VIS-02/04/06：真渲染三联 + --before 回归 + --only + 身份元数据 + 批准 mask', { skip: fs.existsSync(CHROME) ? false : '本机无 Chrome' }, async () => {
+/* 没挑到浏览器时的原因要能照着做：Windows 上不在 CI 里不自动用安装路径上的 Chrome（那是日常在用的正式版），写明要设的变量 */
+const NO_CHROME_WHY = fs.existsSync(CHROME) ? false
+  : (process.platform === 'win32' && !process.env.CI && !process.env.CHROME_PATH && !process.env.ZUSAGE_TEST_CHROME)
+    ? '本机无 Chrome（Windows 上不自动使用已安装的 Chrome：设 ZUSAGE_TEST_CHROME 或 CHROME_PATH 指定测试浏览器）' : '本机无 Chrome';
+test('VIS-02/04/06：真渲染三联 + --before 回归 + --only + 身份元数据 + 批准 mask', { skip: NO_CHROME_WHY }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aqe-live-'));
   // 旧版（before）= 冻结 target 的有意设计变化（徽章换色），用于验证回归对照被记录而不判红
   const targetHtml = fs.readFileSync(path.join(ROOT, contract.target), 'utf8');

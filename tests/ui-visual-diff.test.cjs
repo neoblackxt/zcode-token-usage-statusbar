@@ -102,12 +102,12 @@ test('mapDiff：两侧键的并集里取值不同的键（含只在一侧出现�
   assert.deepEqual(mapDiff({}, {}), []);
 });
 
-test('defaultChrome：CHROME_PATH 原样采用；macOS 应用包 → Windows 的 Program Files → Program Files (x86) → LocalAppData 依次探测；都没有回落 macOS 应用包路径', () => {
+test('defaultChrome：CHROME_PATH / ZUSAGE_TEST_CHROME 原样采用；macOS 应用包 → Windows 的 Program Files → Program Files (x86) → LocalAppData 依次探测（Windows 上仅 CI 里探测）；都没有回落 macOS 应用包路径', () => {
   const pf = path.join('C:', 'PF'), pfx86 = path.join('C:', 'PF86'), local = path.join('C:', 'Local');
   const exe = (base) => path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe');
   const none = () => false, all = () => true;
   const winOnly = (extra) => (p) => p !== CHROME_MAC && (extra ? extra(p) : true);   // Windows 机器：没有 macOS 应用包
-  const env = { PROGRAMFILES: pf, 'PROGRAMFILES(X86)': pfx86, LOCALAPPDATA: local };
+  const env = { PROGRAMFILES: pf, 'PROGRAMFILES(X86)': pfx86, LOCALAPPDATA: local, CI: 'true' };   // 安装位置的探测：Windows 上只在 CI 里走
   // 三处都有：系统级 64 位安装优先
   assert.equal(defaultChrome(env, winOnly()), exe(pf));
   // 只有用户级安装（没管理员权限装到 LocalAppData 的形态）
@@ -122,4 +122,11 @@ test('defaultChrome：CHROME_PATH 原样采用；macOS 应用包 → Windows 的
   // CHROME_PATH 显式指定时不探测、不替换：指错了照旧 NO_CHROME
   assert.equal(defaultChrome({ CHROME_PATH: '/custom/chrome', PROGRAMFILES: pf }, all), '/custom/chrome');
   assert.equal(defaultChrome({ CHROME_PATH: '/missing/chrome', PROGRAMFILES: pf }, (p) => p === exe(pf)), '/missing/chrome');
+  // ZUSAGE_TEST_CHROME 同样显式指定、原样采用；两个都有时 CHROME_PATH 在前
+  assert.equal(defaultChrome({ ZUSAGE_TEST_CHROME: '/dev/chrome', PROGRAMFILES: pf }, all), '/dev/chrome');
+  assert.equal(defaultChrome({ ZUSAGE_TEST_CHROME: '/dev/chrome', CHROME_PATH: '/other/chrome', PROGRAMFILES: pf }, all), '/other/chrome');
+  // Windows 上不在 CI 里时不探测安装位置（装在那里的是日常在用的正式版 Chrome）：回落 macOS 应用包路径，由 main 报 NO_CHROME；
+  // 非 Windows 平台不受影响
+  const noCi = { PROGRAMFILES: pf, 'PROGRAMFILES(X86)': pfx86, LOCALAPPDATA: local };
+  assert.equal(defaultChrome(noCi, winOnly()), process.platform === 'win32' ? CHROME_MAC : exe(pf));
 });

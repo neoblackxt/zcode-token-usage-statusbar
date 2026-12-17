@@ -97,6 +97,10 @@ GUARDS = (
      "独立安装器只有显式 --watch 才登记自愈监听"),
     (HOOK_FILE, r'detail = "未注册（本分叉不登记自愈监听；ZCode 升级后请重新运行 /install-overlay）"',
      "体检「自愈监听」行按分叉事实陈述"),
+    ("tests/helpers/pill-theme-fixture.cjs", r"const noInstalled = platform === 'win32' && !env\.CI;",
+     "测试夹具在 Windows 上（非 CI）不自动用安装路径上的 Chrome"),
+    ("scripts/ui_visual_accept.cjs", r"if \(env\.ZUSAGE_TEST_CHROME\) return env\.ZUSAGE_TEST_CHROME;",
+     "视觉验收只认显式指定的测试浏览器"),
 )
 # 改到这些源文件就要重跑对应的同步脚本（副本是生成物）
 SYNC_STEPS = (
@@ -132,6 +136,16 @@ def run_script(args, what):
 
 def text(data):
     return None if data is None else data.decode("utf-8").replace("\r\n", "\n").split("\n")
+
+
+def text_if_decodable(data):
+    """二进制文件（截图等）解码不了 UTF-8 时返回 None：冲突标记扫描与按行比对都只对文本有意义。"""
+    if data is None:
+        return None
+    try:
+        return text(data)
+    except UnicodeDecodeError:
+        return None
 
 
 def read(path):
@@ -181,9 +195,24 @@ def stage(n, path):
     return text(data) if rc == 0 else None
 
 
+def head_bytes(rev, path):
+    return git("show", "%s:%s" % (rev, path), check=False, binary=True)
+
+
 def head_file(rev, path):
-    rc, data = git("show", "%s:%s" % (rev, path), check=False, binary=True)
-    return text(data) if rc == 0 else None
+    rc, data = head_bytes(rev, path)
+    return text_if_decodable(data) if rc == 0 else None
+
+
+def file_same(a, b, path):
+    """同名文件在两个版本里是否相同：文本按行比；两边都解码不了的（截图等二进制）按原始字节比。"""
+    fa, fb = head_file(a, path), head_file(b, path)
+    if fa is not None or fb is not None:
+        return fa == fb
+    (rca, da), (rcb, db) = head_bytes(a, path), head_bytes(b, path)
+    if rca != 0 or rcb != 0:
+        return rca == rcb          # 两边都不存在才算相同，与原先「都读不到即相同」的口径一致
+    return da == db
 
 
 def in_rebase():
@@ -1008,12 +1037,11 @@ def intent_report(old_base, pre, onto, head, report):
     same, flagged = 0, []
     for row in out.splitlines():
         st, path = row[0], row.split("\t")[-1]
-        f, h = head_file(pre, path), head_file(head, path)
         if st == "D":
-            if h is not None:
+            if head_bytes(head, path)[0] == 0:
                 flagged.append("%s：分叉删除的文件又出现了" % path)
             continue
-        if f == h:
+        if file_same(pre, head, path):
             same += 1
             continue
         pa, ma = delta(old_base, pre, path)

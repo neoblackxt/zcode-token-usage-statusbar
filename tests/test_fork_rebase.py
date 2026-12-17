@@ -158,6 +158,34 @@ class CacheFileTests(unittest.TestCase):
             self.assertTrue(any(FR.re.search(pattern, line) for line in text.split(NL)), "%s（%s）" % (desc, path))
 
 
+class BinaryFileTests(unittest.TestCase):
+    """体检要能过二进制文件（截图等）：解码不了的不当文本读，同名文件按原始字节比。"""
+
+    def test_undecodable_bytes_are_not_text(self):
+        self.assertIsNone(FR.text_if_decodable(b"\x00\xff\x9d"))
+        self.assertEqual(FR.text_if_decodable("a\r\nb\n".encode("utf-8")), ["a", "b", ""])
+        self.assertIsNone(FR.text_if_decodable(None))
+
+    def test_file_same_compares_binary_by_bytes(self):
+        store = {("pre", "a.webp"): b"\xff\xd8\xff\xe0", ("head", "a.webp"): b"\xff\xd8\xff\xe0",
+                 ("pre", "b.webp"): b"\xff\xd8", ("head", "b.webp"): b"\xff\xd9",
+                 ("pre", "t.js"): b"x\n", ("head", "t.js"): b"y\n"}
+        orig = FR.git
+
+        def fake_git(*args, check=True, binary=False):
+            rev, path = args[1].split(":", 1)
+            data = store.get((rev, path))
+            return (0, data) if data is not None else (128, b"")
+        FR.git = fake_git
+        try:
+            self.assertTrue(FR.file_same("pre", "head", "a.webp"), "same bytes")
+            self.assertFalse(FR.file_same("pre", "head", "b.webp"), "different bytes")
+            self.assertFalse(FR.file_same("pre", "head", "t.js"), "text differs by lines")
+            self.assertTrue(FR.file_same("pre", "head", "missing"), "missing on both sides counts as same, as before")
+        finally:
+            FR.git = orig
+
+
 class HookHandlerTests(unittest.TestCase):
     OURS = ["def run_hook():", "    sync_runtime()", "    _install_overlay()", "    _revive_orphan_pending()", "", "", "def sync_runtime():", "    pass"]
     THEIRS = ["def run_hook():", "    # clean 分叉", "    sync_runtime()", "", "", "def sync_runtime():", "    pass"]

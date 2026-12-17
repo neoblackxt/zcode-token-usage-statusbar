@@ -14,18 +14,37 @@ const { pathToFileURL } = require('node:url');
 /* Full renderer script in a real, isolated browser document. There is no Electron,
  * database, host profile, network service, or source-code instrumentation here.
  * On machines without Chromium or Node's WebSocket this suite explicitly skips. */
-const chromeCandidates = [
-  process.env.ZUSAGE_TEST_CHROME,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
-  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google/Chrome/Application/chrome.exe'),
-  process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google/Chrome/Application/chrome.exe'),
-].filter(Boolean);
-const chrome = chromeCandidates.find(file => {
+/* 挑测试用的浏览器：环境变量 ZUSAGE_TEST_CHROME 优先，其后是各平台的常见安装路径。Windows 上不在 CI 里时不走
+ * 安装路径——装在那里的是日常在用的正式版 Chrome，自动化不得占用它；没设变量就整族跳过，跳过原因里写明要设的
+ * 变量。变量指的文件不可用时同样跳过并报出那个路径，不落到别的浏览器上。规则由
+ * tests/pill-fixture-browser-pick.test.cjs 锁住。返回 { chrome, reason }：chrome 为可执行文件路径或 null。 */
+function executable(file) {
   try { fs.accessSync(file, fs.constants.X_OK); return true; } catch { return false; }
-});
-const skipReason = !chrome ? 'Chromium/Chrome not available' : typeof WebSocket !== 'function' ? 'Node WebSocket not available' : false;
+}
+function pickChrome(env, platform, exists) {
+  env = env || process.env;
+  const test = exists || executable;
+  const configured = env.ZUSAGE_TEST_CHROME || '';
+  if (configured) {
+    return test(configured) ? { chrome: configured, reason: '' }
+      : { chrome: null, reason: 'Chromium/Chrome not available: ZUSAGE_TEST_CHROME=' + configured + ' does not exist or is not executable' };
+  }
+  const noInstalled = platform === 'win32' && !env.CI;
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
+    !noInstalled && env.PROGRAMFILES && path.join(env.PROGRAMFILES, 'Google/Chrome/Application/chrome.exe'),
+    !noInstalled && env['PROGRAMFILES(X86)'] && path.join(env['PROGRAMFILES(X86)'], 'Google/Chrome/Application/chrome.exe'),
+  ].filter(Boolean);
+  const chrome = candidates.find(test) || null;
+  return { chrome, reason: chrome ? '' : noInstalled
+    ? 'Chromium/Chrome not available: outside CI the installed Chrome is not picked for tests on Windows — set ZUSAGE_TEST_CHROME to the test browser (e.g. Chrome Dev)'
+    : 'Chromium/Chrome not available' };
+}
+const pickedChrome = pickChrome(process.env, process.platform);
+const chrome = pickedChrome.chrome;
+const skipReason = !chrome ? pickedChrome.reason : typeof WebSocket !== 'function' ? 'Node WebSocket not available' : false;
 const overlay = fs.readFileSync(path.join(__dirname, '..', '..', 'overlay.js'), 'utf8');
 const turnStats = fs.readFileSync(path.join(__dirname, '..', '..', 'turn-stats.js'), 'utf8');   // 统计内核（线上注入序：先于 overlay.js）
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -204,7 +223,53 @@ function createCdpTransport(socket, opts = {}) {
   return { call, pendingSize: () => pending.size };
 }
 
+/* 调试通道握手失败的说明。Node 内置 WebSocket 的 error 事件带的是一个不带文字的 TypeError（拿不到 HTTP 状态码），
+ * 原样抛出去时用例里只看得到「cause: ErrorEvent」，看不出是连浏览器这一步出的错。 */
+function describeSocketError(ev) {
+  const err = ev && ev.error;
+  const name = err && err.name ? err.name : (ev && ev.type ? ev.type + ' event' : String(ev));
+  const text = (err && err.message) || (ev && ev.message) || '';
+  const cause = err && err.cause;
+  const why = cause ? (cause.code || cause.message || String(cause)) : '';
+  return 'CDP WebSocket did not open: ' + name + (text ? ' - ' + text : '') + (why ? ' (cause: ' + why + ')' : '');
+}
+
+/* 等一个调试通道套接字打开；打开前出错或被关都按「这次没连上」处理 */
+function waitSocketOpen(socket) {
+  return new Promise((resolve, reject) => {
+    socket.addEventListener('open', () => resolve(), { once: true });
+    socket.addEventListener('error', (ev) => reject(new Error(describeSocketError(ev))), { once: true });
+    socket.addEventListener('close', (ev) => reject(new Error('CDP WebSocket closed before opening (code ' + ev.code + ')')), { once: true });
+  });
+}
+const CDP_OPEN_ATTEMPTS = 3;
+const CDP_RETRY_DELAY_MS = 150;
+/* 连调试通道；握手在打开前就失败、而浏览器进程还活着时重连（有界）。
+ * 并行满载下偶发：夹具刚从 /json/list 取到页面目标，握手立刻被拒（8 路并行加压约 200 次启动里 1 次），
+ * 单独重跑恒过——这不是被测行为，重连一次即恢复。浏览器进程已经退出的不重试（那不是握手抖动）。
+ * 每次重连经 stderr 报一行，证据目录的 node-test.log 里数这一行就知道发生过几次。 */
+async function openCdpSocket(makeSocket, opts = {}) {
+  const attempts = opts.attempts || CDP_OPEN_ATTEMPTS;
+  const wait = opts.delay || delay;
+  const alive = opts.isAlive || (() => true);
+  const retrying = opts.retrying || ((n, message) => { console.error('[pill-theme-fixture] CDP connect retry ' + n + ': ' + message); });
+  for (let attempt = 1; ; attempt++) {
+    const socket = await makeSocket(attempt);
+    try {
+      await waitSocketOpen(socket);
+      return socket;
+    } catch (err) {
+      if (!alive() || attempt >= attempts) throw err;
+      retrying(attempt, err.message);
+      await wait(CDP_RETRY_DELAY_MS * attempt);
+    }
+  }
+}
+
+/* 报一行用的是哪份浏览器（走 stderr：不进 TAP 计数，证据目录的 node-test.log 里可查）：跑通不等于用对了浏览器 */
+let browserReported = false;
 async function startBrowser(t) {
+  if (!browserReported) { browserReported = true; console.error('[pill-theme-fixture] browser: ' + chrome); }
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'zusage-pill-test-'));
   const profile = path.join(temp, 'profile');
   const fixture = path.join(temp, 'fixture.html');
@@ -265,17 +330,23 @@ async function startBrowser(t) {
   }
   assert.ok(port, 'isolated Chrome did not start');
   let target;
-  for (let i = 0; i < 100; i++) {
-    try { target = (await getJson(port, '/json/list')).find(x => x.type === 'page'); } catch {}
-    if (target) break;
-    await delay(50);
-  }
+  // patient：等页面目标出现（首连用）；重连时只取一次，取不到就沿用上次的
+  const listPage = async (patient) => {
+    for (let i = 0; i < (patient ? 100 : 1); i++) {
+      try { target = (await getJson(port, '/json/list')).find(x => x.type === 'page'); } catch {}
+      if (target) break;
+      if (patient) await delay(50);
+    }
+    return target;
+  };
+  target = await listPage(true);
   assert.ok(target && target.webSocketDebuggerUrl, 'fixture page not found');
-  socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true });
-    socket.addEventListener('error', reject, { once: true });
-  });
+  socket = await openCdpSocket(async () => {
+    // 重连时重新取页面目标：握手失败多发生在启动期，旧地址再连一次多半还是失败
+    target = (await listPage()) || target;
+    assert.ok(target && target.webSocketDebuggerUrl, 'fixture page not found');
+    return new WebSocket(target.webSocketDebuggerUrl);
+  }, { isAlive: () => proc.exitCode === null && !spawnError });
   const transport = createCdpTransport(socket);
   const call = transport.call;
   async function evaluate(expression) {
@@ -823,6 +894,8 @@ module.exports = {
   getJson,
   startBrowser,
   createCdpTransport,
+  openCdpSocket,
+  describeSocketError,
   fixtureHtml,
   payload,
   reset,
@@ -851,4 +924,5 @@ module.exports = {
   isStalePillChrome,
   sweepStaleBrowsers,
   sweepStaleDirs,
+  pickChrome,
 };
