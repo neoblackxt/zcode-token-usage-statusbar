@@ -1554,7 +1554,7 @@
         /* v177：让位抑制期间不得复显——dedupBars 只在 heavy（600ms）里锁 dupSuppress，
          * track 每帧无条件复显会把抑制打穿（首帧隐藏、次帧复显，此后 heavy 因已锁不再隐藏
          * = 双条永久并存，Windows 最小化/还原场景失效）。复显在 heavy 解除抑制后的下一帧发生。 */
-        /* v699 胶囊布局：拆分态条内联 display:contents（05 分片 Apply 同拍也写），本帧对账按
+        /* v796 胶囊布局：拆分态条内联 display:contents（05 分片 Apply 同拍也写），本帧对账按
          * 当前拆分态收敛——不感知 contents 的话，curDisplay 停在 contents 时这行会逐帧写回 flex 打架。 */
         var wantDisp = zuPillSplitIsApplied(bar) ? "contents" : "flex";
         if (!dupSuppress && curDisplay !== wantDisp) { bar.style.display = wantDisp; curDisplay = wantDisp; }
@@ -1578,7 +1578,7 @@
            * 真机实测教训：两形态交替的一拍里下方裁剪可能被写成整幅，而上方形态不再重写它，
            * 对话与输入框会一起消失——这里保证下一帧即还原（10 分片的整幅护栏是第二道防线）。 */
           syncPillClip(null);
-          /* v699 胶囊布局每帧对账：算段 → 签名比对 → 重建/拆除（稳态帧只做指针读）。
+          /* v796 胶囊布局每帧对账：算段 → 签名比对 → 重建/拆除（稳态帧只做指针读）。
            * 拆分态下 05 分片的 Tick 已跳过测量拍（槽透明化无盒可量）；退回下方时 zuPillPosTick
            * → zuPillPosDetach 内部先拆壳还原，这里不用补拆。 */
           zuPillSplitTick(bar, main, state.barOrder, state.pillSplit);

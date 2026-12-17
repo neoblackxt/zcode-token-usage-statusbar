@@ -1,5 +1,5 @@
 'use strict';
-/* clean 分叉 v700：胶囊布局（specs/pill-position.md「胶囊布局」）的真浏览器行为测试——交互重做后
+/* clean 分叉 v797：胶囊布局（specs/pill-position.md「胶囊布局」）的真浏览器行为测试——交互重做后
  * 的统一布局编辑器（排序卡三类行 + 卡头剪刀源 + ⚙ 齿轮行）。
  * 夹具同 overlay-pill-position-browser.test.cjs（真实 overlay.js + 隔离 Chromium），差异点：
  * - pane 放宽到 1500（拆分后多段总宽避开 1128 真机行宽的折行临界）；
@@ -169,7 +169,7 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
   assert.deepEqual(g.docOrderKeys, ['speed', 'turn', 'win', 'today', 'tools', 'sub'],
     'document order unchanged: tooltip index alignment preserved');
   assert.equal(g.cutSeps, 1, 'the boundary separator is cut');
-  assert.equal(g.gearIn, 'wrap', 'v701: gear lives inside the last capsule wrapper (listeners delegated to the bar)');
+  assert.equal(g.gearIn, 'wrap', 'v798: gear lives inside the last capsule wrapper (listeners delegated to the bar)');
   assert.equal(g.gearOrder, '', 'gear has no inline order (follows its wrapper)');
   assert.equal(g.rowWrap, 'wrap', 'row wrapping stays on while mounted');
   const firstCap = g.caps[0], lastCap = g.caps[g.caps.length - 1];
@@ -329,7 +329,7 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
     const gg = await geo();
     assert.equal(gg.gearOrder, '', 'no inline order (gear follows its wrapper)');
     assert.equal(gg.gearIn, 'wrap', 'gear stays inside the capsule wrapper');
-    /* v702 精确插位：gear 紧跟锚键（speed）之后——项目级粒度，非段尾 */
+    /* v799 精确插位：gear 紧跟锚键（speed）之后——项目级粒度，非段尾 */
     const gearPrevInfo = await b.evaluate(`(() => { const g = document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-gear'); if (!g) return null; const p = g.previousElementSibling; const pp = p && p.previousElementSibling; return { prev: p ? (p.dataset.zuKey || p.className.slice(0, 30)) : null, prevPrev: pp ? (pp.dataset.zuKey || pp.className.slice(0, 30)) : null }; })()`);
     const gearPrev = gearPrevInfo ? gearPrevInfo.prev : null;
     const gearPrevPrev = gearPrevInfo ? gearPrevInfo.prevPrev : null;

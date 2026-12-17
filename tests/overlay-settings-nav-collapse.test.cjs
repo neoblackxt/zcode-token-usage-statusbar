@@ -1,5 +1,5 @@
 'use strict';
-/* 设置面板结构回归（v698 真机缺陷守卫）：buildPanel 的整串 innerHTML 必须经得起真实 HTML 解析。
+/* 设置面板结构回归（v795 真机缺陷守卫）：buildPanel 的整串 innerHTML 必须经得起真实 HTML 解析。
  * 上游 v1.5.32 mascot 分区两处多余 </div> 曾把 .zu-settings-body / .zu-settings-layout 提前穿透闭合
  * （HTML5 对 </div> 的语义是「弹到弹掉一个 div 为止」，挡道的 section 会被一并弹掉）：
  * 15 个分区里 11 个溢出成面板直子、布局行被压成 0 高，左侧导航只剩 20px 空壳、底栏被挤出裁剪区。
@@ -58,7 +58,7 @@ function assertHealthy(g, note) {
   assert.ok(g.tabCount >= 3, note + ': root 内有 Tab 按钮，实测 ' + g.tabCount);
 }
 
-test('设置面板结构：分区全部在滚动区内、布局行不塌、互动设置 pane 在 root 内（v698 回归守卫）', { skip: skipReason }, async t => {
+test('设置面板结构：分区全部在滚动区内、布局行不塌、互动设置 pane 在 root 内（v795 回归守卫）', { skip: skipReason }, async t => {
   const browser = await startBrowser(t);
   await reset(browser, { width: 1200 });
   await withSettings(browser, 0, async () => {

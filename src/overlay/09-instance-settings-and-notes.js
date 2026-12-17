@@ -3369,7 +3369,7 @@
       var expectedOrder = (state.barOrder || []).filter(function (key) {
         return key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus");
       });
-      /* v700：序列漂移比对取代纯行序比对——他窗改了 pillSplit（cut/native 行位置变）同样整卡重建 */
+      /* v797：序列漂移比对取代纯行序比对——他窗改了 pillSplit（cut/native 行位置变）同样整卡重建 */
       var domSeq = domOrder.length && (function () {
         var card = panel.querySelector(".zu-layout-card:not(.zu-syscfg)");
         return card ? Array.prototype.map.call(card.querySelectorAll("[data-zu-seq-id]"), function (el) {
@@ -3529,7 +3529,7 @@
     /* 自定义排序：HTML Drag and Drop + 明确的键盘上下移动按钮，均沿用展示配置存储。
      * v352：单根 .zu-layout-card 整卡替换；焦点目标被 disabled 时回退同行可用控件。 */
     var zuDragId = "", zuDragOverRow = null;
-    /* v700 序列交互（specs「胶囊布局」交互重做）：排序卡是统一布局编辑器——项目行/剪刀分界行/
+    /* v797 序列交互（specs「胶囊布局」交互重做）：排序卡是统一布局编辑器——项目行/剪刀分界行/
      * 原生胶囊行三类行构成一个可拖拽序列（00 分片 zuPillSplitSequence 渲染、zuPillSplitFromSequence
      * 反解）。拖拽与 ↑↓ 都在序列上移动一格，反解出 barOrder+pillSplit 一起落盘；旧的独立胶囊布局卡
      * 退役。三类行共享 data-zu-seq-id 定位（item=键、cut=分界锚键、native）。 */
@@ -3574,7 +3574,7 @@
       foldDirty = true;   // v359：显式联动折叠重算（render 路径经 didRebuild 本会置位，此处防御短路；同级右先折的候选位次跟手）
       renderAll(false);
     }
-    /* v700：序列变更统一入口——反解出 order+split 定向落盘（跨窗互覆防线同 barOrder），整卡重建 */
+    /* v797：序列变更统一入口——反解出 order+split 定向落盘（跨窗互覆防线同 barOrder），整卡重建 */
     /* 在布局序列上把 from 行挪到 to 位，返回 { seq, to }（to=该行在新序列里的下标，供焦点/播报用）。
      * 相邻=对调；跨行=摘除后插到目标行原位（目标行及中间行顺移）。
      * 目标位可能是「透明行」——挪过去状态不变、列表弹回原位（如原生行下方紧跟着的齿轮段前界
@@ -3672,7 +3672,7 @@
       var dragging = zuDragId;
       try { window.__dropLog = window.__dropLog || []; window.__dropLog.push({ dragging: dragging, from: from, to: to, seq: seq.map(function (r) { return zuLayoutSeqIdOf(r); }).join("|") }); } catch (eDL) { }
       zuDragId = "";
-      if (dragging === "newcut") {   /* v700：卡头剪刀源落到某行上=在该行后切开（锚键由反解自动确定） */
+      if (dragging === "newcut") {   /* v797：卡头剪刀源落到某行上=在该行后切开（锚键由反解自动确定） */
         /* gear 行恒在序列里（渲染恒出且只出一行），to<0 只可能是脏现场——不在这里另写一套落盘逻辑：
          * 状态只经 applyLayoutSequence 的反解产生，列表与条面才永远同源。 */
         if (to < 0) return;
@@ -3846,13 +3846,13 @@
       if (reset) {
         state.barPriority = zuBarPriorityNormalize(null);
         persistBarPriority();
-        setPillSplit(null);   // v700：重置一并还原胶囊布局（回单胶囊排右侧=现状）
+        setPillSplit(null);   // v797：重置一并还原胶囊布局（回单胶囊排右侧=现状）
         applyLayoutOrder(ZU_BAR_KEYS.slice(), null, null);
         var newReset = panel.querySelector(".zu-layout-reset");
         if (newReset && newReset.focus) newReset.focus();   // 整卡替换后焦点跟到新按钮，键盘用户不被甩出
         return;
       }
-      /* v700：↑↓ 在布局序列上交换相邻行——项目↔项目=排序、项目↔cut=边界移动、项目↔native=改分组 */
+      /* v797：↑↓ 在布局序列上交换相邻行——项目↔项目=排序、项目↔cut=边界移动、项目↔native=改分组 */
       var shift = e.target.closest && e.target.closest("[data-zu-shift]");
       if (shift) {
         var row = shift.closest && shift.closest("[data-zu-seq-id]");
@@ -3863,7 +3863,7 @@
         if (shiftMv) applyLayoutSequence(shiftMv.seq, shiftMv.to);
         return;
       }
-      /* v700：✕ 删除剪刀分界行（两侧胶囊并回一个）；条面下一帧由 zuPillSplitTick 签名对账自动重挂/拆壳 */
+      /* v797：✕ 删除剪刀分界行（两侧胶囊并回一个）；条面下一帧由 zuPillSplitTick 签名对账自动重挂/拆壳 */
       var cutDel = e.target.closest && e.target.closest("[data-zu-cut-del]");
       if (cutDel) {
         var cutRow = cutDel.closest && cutDel.closest("[data-zu-seq-id]");
@@ -4287,7 +4287,7 @@
     /* v413：待重启红点时悬停/聚焦 ⚙ 弹更新日志卡（壳与收放是 01 分片文档级单例）。
      * 绑定放在 click 注册之后——大量 VM 切片以「gear.addEventListener("click"」收尾，
      * 放前面会被一并切进无 gear 桩的沙箱求值而 ReferenceError。 */
-    /* v701：⚙ 齿轮监听委托到 bar 的部分改在 12 分片注册（晚于 10 分片的 tip bar-click 首现，
+    /* v798：⚙ 齿轮监听委托到 bar 的部分改在 12 分片注册（晚于 10 分片的 tip bar-click 首现，
      * 不破 v249 切片窗口）；本分片只把闭包函数挂成 bar 入口钩子（壳层模式，AGENTS §4 同款）。
      * gear 的 click 直挂保留（stopPropagation 挡住 12 委托，openSettings 不双触发）。 */
     bar.__zuGearOpenSettings = function () { openSettings({ toggle: true, focusOrigin: document.activeElement }); };

@@ -1,5 +1,5 @@
 'use strict';
-/* clean 分叉 v699：胶囊布局（specs/pill-position.md「胶囊布局」）契约测试——纯 VM 桩，不依赖真机 Chrome。
+/* clean 分叉 v796：胶囊布局（specs/pill-position.md「胶囊布局」）契约测试——纯 VM 桩，不依赖真机 Chrome。
  * 覆盖：00 分片纯函数（zuPillSplitNormalize / zuPillSplitChunks / zuPillSplitIsActive 的归一化与
  * 不变量：各段 keys 拼接恒等于显示序、隐藏项占位、marks 白名单去重、sides 补齐截断）；
  * 05 分片 Apply/Teardown/Tick 的行为（迷你 DOM 桩：壳插在段首格原位、document 序不变、
@@ -26,7 +26,7 @@ const { getNamedSlice } = require('./helpers/overlay-extract.cjs');
 /* VM 上下文里的数组/对象带着别的 realm 原型，deepStrictEqual 比不了：统一转成宿主对象再断言。 */
 const host = v => JSON.parse(JSON.stringify(v));
 
-/* ---------- 00 分片纯函数（barOrderHelpers 切片含 v699 的三个 pillSplit 函数） ---------- */
+/* ---------- 00 分片纯函数（barOrderHelpers 切片含 v796 的三个 pillSplit 函数） ---------- */
 const helpers = getNamedSlice('barOrderHelpers');
 function pureApi(extra) {
   const context = extra || {};
@@ -76,7 +76,7 @@ test('pillSplit isActive: single right segment stays legacy, single left or mult
   assert.equal(api.zuPillSplitIsActive([{ side: 'right', keys: [] }, { side: 'right', keys: ['speed'] }]), true);
 });
 
-/* v700 布局序列（排序卡统一交互模型）：渲染/反解互逆。序列行 = {t:"item",key}|{t:"cut",after}|{t:"native"}|{t:"gear"}。 */
+/* v797 布局序列（排序卡统一交互模型）：渲染/反解互逆。序列行 = {t:"item",key}|{t:"cut",after}|{t:"native"}|{t:"gear"}。 */
 test('pillSplit sequence: default renders native-first, single-left native-last, round-trip is lossless', () => {
   const api = pureApi();
   const keys = Array.from(api.ZU_BAR_KEYS);
@@ -105,7 +105,7 @@ test('pillSplit sequence: default renders native-first, single-left native-last,
   assert.equal(seq3.filter(r => r.t === 'cut').length, 1, 'three segments = one cut row (the other boundary is the native row itself)');
   assert.equal(seq3[0].t, 'gear', 'gearAfter="" renders the gear row first');
   const rt3 = api.zuPillSplitFromSequence(seq3);
-  /* v702 追加语义：序列头 gear 行无贴界剪刀行=锚定 ""（首段首格前），不是独立段——
+  /* v799 追加语义：序列头 gear 行无贴界剪刀行=锚定 ""（首段首格前），不是独立段——
    * 旧「序列头即独立段」规则会让锚定态每次往返自发切出胶囊（布局漂移），已改恒等往返 */
   assert.deepEqual(host(rt3.split), host(api.zuPillSplitNormalize(three)), 'head-anchored gear round-trip is identity (no spontaneous segment)');
   const seq3b = api.zuPillSplitSequence(rt3.order, rt3.split);
@@ -124,7 +124,7 @@ test('pillSplit sequence: default renders native-first, single-left native-last,
   const rtM = api.zuPillSplitFromSequence(seqM);
   assert.deepEqual(Array.from(rtM.order), Array.from(order2));
   assert.deepEqual(host(rtM.split), host(api.zuPillSplitNormalize(mix)), 'mixed sides + custom order round-trip is identity');
-  /* v702 追加：⚙ 独立段的可见分界=贴着 gear 行的剪刀行（试用反馈「条面分界成功但列表没剪刀」） */
+  /* v799 追加：⚙ 独立段的可见分界=贴着 gear 行的剪刀行（试用反馈「条面分界成功但列表没剪刀」） */
   const segHead = { marks: ['gear', 'speed'], sides: ['left', 'left', 'right'], gearAfter: '' };
   const seqH = api.zuPillSplitSequence(keys, segHead);
   assert.equal(seqH[0].t, 'gear');
@@ -349,7 +349,7 @@ test('pillSplit apply: wrappers at first-cell position, document order unchanged
   assert.equal(main.children[1].attrs['data-zu-grp-cut'], '1', 'boundary separator is cut (hidden), left in main');
   const docKeys = main.querySelectorAll('.it').map(c => c.dataset.zuKey);
   assert.deepEqual(docKeys, keys, 'document order == source order after distribution (tips index alignment preserved)');
-  /* v701：齿轮监听委托化后可安全进末壳（与段内项目同胶囊、「固定」语义）；数据泵重建由 08 摘下保活 */
+  /* v798：齿轮监听委托化后可安全进末壳（与段内项目同胶囊、「固定」语义）；数据泵重建由 08 摘下保活 */
   assert.equal(gear.parentElement, w1, 'gear rides inside the last capsule wrapper');
   assert.equal(w1.children[w1.children.length - 1], gear, 'gear is the last member of its capsule');
   assert.equal(main.style.display, 'contents');
@@ -629,12 +629,12 @@ test('source contract: shard hooks are in place', () => {
   assert.ok(/zuPillPosDetach\(bar\) \{[\s\S]*?zuPillSplitTeardown\(bar, bar\.querySelector\("\.zu-main"\)\)/.test(PILL_SRC), 'detach unwraps the split first');
   assert.ok(/mem\.slot\.style\.display = "contents"/.test(PILL_SRC), 'slot joins the display:contents chain (wraps must become row flex items)');
   assert.ok(/mem\.slot\.style\.removeProperty\("display"\)/.test(PILL_SRC), 'teardown restores the slot box');
-  /* v701：齿轮监听委托化（bar 持久节点）→ 可安全进末壳；数据泵重建由 08 摘下保活、重挂后插回末壳；拆分态无独立胶囊面 */
+  /* v798：齿轮监听委托化（bar 持久节点）→ 可安全进末壳；数据泵重建由 08 摘下保活、重挂后插回末壳；拆分态无独立胶囊面 */
   assert.ok(PILL_SRC.includes('solid[solid.length - 1].appendChild(gear)'), 'gear rides inside the last capsule wrapper');
   assert.ok(PILL_SRC.includes('gear.style.removeProperty("order")'), 'no inline order inside the wrapper');
   assert.ok(/contains\("zu-gear"\) \|\| n0\.classList\.contains\("zu-more"\)\)\) \{ bar\.appendChild\(n0\); continue; \}/.test(PILL_SRC), 'unwrap rescues the gear (and the folded-items button) straight to the bar');
-  assert.ok(!DOM_SRC.includes('.zusage-root.zu-pillpos-split .zu-gear{'), 'no standalone gear capsule face (v701: gear lives inside its wrapper)');
-  /* v701：⚙ 齿轮监听委托化——09 挂 bar 入口钩子（壳层模式）、12 注册委托（晚于 10 分片 tip bar-click 首现，不破 v249 切片窗口） */
+  assert.ok(!DOM_SRC.includes('.zusage-root.zu-pillpos-split .zu-gear{'), 'no standalone gear capsule face (v798: gear lives inside its wrapper)');
+  /* v798：⚙ 齿轮监听委托化——09 挂 bar 入口钩子（壳层模式）、12 注册委托（晚于 10 分片 tip bar-click 首现，不破 v249 切片窗口） */
   assert.ok(SET_SRC.includes('bar.__zuGearOpenSettings') && SET_SRC.includes('bar.__zuGearUpdEnter'), '09 hangs bar entry hooks for the gear closures');
   assert.ok(MOUNT_SRC.includes('bar.addEventListener("click", function (e) {') && MOUNT_SRC.includes('.zu-gear") && bar.__zuGearOpenSettings'), '12 registers the gear delegation on the bar');
   /* 委托登记只在条节点上做一次：整帧尾段每帧都会走到，逐帧 addEventListener 会让条上的监听器随帧数无界增长 */
@@ -646,11 +646,11 @@ test('source contract: shard hooks are in place', () => {
   assert.ok(/if \(!splitNow && typeof zuDomMorph === "function"\) \{[^\n]*\}\s*\n\s*if \(!barMorphed\) main\.innerHTML = h\.s;/.test(BRIDGE_SRC), 'split state bypasses the in-place tree sync and takes the full rewrite');
   assert.ok(/if \(!barMorphed\) main\.innerHTML = h\.s;[\s\S]{0,1600}?zuPillSplitAfterRender\(bar, main\)/.test(BRIDGE_SRC), 'render path re-mounts the wrappers same-frame after the rewrite');
   assert.ok(/gearKeep\.remove\(\)/.test(BRIDGE_SRC) && /appendChild\(gearKeep\)/.test(BRIDGE_SRC), 'data-pump rebuild keeps the gear node alive');
-  /* 12：每帧对账 + display 对账感知 contents；v700 起独立胶囊卡退役，applyBarTheme 无 splitBlock 显隐 */
+  /* 12：每帧对账 + display 对账感知 contents；v797 起独立胶囊卡退役，applyBarTheme 无 splitBlock 显隐 */
   assert.ok(MOUNT_SRC.includes('zuPillSplitTick(bar, main, state.barOrder, state.pillSplit)'), 'per-frame reconcile in the above branch');
   assert.ok(MOUNT_SRC.includes('var wantDisp = zuPillSplitIsApplied(bar) ? "contents" : "flex";'), 'display reconcile is contents-aware');
   assert.ok(!MOUNT_SRC.includes('zu-pillsplit-block'), 'standalone split block retired from applyBarTheme');
-  /* 06：CSS 与统一布局编辑器（排序卡三类行，v700 交互重做） */
+  /* 06：CSS 与统一布局编辑器（排序卡三类行，v797 交互重做） */
   assert.ok(DOM_SRC.includes('.zu-pillpos-grp{'), 'capsule shell CSS present');
   assert.ok(DOM_SRC.includes('var(--zu-pill-bg,var(--zu-ui-c-input,'), 'shell mirrors the pill face via the same design vars');
   assert.ok(DOM_SRC.includes('.zu-main>.sep[data-zu-grp-cut]{display:none}'), 'boundary separators hidden by attribute');
@@ -660,7 +660,7 @@ test('source contract: shard hooks are in place', () => {
   assert.ok(/data-zu-seq-id="cut:'/.test(DOM_SRC), 'cut rows carry a seq id');
   assert.ok(/data-zu-seq-id="' \+ key \+ '"/.test(DOM_SRC), 'item rows carry a seq id');
   assert.ok(DOM_SRC.includes('data-zu-seq-id="native"'), 'native row carries a seq id');
-  /* v700：独立胶囊布局卡退役（负断言防回归） */
+  /* v797：独立胶囊布局卡退役（负断言防回归） */
   assert.ok(!DOM_SRC.includes('function pillSplitSettingsHtml'), 'standalone split card builder removed');
   assert.ok(!DOM_SRC.includes('zu-pillsplit-card') && !DOM_SRC.includes('zu-pillsplit-block'), 'standalone split card CSS/markup removed');
   /* 09：序列委托（拖拽三类行、↑↓ 序列交换、cut ✕、重置含胶囊布局、跨窗序列回填） */
@@ -672,7 +672,7 @@ test('source contract: shard hooks are in place', () => {
   assert.ok(/setPillSplit\(null\)/.test(SET_SRC) && SET_SRC.includes('.zu-layout-reset'), 'order-card reset also restores the capsule layout');
   assert.ok(SET_SRC.includes('zuLayoutSeqFromState().map'), 'cross-window refill compares the whole sequence');
   assert.ok(!SET_SRC.includes('refreshPillSplitEditor') && !SET_SRC.includes('zu-splitside-'), 'standalone split card delegation removed');
-  /* v700：卡头剪刀源（从零切第一刀）与 ⚙ 齿轮行 */
+  /* v797：卡头剪刀源（从零切第一刀）与 ⚙ 齿轮行 */
   assert.ok(DOM_SRC.includes('zu-layout-cutsrc') && DOM_SRC.includes('data-zu-seq-id="newcut"'), 'scissors source in the card head (drag to cut the first boundary)');
   assert.ok(/dragging === "newcut"/.test(SET_SRC), 'drop of the scissors source inserts a boundary after the target row');
   assert.ok(DOM_SRC.includes('zu-layout-gearrow') && DOM_SRC.includes('data-zu-seq-id="gear"'), 'gear row is a sequence member');

@@ -2,7 +2,7 @@
    * slot 0 保留 #zusage-bar/#zusage-tip 兼容 id（泵热更新按它清理），其余实例仅类名。 */
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   // F-01 规则 21：实例内定时器经可见性门控（切片测试无 00 分片工具时回退原生 setInterval）
-    var VERSION = "v794";   // v793 old → v794 new（ZCode 4.2.1 性能补丁真机验收登记：七项常规优化在 4.2.1 上过验收门，「均衡」可选、自定义里已开的即时生效；仅登记表新增一个版本条目，无行为代码改动）
+    var VERSION = "v799";   // v794 old → v795 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v796 new（clean 分叉：胶囊布局，多胶囊拆分）→ v797 new（clean 分叉：排序卡统一布局编辑器）→ v798 new（clean 分叉：齿轮锚位与监听委托）→ v799 new（clean 分叉：齿轮位置粒度到项目级；本代随上游 v1.5.34 跟进发布：缺省并入、行级折叠、自愈贴回、原生胶囊显隐）
     /* issue #55：这三个 var 必须先于下方 buildPanel() 的调用完成赋值——var 只提升声明不提升
      * 赋值，而 buildPanel → syncUpdate 首轮执行就会读它们（赋值语句曾排在调用点之后，
      * v1.5.2 首轮读到 undefined 抛 TypeError 拖垮实例创建）。配套函数是声明有提升，留在原位。 */
@@ -117,7 +117,7 @@
       ".zu-settings .zu-layout-row[draggable='true']{cursor:grab}.zu-settings .zu-layout-row[draggable='true']:active{cursor:grabbing}" +
       ".zu-settings .zu-layout-row:hover .zu-layout-grip{color:var(--zu-ui-c-text,var(--color-foreground,#ccc))}" +
       ".zu-settings .zu-layout-row.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.07)))}" +
-      /* v701：三类新行（分界/原生胶囊/设置按钮）的拖拽落点高亮——原规则只匹配 .zu-layout-row，
+      /* v798：三类新行（分界/原生胶囊/设置按钮）的拖拽落点高亮——原规则只匹配 .zu-layout-row，
        * 拖到原生胶囊行上无任何提示（用户试用反馈）。 */
       ".zu-settings .zu-layout-cutrow.zu-drag-over,.zu-settings .zu-layout-nativerow.zu-drag-over,.zu-settings .zu-layout-gearrow.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));border-style:solid;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 8%,transparent)}" +
       ".zu-settings .zu-layout-grip{grid-column:1;grid-row:1;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#888));flex:0 0 10px;user-select:none}.zu-settings .zu-layout-grip svg{display:block;width:10px;height:16px}" +
@@ -164,7 +164,7 @@
       ".zu-settings .zu-layout-prio{grid-column:2;grid-row:2;justify-self:start}" +
       ".zu-settings .zu-layout-actions{grid-column:3/6;grid-row:2;justify-self:end}" +
       "}" +
-      /* v700 排序卡内的胶囊分界行（剪刀可拖入）与原生胶囊行（交互重做：独立胶囊布局卡退役）。
+      /* v797 排序卡内的胶囊分界行（剪刀可拖入）与原生胶囊行（交互重做：独立胶囊布局卡退役）。
        * cut 行是细行（grip + 剪刀 + 虚线 + 标签 + ✕/↑↓）；native 行复用排序行的 Grid 五列
        * （手柄 + 信息组 + ↑↓，无开关/优先级——宿主控件）。 */
       ".zu-settings .zu-layout-cutrow{display:flex;align-items:center;gap:8px;min-height:30px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 28%,transparent);border-radius:8px;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 5%,transparent)}" +
@@ -183,7 +183,7 @@
       ".zu-settings .zu-layout-gearrow .zu-layout-info{grid-column:2;grid-row:1;cursor:grab}" +
       ".zu-settings .zu-layout-gearrow .zu-layout-fixed{grid-column:3;grid-row:1}" +
       ".zu-settings .zu-layout-gearrow .zu-layout-actions{grid-column:4;grid-row:1;display:inline-flex;align-items:center;gap:4px}" +
-      /* v700：卡头的剪刀源（从零切第一刀的入口——拖到列表两行之间即产生分界行；缺省列表无分界行） */
+      /* v797：卡头的剪刀源（从零切第一刀的入口——拖到列表两行之间即产生分界行；缺省列表无分界行） */
       ".zu-settings .zu-layout-cutsrc{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:8px;border:1px dashed color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 45%,transparent);border-radius:7px;color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:grab}" +
       ".zu-settings .zu-layout-cutsrc:active{cursor:grabbing}" +
       ".zu-settings .zu-layout-cutsrc svg{display:block;width:13px;height:13px;flex:0 0 auto}" +
@@ -1470,7 +1470,7 @@
       ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.sep{margin-left:2px;margin-right:2px}" +
       ".zusage-root.zu-pill.zu-pillpos-compact .zu-gear{padding-left:4px;padding-right:4px}" +
       ".zu-pillpos-slot:not(:has(>.zusage-root)),.zu-pillpos-slot:has(>.zusage-root[style*=\"display: none\"]){display:none}" +
-      /* clean 分叉 v699：胶囊布局（specs/pill-position.md「胶囊布局」）——拆分激活时槽/条/主区三层
+      /* clean 分叉 v796：胶囊布局（specs/pill-position.md「胶囊布局」）——拆分激活时槽/条/主区三层
        * display:contents（05 分片内联写入）让出自己的盒子，胶囊壳成为原生行的直接 flex 子项：
        * CSS order 决定与原生胶囊的相对位置（原生胶囊 order 恒 0 不动；左段负值、右段正值），
        * 原生行的 flex-wrap 承担折行（壳整体换行）。壳观感镜像 .zusage-root.zu-pill 的胶囊面
@@ -2696,7 +2696,7 @@
         ["zhipu-intl", "Z.ai (GLM)", "https://api.z.ai/api/coding/paas/v4", "openai-chat-completions"]] }
     ];
 
-    /* v700 排序卡＝统一布局编辑器（specs/pill-position.md「胶囊布局」交互重做）：序列模型
+    /* v797 排序卡＝统一布局编辑器（specs/pill-position.md「胶囊布局」交互重做）：序列模型
      * （00 分片 zuPillSplitSequence）驱动三类行——
      *   item 行：现有五列 Grid（手柄/信息/开关/优先级/↑↓），拖拽=排序；
      *   cut 行：剪刀+虚线的胶囊分界（可拖拽移动、✕ 删除），拖到两行之间即切开胶囊；
@@ -3063,7 +3063,7 @@
       '</div></div></div>' +
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
       '</div>' +
-      /* v698：zu-pet3-root 到「动画预览」卡之后、互动设置 pane 闭合时才关——此处原先多一个 </div>，
+      /* v795：zu-pet3-root 到「动画预览」卡之后、互动设置 pane 闭合时才关——此处原先多一个 </div>，
        * 把 root 提前关掉，后面 3483 的三连闭合随之把本分区与 .zu-settings-body 穿透弹掉，
        * 11 个分区溢出到面板直子、布局行被压成 0 高（左侧导航塌没）。 */
       '<div class="zu-settings-card">' +
@@ -3130,7 +3130,7 @@
       '</div></div></div>' +
       '<div class="zu-pet3-pane zu-pet3-paneset" data-pane="settings" id="zu-pet3-pane-settings" hidden>' +
       (typeof zuPetCenterSettingsHtml === "function" ? zuPetCenterSettingsHtml() : "") +
-      /* v698：此处只关互动设置 pane 与 mascot 分区；原先多出的 </div> 会把 .zu-settings-body 一并穿透闭合 */
+      /* v795：此处只关互动设置 pane 与 mascot 分区；原先多出的 </div> 会把 .zu-settings-body 一并穿透闭合 */
       '</div></section>' +
       '<section class="zu-settings-section" data-sec="enhance-provider"' + secHiddenAttr("enhance-provider") + '><div class="cap">' + L("提示词增强", "Prompt enhancement") + '</div>' +
       '<div class="zu-settings-card">' +

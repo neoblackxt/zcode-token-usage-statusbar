@@ -94,7 +94,7 @@ const NAMED_SLICES = {
    * tip-layout/tooltip-span/speed-chart 家族只切 07 分片进 VM，html() 新引用模块级助手
    * 时必须把这个切片前置拼进 helpers（zuBarSortItems is not defined 断链，62 例回归根因）。 */
   barOrderHelpers: ['  var ZU_BAR_KEYS =', '  var state = {'],
-  /* v699 胶囊布局卡引用线性图标工厂：buildPanel 切片（settings/cmdk-widen 家族）必须前置拼入，
+  /* v796 胶囊布局卡引用线性图标工厂：buildPanel 切片（settings/cmdk-widen 家族）必须前置拼入，
    * 否则 VM 沙箱里 pillSplitSettingsHtml 调 zuIcon 断链（v481 同款教训）。 */
   iconFactory: ['var ZU_ICONS = {', 'function zuZ(level) {'],
   /* 速度格稳定占位：展示协调器（08，updateLive 尾部到 liveTipBuiltAt

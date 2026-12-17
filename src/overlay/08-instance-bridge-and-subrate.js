@@ -1623,7 +1623,7 @@
            * 才是零几何读取的优化点。 */
           if (typeof curDisplay !== "undefined" && curDisplay === "none") trackDirty = true;
         } else trackDirty = true;
-        /* v699 胶囊布局：拆分态下 innerHTML 把胶囊壳连根抹掉——同拍重挂，不等下一帧
+        /* v796 胶囊布局：拆分态下 innerHTML 把胶囊壳连根抹掉——同拍重挂，不等下一帧
          * （裸格子会闪一帧）。分发只搬节点不改 document 序，下面的 __tip 下标对账保持成立。 */
         if (typeof zuPillSplitAfterRender === "function") { try { zuPillSplitAfterRender(bar, main); } catch (eSplit) { } }
         if (gearKeep) {

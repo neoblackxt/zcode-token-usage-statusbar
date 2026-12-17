@@ -299,7 +299,7 @@
     }).sort(function (a, b) { return b.rank - a.rank || b.i - a.i; });
   }
 
-  /* ---------- clean 分叉 v699：药丸上方形态的胶囊布局（specs/pill-position.md「胶囊布局」）----------
+  /* ---------- clean 分叉 v796：药丸上方形态的胶囊布局（specs/pill-position.md「胶囊布局」）----------
    * 把条面八个项目拆成 1..N 个胶囊，各自排到 ZCode 原生状态胶囊（已完成/文件变更/活动历史）
    * 之前或之后。数据模型 zusage3.pillSplit = { v:1, marks:[键...], sides:["left"|"right"...] }：
    * - marks 是「显示序里在这个项目之后切一刀」的键集合（胶囊边界锚在项目上，拖拽排序后边界跟着项目走；
@@ -310,13 +310,13 @@
    * 拆分只决定「哪些项目在哪个胶囊、胶囊在原生胶囊之前还是之后」）。 */
   var ZU_PILL_SPLIT_SIDES = { left: 1, right: 1 };
   var ZU_PILL_SPLIT_MAX_MARKS = 7;   /* 胶囊上限 8：八个项目每项一胶囊已是极限，再多个空胶囊无意义 */
-  /* v700：⚙ 齿轮（设置按钮）也进布局序列——gearAfter 是「齿轮排在哪个项目键之后」（""=最左、
+  /* v797：⚙ 齿轮（设置按钮）也进布局序列——gearAfter 是「齿轮排在哪个项目键之后」（""=最左、
    * "end"=最右（缺省，=现状）；锚键所在段末尾，未拆分态不消费）。 */
   function zuPillSplitNormalize(raw) {
     var marks = [], seen = Object.create(null), sides = [];
     if (raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.marks)) {
       raw.marks.forEach(function (key) {
-        /* v702：marks 支持 "gear" 特殊锚（⚙ 齿轮独立胶囊段，非项目键；最多一次） */
+        /* v799：marks 支持 "gear" 特殊锚（⚙ 齿轮独立胶囊段，非项目键；最多一次） */
         if (key === "gear") { if (!seen[key]) { seen[key] = true; marks.push(key); } return; }
         if (ZU_BAR_KEYS.indexOf(key) >= 0 && !seen[key] && marks.length < ZU_PILL_SPLIT_MAX_MARKS) { seen[key] = true; marks.push(key); }
       });
@@ -347,7 +347,7 @@
       if (marks[key]) { chunks.push(cur); cur = { side: "right", keys: [] }; }
     });
     chunks.push(cur);
-    /* v702：⚙ 齿轮独立胶囊段（marks 含 "gear"）——按 gearAfter 插段：""=最左（首段前）、
+    /* v799：⚙ 齿轮独立胶囊段（marks 含 "gear"）——按 gearAfter 插段：""=最左（首段前）、
      * "start"=最后一个左段之后（右组最前；无左段=最前）、项目键=该键所在段之后、"end"=末段之后。
      * "start" 曾被当成「末段之后」处理，与反解/渲染两侧的「右组最前」语义互相矛盾：同一齿轮被
      * 渲染成两行、再反解后独立段丢失（穷举排列检查抓出）。段 side 此刻尚未按 sides 回填，数左段按 src.sides。 */
@@ -377,7 +377,7 @@
     if (!Array.isArray(chunks) || !chunks.length) return false;
     return chunks.length >= 2 || chunks[0].side === "left";
   }
-  /* ---------- v700 布局序列（排序卡的统一交互模型）----------
+  /* ---------- v797 布局序列（排序卡的统一交互模型）----------
    * 排序列表把「项目顺序、胶囊边界、与原生胶囊的相对位置」合成一个可拖拽序列：
    *   [{t:"item",key},{t:"cut",after},{t:"native"},...]——cut 行是胶囊分界（剪刀），native 行是
    * ZCode 原生状态胶囊组；native 把序列分成左右两组（之前的段排原生之前、之后的排之后）。
@@ -428,7 +428,7 @@
       var nativeBetween = chunks[c].side === "right" && prevSide === "left";
       if (hasContent && prevHas && !prevGear && !nativeBetween && (chunks[c].gear || (curKeys.length && chunks[c].side === prevSide))) seq.push({ t: "cut", after: prevKeys[prevKeys.length - 1] });
       if (chunks[c].gear) {
-        seq.push({ t: "gear" });   /* v702：⚙ 齿轮独立胶囊段（keys 空段，壳只装齿轮） */
+        seq.push({ t: "gear" });   /* v799：⚙ 齿轮独立胶囊段（keys 空段，壳只装齿轮） */
         /* 后界剪刀行（试用反馈：条面分界成功但设置列表一个剪刀都没有）：after="gear"，由反解按
          * 「独立段后界」消化。左组末尾的齿轮段不发——它的后面紧接原生行，原生行已是分界。
          * 紧贴原生行的那把剪刀不仅多余（一次拖放冒出两把），而且 ✕ 删它没有效果。 */
@@ -1125,7 +1125,7 @@
     /* v226 默认样式水平对齐：between|start|end（均分/居左/居右），仅默认档生效；药丸恒 flex-start */
     barJust: "between",
     pillPos: "above",   /* clean 分叉：药丸位置——"above"=并入原生状态胶囊行（缺省），显式 "below"=输入框下方 */
-    /* clean 分叉 v699：胶囊布局（药丸上方形态）——缺省单胶囊排右侧=现状，拆分链路不启动 */
+    /* clean 分叉 v796：胶囊布局（药丸上方形态）——缺省单胶囊排右侧=现状，拆分链路不启动 */
     pillSplit: { v: 1, marks: [], sides: ["right"] },
   nativeHide: [],   /* clean 分叉：要隐藏的 ZCode 原生状态胶囊类型（goal / todo / git / activity）；空＝一个都不藏 */
     barOrder: ZU_BAR_KEYS.slice(),
@@ -1468,7 +1468,7 @@
    * 配套：12 分片 storage 监听对两键做归一化回读同步）。 */
   function persistBarOrder() { lsSet(LS.barOrder, JSON.stringify(state.barOrder)); }
   function persistBarPriority() { lsSet(LS.barPriority, JSON.stringify(state.barPriority)); }
-  /* v699 胶囊布局：定向持久化（不搭全量 persist，跨窗互覆防线同 barOrder/barPriority） */
+  /* v796 胶囊布局：定向持久化（不搭全量 persist，跨窗互覆防线同 barOrder/barPriority） */
   function persistPillSplit() { lsSet(LS.pillSplit, JSON.stringify(state.pillSplit)); }
 
   /* ---------- v535 统计卡密度 ----------
@@ -1742,7 +1742,7 @@
     state.pillPos = pos === "below" ? "below" : "above";
     lsSet(LS.pillPos, state.pillPos);
   }
-  /* clean 分叉 v699：胶囊布局（zusage3.pillSplit）。仅药丸+上方形态消费；track 每帧读
+  /* clean 分叉 v796：胶囊布局（zusage3.pillSplit）。仅药丸+上方形态消费；track 每帧读
    * state.pillSplit，改值下一帧生效（拆分链路签名对账自动重建/拆掉），无需逐实例通知。 */
   function setPillSplit(next) {
     state.pillSplit = zuPillSplitNormalize(next);

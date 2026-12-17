@@ -163,7 +163,7 @@ function zuPillPosDetach(bar) {
   if (!mem) return;
   zuPillPosWrapRestore(mem);
   zuPillPosSetCompact(bar, mem, false);   /* 紧凑态只属于上方形态：下方形态恢复常规宽度 */
-  if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));   /* v699：退回下方先拆壳还原（幂等） */
+  if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));   /* v796：退回下方先拆壳还原（幂等） */
   if (mem.slot) {
     try {
       if (bar.parentElement === mem.slot && bar.parentElement.removeChild) bar.parentElement.removeChild(bar);
@@ -347,7 +347,7 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
   var mounted = !!(mem.slot && mem.slot.isConnected && bar.parentElement === mem.slot);
   if (mounted) {
     if (zuPillSplitIsApplied(bar)) {
-      /* v699 拆分态：槽/条/主区三层 display:contents 已无盒可量，测量拍整段跳过（几何对账与
+      /* v796 拆分态：槽/条/主区三层 display:contents 已无盒可量，测量拍整段跳过（几何对账与
        * 速度档位同步都作废）；溢出折行由原生行的 flex-wrap 承担。稳态补挂照旧——槽仍要末位。 */
       if (mem.row && mem.row.lastElementChild !== mem.slot) mem.row.appendChild(mem.slot);
       /* 行级折叠的对账拍照常给（12 分片）：壳可能宽过整行被钳住裁内容。回调自己读几何，Tick 不量。 */
@@ -480,7 +480,7 @@ function zuPillPosSetFoldLock(bar, on) {
   if (mem) mem.foldLock = !!on;
 }
 
-/* ================= clean 分叉 v699：胶囊布局（specs/pill-position.md「胶囊布局」） =================
+/* ================= clean 分叉 v796：胶囊布局（specs/pill-position.md「胶囊布局」） =================
  * 拆分激活（≥2 个胶囊，或单胶囊要求排原生胶囊之前）时，把条面八个项目分装进 1..N 个胶囊壳，
  * 壳作为原生胶囊行的直接 flex 子项参与排布——与原生胶囊（已完成/文件变更/活动历史）同一条线，
  * 每个壳可整体排在原生胶囊之前或之后；胶囊内项目的顺序沿用 zusage3.barOrder（排序卡仍是唯一
@@ -682,10 +682,10 @@ function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
     for (i = 0; i < wraps.length; i++) if (wraps[i]) solid.push(wraps[i]);
     if (!solid.length) return false;   /* 没有格子（全部显示项关闭）：无可拆之物，保持现状 */
     /* 齿轮不进壳（重建免疫），留在条原地：bar 的 display:contents 把它透传成行的排布成员，
-     * 内联 order 按 gearAfter 锚定段（v700：⚙ 齿轮也是序列成员）——gear 与锚段同 order
+     * 内联 order 按 gearAfter 锚定段（v797：⚙ 齿轮也是序列成员）——gear 与锚段同 order
      * （CSS order 是 <integer>，小数被 CSSOM 静默拒收——真机实测 +0.5 写入无效、内联停留旧值），
      * 同 order 下文档序保证齿轮贴该段尾壳右侧；""（最左）= 首段 order-1；"end"（缺省）= 末段。 */
-    /* ⚙ 齿轮按 gearAfter **精确插位**（v702：项目级粒度——用户反馈「段尾」不符合拖动预期，
+    /* ⚙ 齿轮按 gearAfter **精确插位**（v799：项目级粒度——用户反馈「段尾」不符合拖动预期，
      * 齿轮应落在拖放时的确切位置即锚键之后）；与段内项目同胶囊、「固定」语义同速度格。
      * 监听已委托到 bar（09 分片），节点进壳安全；数据泵 innerHTML 重建时 08 分片先摘下
      * 保活、重挂后按同一锚键插回。清拆分态可能遗留的内联 order。 */

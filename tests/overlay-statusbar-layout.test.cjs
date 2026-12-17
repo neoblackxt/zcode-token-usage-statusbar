@@ -128,7 +128,7 @@ test('drag drop splices in both directions and persists through the dedicated wr
     },
     state,
     persistBarOrder: () => { persisted++; },
-    persistPillSplit: () => { persistedSplit++; },   // v700：序列统一落盘（order+split 各自定向写）
+    persistPillSplit: () => { persistedSplit++; },   // v797：序列统一落盘（order+split 各自定向写）
     renderAll: () => { renders++; },
     ariaLiveState: { textContent: '' },
     L: (zh) => zh,
