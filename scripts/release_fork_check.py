@@ -129,9 +129,10 @@ def check(files):
     require("守卫 像素伙伴默认全员休息",
             "mascotEnabled: 0" in overlay and "state.mascotRoster.g = 1;" not in overlay,
             "overlay.js 里像素伙伴缺省不是全员休息（mascotEnabled 缺省值或新用户补种变了）")
+    # 昼夜像素摆件的开关＝宠物配置 environment.dayNight（渲染端 PC4_CFG_DEFAULTS 与引擎 pet-library.cjs 逐字镜像）：缺省关
     require("守卫 昼夜摆件默认关",
-            "mascotHabitat: 0" in overlay and 'ls(LS.mascotHabitat, "") === "1"' in overlay,
-            "overlay.js 里昼夜摆件缺省不是关（缺省值或读取逻辑变了）")
+            "dayNight: false,   /* clean 分叉" in overlay and "dayNight: false,   // clean 分叉" in text("pet-library.cjs"),
+            "昼夜像素摆件缺省不是关（渲染端 PC4_CFG_DEFAULTS 或引擎 pet-library.cjs 的默认值变了）")
 
     # 4. 随包文档只指向本分叉；包里不带油猴脚本与 rules 目录
     docs = sorted(name for name in files if name.endswith(".md"))

@@ -43,7 +43,7 @@ function pc4Defaults() {
     sleep: { autoDoze: true, dreamMode: "normal", defaultPose: "random" },
     appearance: { placement: "composer", scalePercent: 100, freePositions: {} },
     environment: {
-      dayNight: true,   // v729 恢复十一款昼夜摆件：默认开（与渲染端 PC4_CFG_DEFAULTS 逐字镜像）
+      dayNight: false,   // clean 分叉：昼夜像素摆件默认关（上游缺省开；与渲染端 PC4_CFG_DEFAULTS 逐字镜像）
       weather: { enabled: false, city: null, consent: false, refreshMode: "manual", effectScope: "off", chatContextConsent: false },   // v764 enabled=天气总开关，默认关（12-11 用户明令；与渲染端逐字镜像；存量文档缺席按关读，读路径补显式 false）
     },
     interaction: {

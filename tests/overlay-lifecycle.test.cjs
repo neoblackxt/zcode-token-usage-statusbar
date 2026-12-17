@@ -411,10 +411,11 @@ test('mascot default and saved roster survive injection', () => {
     assert.equal(s.mascotMode, mode);
     h.window.__zusageDispose();
   }
-  // clean 分叉：昼夜摆件默认关，显式存 "1" 才显示
-  for (const [seed, hab] of [[{}, 0], [{ 'zusage3.mascotHabitat': '0' }, 0], [{ 'zusage3.mascotHabitat': '1' }, 1]]) {
+  // clean 分叉：昼夜像素摆件的旧 localStorage 开关已废弃——开关在宠物配置 environment.dayNight（缺省关），
+  // 旧键无论存什么都不再回读进 state
+  for (const seed of [{}, { 'zusage3.mascotHabitat': '0' }, { 'zusage3.mascotHabitat': '1' }]) {
     const h = harness(seededLs(seed)); h.inject();
-    assert.equal(h.window.lifecycleTest.mascot().mascotHabitat, hab);
+    assert.equal(h.window.lifecycleTest.mascot().mascotHabitat, undefined);
     h.window.__zusageDispose();
   }
 });

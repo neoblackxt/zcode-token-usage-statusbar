@@ -1411,8 +1411,6 @@
       ".zu-arc-logempty{padding:34px 16px;text-align:center;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-arc-logfoot{padding:10px 16px;border-top:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.1)));font-size:var(--zu-ui-fs-xs,calc(var(--ui-font-size,14px) * .786));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-settings label.zu-arc-cell .zu-arc-lbl{flex:0 0 auto}" +   /* 去掉 5em 定宽（冷却两字也占五字宽），一行排布更省 */
-      /* v528：摆件说明放开到整行宽（用户要求）——72ch 帽让约 75 字的枚举文案折行过多 */
-      ".zu-settings label:has(> .zu-mascot-habitat-enable) em{max-width:100%}" +
       ".zu-settings .zu-settings-detail{max-width:100%}" +   /* 88ch 帽同说明一起放开（排序卡详情随卡宽） */
       /* 分割线从 label+label 放宽到 label~label——中间插任意元素（参数卡/记录弹框/pico 状态行）不再断线，
          首个 label 仍无线；配合撤掉 v638 参数卡私有 border-bottom（否则双线） */
@@ -3065,7 +3063,6 @@
       '</div></div></div>' +
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
       '</div>' +
-      settingRow('<input type="checkbox" class="zu-mascot-habitat-enable">', L("显示昼夜像素摆件", "Show day/night habitat prop"), L("在输入卡片顶缘最右侧随时间展示 11 款昼夜像素摆件（台灯、灯笼、烛火、篝火、水晶、星光罐、仙人掌、沙漏、热咖啡、书堆、黑胶唱片），单击摆件可切换款式。默认开启。", "Displays 11 time-of-day pixel habitat props on the right edge (lamp, lantern, candle, campfire, crystal, star jar, cactus, hourglass, coffee, books, vinyl). Click the prop to cycle styles. On by default.")) +
       /* v698：zu-pet3-root 到「动画预览」卡之后、互动设置 pane 闭合时才关——此处原先多一个 </div>，
        * 把 root 提前关掉，后面 3483 的三连闭合随之把本分区与 .zu-settings-body 穿透弹掉，
        * 11 个分区溢出到面板直子、布局行被压成 0 高（左侧导航塌没）。 */

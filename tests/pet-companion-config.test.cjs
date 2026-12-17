@@ -28,7 +28,7 @@ const FROZEN_DEFAULTS = {
   sleep: { autoDoze: true, dreamMode: 'normal', defaultPose: 'random' },
   appearance: { placement: 'composer', scalePercent: 100, freePositions: {} },
   environment: {
-    dayNight: true,
+    dayNight: false,   // clean 分叉：昼夜像素摆件默认关（上游缺省开）
     weather: { enabled: false, city: null, consent: false, refreshMode: 'manual', effectScope: 'off', chatContextConsent: false },
   },
   interaction: {

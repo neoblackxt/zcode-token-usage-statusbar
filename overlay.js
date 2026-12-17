@@ -241,7 +241,7 @@
 
   /* ---------- 共享状态（多实例一致）：显示项/语言/上下文覆盖/最近一次数据 ---------- */
   var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", hudMode: "zusage3.hudMode", hudLive: "zusage3.hudLive", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", pillPos: "zusage3.pillPos", pillSplit: "zusage3.pillSplit", nativeHide: "zusage3.nativeHide", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
-    quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabitat: "zusage3.mascotHabitat", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled" };
+    quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled" };
   /* 状态条排序与优先级只作用于条面八个项目，不改变工具行 Git/额度等宿主按钮。 */
   var ZU_BAR_KEYS = ["speed", "turn", "win", "today", "proj", "tools", "sub", "sysmon"];
   /* 缺省优先级按「状态栏显示升级」设计稿：速度/本轮=高、会话/今日/项目=普通、工具/子代理=低。
@@ -1151,8 +1151,7 @@
     mascotEnabled: 0,
     mascotMode: "off",
     mascotRoster: { c: 0, k: 0, d: 0, w: 0, m: 0, g: 0 },
-    mascotHabitat: 0,   /* clean 分叉：昼夜摆件默认关，显式存 "1" 才显示（上游缺省开） */
-    mascotHabIdx: -1,
+      mascotHabIdx: -1,
     /* v200 「上下文容量」弹层内「压缩上下文」按钮开关（issue #174）：缺省开启，仅显式
        "0" 关闭；纯渲染端展示偏好存 localStorage；自动压缩阈值行不受影响（v179 独立开关） */
     ctxCpt: 1,
@@ -1377,8 +1376,7 @@
     if (ls(LS.qAutorun, "") === "1") state.qAutorun = 1;   // v582：队列卡住自动执行，缺省关仅显式开
     if (ls(LS.smoothCaret, "") === "0") state.smoothCaret = 0;
     if (ls(LS.mascotEnabled, "") === "1") state.mascotEnabled = 1;
-    if (ls(LS.mascotHabitat, "") === "1") state.mascotHabitat = 1;   /* clean 分叉：显式 "1" 才开 */
-    var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
+      var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
     if (!isNaN(mhi0) && mhi0 >= -1 && mhi0 < 11) state.mascotHabIdx = mhi0;
     var mhd0 = null;
     try { mhd0 = JSON.parse(ls(LS.mascotHabDrag, "") || "null"); } catch (eMhd) { }
@@ -1446,7 +1444,6 @@
     lsSet(LS.mascotEnabled, state.mascotEnabled ? "1" : "0");
     lsSet(LS.mascotMode, state.mascotMode || "off");
     lsSet(LS.mascotRoster, JSON.stringify(state.mascotRoster || { c: 0, k: 0, d: 0, w: 0, m: 0 }));
-    lsSet(LS.mascotHabitat, state.mascotHabitat ? "1" : "0");
     lsSet(LS.mascotHabIdx, String(typeof state.mascotHabIdx === "number" ? state.mascotHabIdx : -1));
     lsSet(LS.mascotHabDrag, JSON.stringify({
       x: typeof state.habDragX === "number" && isFinite(state.habDragX) ? state.habDragX : 0,
@@ -27019,7 +27016,8 @@ var PC4_CFG_DEFAULTS = {
   sleep: { autoDoze: true, dreamMode: "normal", defaultPose: "random" },
   appearance: { placement: "composer", scalePercent: 100, freePositions: {} },
   environment: {
-    dayNight: true,   /* v729 恢复十一款昼夜摆件：默认开（恢复语义；旧版关过的用户在新开关关一次即写入本配置） */
+    dayNight: false,   /* clean 分叉：昼夜像素摆件默认关（上游缺省开）。开关＝宠物设置「环境」页签的「昼夜像素摆件」
+                        * （写的就是本配置的 environment.dayNight），要看得在那里显式打开 */
     weather: { enabled: false, city: null, consent: false, refreshMode: "manual", effectScope: "off", chatContextConsent: false },   /* v764 enabled=天气总开关，默认关（12-11 用户明令；与引擎 08 默认逐字镜像；存量文档缺席按关读，引擎读路径补显式 false） */
   },
   interaction: {
@@ -40874,9 +40872,8 @@ function zuNativeHideApply() {
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       var onStorage = function (ev) {
         if (stale() || !ev || !ev.key) return;
-        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled" || ev.key === "zusage3.mascotHabitat") {
+        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled") {
           try {
-            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "1" ? 1 : 0;
             if (ev.key === "zusage3.mascotEnabled" && typeof state === "object" && state) {
               state.mascotEnabled = zuMascotMasterOf() ? 1 : 0;   // master 派生唯一入口（§5.1）：第三方在场不被另一窗误杀
             }
@@ -66815,8 +66812,6 @@ function zuRcTopMenuKey(e) {
       ".zu-arc-logempty{padding:34px 16px;text-align:center;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-arc-logfoot{padding:10px 16px;border-top:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.1)));font-size:var(--zu-ui-fs-xs,calc(var(--ui-font-size,14px) * .786));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-settings label.zu-arc-cell .zu-arc-lbl{flex:0 0 auto}" +   /* 去掉 5em 定宽（冷却两字也占五字宽），一行排布更省 */
-      /* v528：摆件说明放开到整行宽（用户要求）——72ch 帽让约 75 字的枚举文案折行过多 */
-      ".zu-settings label:has(> .zu-mascot-habitat-enable) em{max-width:100%}" +
       ".zu-settings .zu-settings-detail{max-width:100%}" +   /* 88ch 帽同说明一起放开（排序卡详情随卡宽） */
       /* 分割线从 label+label 放宽到 label~label——中间插任意元素（参数卡/记录弹框/pico 状态行）不再断线，
          首个 label 仍无线；配合撤掉 v638 参数卡私有 border-bottom（否则双线） */
@@ -68469,7 +68464,6 @@ function zuRcTopMenuKey(e) {
       '</div></div></div>' +
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
       '</div>' +
-      settingRow('<input type="checkbox" class="zu-mascot-habitat-enable">', L("显示昼夜像素摆件", "Show day/night habitat prop"), L("在输入卡片顶缘最右侧随时间展示 11 款昼夜像素摆件（台灯、灯笼、烛火、篝火、水晶、星光罐、仙人掌、沙漏、热咖啡、书堆、黑胶唱片），单击摆件可切换款式。默认开启。", "Displays 11 time-of-day pixel habitat props on the right edge (lamp, lantern, candle, campfire, crystal, star jar, cactus, hourglass, coffee, books, vinyl). Click the prop to cycle styles. On by default.")) +
       /* v698：zu-pet3-root 到「动画预览」卡之后、互动设置 pane 闭合时才关——此处原先多一个 </div>，
        * 把 root 提前关掉，后面 3483 的三连闭合随之把本分区与 .zu-settings-body 穿透弹掉，
        * 11 个分区溢出到面板直子、布局行被压成 0 高（左侧导航塌没）。 */
@@ -80405,8 +80399,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       panel.querySelectorAll(".zu-mascot-preset-btn").forEach(function (btn) {
         btn.setAttribute("aria-pressed", btn.getAttribute("data-mpreset") === mPreset ? "true" : "false");
       });
-      var mascotHabBox = panel.querySelector(".zu-mascot-habitat-enable");
-      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat === 1;   /* clean 分叉：昼夜摆件缺省关 */
       if (typeof zuPetLibSyncPanel === "function") { try { zuPetLibSyncPanel(panel); } catch (e) { } }   // v554：「我的宠物」卡回填（05-pet-library-ui）
       if (typeof zuPetCenter !== "undefined" && zuPetCenter) { try { zuPetCenter.sync(panel); } catch (ePcSync) { } }   // v574：三 Tab 接线/分页/回填（05-pet-center-ui）
       var cptBox = panel.querySelector(".zu-cpt-btn");
@@ -81929,12 +81921,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         state.smoothCaret = t2.checked ? 1 : 0;
         persist();
         if (typeof zuCaretSyncEnabled === "function") zuCaretSyncEnabled();
-        return;
-      }
-      if (t2.classList.contains("zu-mascot-habitat-enable")) {
-        state.mascotHabitat = t2.checked ? 1 : 0;
-        persist();
-        if (typeof zuMascotSyncEnabled === "function") zuMascotSyncEnabled();
         return;
       }
       if (t2.classList.contains("zu-cpt-btn")) {

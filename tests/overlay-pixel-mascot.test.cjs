@@ -931,7 +931,7 @@ test('wires mascot settings, state and lifecycle across overlay', () => {
   const domPart = readOverlayPart('06-instance-dom-and-styles.js');
   assert.match(domPart, /zu-mascot-card/);
   assert.match(domPart, /zu-mascot-preset-btn/);
-  assert.match(domPart, /zu-mascot-habitat-enable/);
+  assert.doesNotMatch(domPart, /zu-mascot-habitat-enable/, 'clean 分叉：旧的昼夜摆件复选框（死键）已摘除，开关在宠物设置的「环境」页签');
   assert.doesNotMatch(domPart, /zu-mascot-species/);
   assert.match(domPart, /zu-mascot-preview-stage/);
   assert.match(domPart, /zu-mascot-pose-btn/);
@@ -939,7 +939,7 @@ test('wires mascot settings, state and lifecycle across overlay', () => {
   assert.match(readOverlayPart('08-instance-bridge-and-subrate.js'), /zuMascotNotify/);
   assert.match(readOverlayPart('09-instance-settings-and-notes.js'), /zuMascotSyncEnabled/);
   const setPart = readOverlayPart('09-instance-settings-and-notes.js');
-  assert.match(setPart, /zu-mascot-habitat-enable"[^\n]*\{[\s\S]{0,120}state\.mascotHabitat = t2\.checked \? 1 : 0;/, 'habitat switch must write state');
+  assert.doesNotMatch(setPart, /mascotHabitat/, 'clean 分叉：旧的昼夜摆件复选框处理器（死键）已摘除');
   assert.doesNotMatch(setPart, /zu-mascot-mode/, 'dead mascot-mode dropdown branch must stay removed');
   assert.match(readOverlayPart('09-instance-settings-and-notes.js'), /zuMascotMountPreview/);
   assert.match(readOverlayPart('12-instance-mount-and-boot.js'), /zuMascotBoot/);

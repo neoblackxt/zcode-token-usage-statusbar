@@ -3470,8 +3470,6 @@
       panel.querySelectorAll(".zu-mascot-preset-btn").forEach(function (btn) {
         btn.setAttribute("aria-pressed", btn.getAttribute("data-mpreset") === mPreset ? "true" : "false");
       });
-      var mascotHabBox = panel.querySelector(".zu-mascot-habitat-enable");
-      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat === 1;   /* clean 分叉：昼夜摆件缺省关 */
       if (typeof zuPetLibSyncPanel === "function") { try { zuPetLibSyncPanel(panel); } catch (e) { } }   // v554：「我的宠物」卡回填（05-pet-library-ui）
       if (typeof zuPetCenter !== "undefined" && zuPetCenter) { try { zuPetCenter.sync(panel); } catch (ePcSync) { } }   // v574：三 Tab 接线/分页/回填（05-pet-center-ui）
       var cptBox = panel.querySelector(".zu-cpt-btn");
@@ -4994,12 +4992,6 @@
         state.smoothCaret = t2.checked ? 1 : 0;
         persist();
         if (typeof zuCaretSyncEnabled === "function") zuCaretSyncEnabled();
-        return;
-      }
-      if (t2.classList.contains("zu-mascot-habitat-enable")) {
-        state.mascotHabitat = t2.checked ? 1 : 0;
-        persist();
-        if (typeof zuMascotSyncEnabled === "function") zuMascotSyncEnabled();
         return;
       }
       if (t2.classList.contains("zu-cpt-btn")) {
