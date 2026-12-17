@@ -20,6 +20,7 @@ const DOM_SRC = read('src/overlay/06-instance-dom-and-styles.js');
 const BRIDGE_SRC = read('src/overlay/08-instance-bridge-and-subrate.js');
 const SET_SRC = read('src/overlay/09-instance-settings-and-notes.js');
 const MOUNT_SRC = read('src/overlay/12-instance-mount-and-boot.js');
+const MASCOT_SRC = read('src/overlay/05-pixel-mascot.js');
 const { getNamedSlice } = require('./helpers/overlay-extract.cjs');
 
 /* VM 上下文里的数组/对象带着别的 realm 原型，deepStrictEqual 比不了：统一转成宿主对象再断言。 */
@@ -304,7 +305,7 @@ function selMatch(el, sel) {
 function splitApi() {
   const doc = { createElement: tag => makeEl(tag) };
   const context = { document: doc };
-  vm.runInNewContext(helpers + '\n' + PILL_SRC + '\nglobalThis.api = {ZU_BAR_KEYS, zuPillSplitApply, zuPillSplitTeardown, zuPillSplitTick, zuPillSplitIsApplied, zuPillSplitSig, zuPillSplitOrders};', context);
+  vm.runInNewContext(helpers + '\n' + PILL_SRC + '\nglobalThis.api = {ZU_BAR_KEYS, zuPillSplitApply, zuPillSplitTeardown, zuPillSplitTick, zuPillSplitIsApplied, zuPillSplitSig, zuPillSplitOrders, zuPillSplitVerify};', context);
   return context.api;
 }
 function buildBar(keys) {
@@ -531,6 +532,90 @@ test('pillSplit orders: multiple left segments go leftmost-first, right segments
   assert.deepEqual(orders, [-2, -1, 1, 2], 'natives keep order 0 between the left and right groups');
 });
 
+
+test('pillSplit verify: a steady frame checks the actual inline values — wiped orders / transparency and a displaced gear are repaired without a rebuild', () => {
+  const api = splitApi();
+  const keys = Array.from(api.ZU_BAR_KEYS);
+  const { bar, main, gear } = buildBar(keys);
+  const slot = makeEl('div', 'zu-pillpos-slot');
+  slot.__root = true;
+  slot.appendChild(bar);
+  const order = keys.slice();
+  const split = { v: 1, marks: ['speed'], sides: ['left', 'right'] };
+  assert.equal(api.zuPillSplitTick(bar, main, order, split), true);
+  const wraps = () => main.querySelectorAll('.zu-pillpos-grp');
+  const [w0, w1] = wraps();
+  assert.deepEqual(wraps().map(w => w.style.order), ['-1', '1']);
+  assert.equal(slot.style.display, 'contents');
+  /* 别处把壳的 order、三层的 display:contents 抹掉，把齿轮挪回条上：记账一个没变，稳态帧必须按实际值补回 */
+  w0.style.order = '';
+  w1.style.removeProperty('order');
+  main.style.display = '';
+  slot.style.display = '';
+  bar.appendChild(gear);
+  assert.equal(api.zuPillSplitTick(bar, main, order, split), true, 'still split');
+  assert.equal(wraps()[0], w0, 'no rebuild: the same shell nodes are kept');
+  assert.deepEqual(wraps().map(w => w.style.order), ['-1', '1'], 'orders rewritten from the recorded table');
+  assert.equal(main.style.display, 'contents', 'main transparency restored');
+  assert.equal(slot.style.display, 'contents', 'slot stays in the contents chain');
+  assert.equal(gear.parentElement, w1, 'gear re-seated into its recorded capsule');
+});
+
+test('pillSplit unwrap/teardown: the "more" button is sent back to the bar like the gear and lands in template order', () => {
+  const api = splitApi();
+  const keys = Array.from(api.ZU_BAR_KEYS);
+  const { bar, main, gear } = buildBar(keys);
+  const more = makeEl('button', 'zu-more');
+  bar.insertBefore(more, gear);   /* 模板序：main → more → gear */
+  const chunks = [{ side: 'left', keys: ['speed'] }, { side: 'right', keys: keys.slice(1) }];
+  assert.equal(api.zuPillSplitApply(bar, main, chunks, 'sig'), true);
+  const last = main.querySelectorAll('.zu-pillpos-grp')[1];
+  last.appendChild(more);   /* 行级折叠时「···」住进末壳 */
+  assert.equal(api.zuPillSplitApply(bar, main, chunks, 'sig-2'), true);   /* 再次 Apply：倒回旧壳 */
+  assert.equal(more.parentElement, bar, 're-apply sends "more" to the bar instead of leaving it bare in the row');
+  main.querySelectorAll('.zu-pillpos-grp')[1].appendChild(more);
+  api.zuPillSplitTeardown(bar, main);
+  assert.deepEqual(bar.children.map(c => c.className), ['zu-main', 'zu-more', 'btn zu-gear'], 'template order restored: main → more → gear');
+});
+
+test('native capsule hide: default hides nothing; normalize keeps the four known types; the sheet is rewritten only when the set changes', () => {
+  const styleEls = [];
+  const doc = {
+    createElement: () => { const el = { className: '', textContent: '', isConnected: false }; styleEls.push(el); return el; },
+    querySelectorAll: sel => (sel === 'style.zu-native-caps-hide' ? styleEls.filter(e => e.isConnected) : []),
+    body: { appendChild(el) { el.isConnected = true; } },
+  };
+  const context = { document: doc, state: { nativeHide: [] } };
+  vm.runInNewContext(PILL_SRC + '\nglobalThis.api = {zuNativeHideNormalize, zuNativeHideApply, ZU_NATIVE_CAP_TYPES};', context);
+  const api = context.api;
+  assert.deepEqual(host(api.ZU_NATIVE_CAP_TYPES), ['goal', 'todo', 'git', 'activity'], 'the four host capsule types');
+  assert.deepEqual(host(api.zuNativeHideNormalize(null)), []);
+  assert.deepEqual(host(api.zuNativeHideNormalize(['git', 'bogus', 'git', 'goal'])), ['goal', 'git'], 'unknown types dropped, duplicates collapsed, fixed order');
+  assert.deepEqual(host(api.zuNativeHideNormalize('goal')), [], 'non-array storage falls back to hiding nothing');
+  api.zuNativeHideApply();
+  assert.equal(styleEls.length, 1, 'style element created once');
+  assert.equal(styleEls[0].className, 'zu-native-caps-hide');
+  assert.equal(styleEls[0].textContent, '', 'nothing hidden by default: empty sheet');
+  context.state.nativeHide = ['todo', 'git'];
+  api.zuNativeHideApply();
+  assert.equal(styleEls[0].textContent, '[data-status-capsule="todo"]{display:none!important}[data-status-capsule="git"]{display:none!important}');
+  styleEls[0].textContent = 'tampered';
+  api.zuNativeHideApply();
+  assert.equal(styleEls[0].textContent, 'tampered', 'same set: the sheet is not rewritten');
+  context.state.nativeHide = [];
+  api.zuNativeHideApply();
+  assert.equal(styleEls[0].textContent, '', 'back to hiding nothing');
+  /* 热重载后文档里残留的旧样式节点：复用第一个、摘掉多余的 */
+  const stray = { className: 'zu-native-caps-hide', isConnected: true, removed: false };
+  styleEls.push(stray);
+  styleEls[0].isConnected = false;
+  stray.remove = () => { stray.removed = true; };
+  context.state.nativeHide = ['goal'];
+  api.zuNativeHideApply();
+  assert.equal(stray.removed, false, 'the first live sheet is reused');
+  assert.equal(stray.textContent, '[data-status-capsule="goal"]{display:none!important}');
+});
+
 /* ---------- 源码契约锁（挂接点防漂移） ---------- */
 test('source contract: shard hooks are in place', () => {
   /* 00：偏好登记与读写 */
@@ -547,13 +632,19 @@ test('source contract: shard hooks are in place', () => {
   /* v701：齿轮监听委托化（bar 持久节点）→ 可安全进末壳；数据泵重建由 08 摘下保活、重挂后插回末壳；拆分态无独立胶囊面 */
   assert.ok(PILL_SRC.includes('solid[solid.length - 1].appendChild(gear)'), 'gear rides inside the last capsule wrapper');
   assert.ok(PILL_SRC.includes('gear.style.removeProperty("order")'), 'no inline order inside the wrapper');
-  assert.ok(/contains\("zu-gear"\)\) \{ bar\.appendChild\(n0\); continue; \}/.test(PILL_SRC), 'unwrap rescues the gear straight to the bar');
+  assert.ok(/contains\("zu-gear"\) \|\| n0\.classList\.contains\("zu-more"\)\)\) \{ bar\.appendChild\(n0\); continue; \}/.test(PILL_SRC), 'unwrap rescues the gear (and the folded-items button) straight to the bar');
   assert.ok(!DOM_SRC.includes('.zusage-root.zu-pillpos-split .zu-gear{'), 'no standalone gear capsule face (v701: gear lives inside its wrapper)');
   /* v701：⚙ 齿轮监听委托化——09 挂 bar 入口钩子（壳层模式）、12 注册委托（晚于 10 分片 tip bar-click 首现，不破 v249 切片窗口） */
   assert.ok(SET_SRC.includes('bar.__zuGearOpenSettings') && SET_SRC.includes('bar.__zuGearUpdEnter'), '09 hangs bar entry hooks for the gear closures');
   assert.ok(MOUNT_SRC.includes('bar.addEventListener("click", function (e) {') && MOUNT_SRC.includes('.zu-gear") && bar.__zuGearOpenSettings'), '12 registers the gear delegation on the bar');
+  /* 委托登记只在条节点上做一次：整帧尾段每帧都会走到，逐帧 addEventListener 会让条上的监听器随帧数无界增长 */
+  assert.ok(/if \(!bar\.__zuGearDelegated\) \{\s*\n\s*bar\.__zuGearDelegated = true;\s*\n\s*bar\.addEventListener\("click", function \(e\) \{/.test(MOUNT_SRC), 'gear delegation is registered once per bar');
+  assert.ok(/trackOverflowPass\(trackNow\);\s*\n\s*\} else if \(cardMode\) \{[\s\S]{0,200}?\}\s*\n\s*positionSubPop\(\);\s*\n\s*everMounted = true;\s*\n/.test(MOUNT_SRC), 'mount tail stays adjacent: overflow pass → positionSubPop → everMounted, delegation comes after');
   /* 08：整条重建后同拍重挂 + 齿轮摘下保活插回 */
-  assert.ok(/main\.innerHTML = h\.s;[\s\S]{0,400}zuPillSplitAfterRender\(bar, main\)/.test(BRIDGE_SRC), 'render path re-mounts the wrappers same-frame');
+  assert.ok(/var splitNow = typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied\(bar\);\s*\n\s*var gearKeep = splitNow \? bar\.querySelector\("\.zu-gear"\) : null;/.test(BRIDGE_SRC), 'split state is read once per rebuild; the gear is taken out only then');
+  /* 上游 v757 的条面树同步按位置对齐子节点，拆分态的胶囊壳会被它整只摘掉：拆分态走整写，其余形态才同步 */
+  assert.ok(/if \(!splitNow && typeof zuDomMorph === "function"\) \{[^\n]*\}\s*\n\s*if \(!barMorphed\) main\.innerHTML = h\.s;/.test(BRIDGE_SRC), 'split state bypasses the in-place tree sync and takes the full rewrite');
+  assert.ok(/if \(!barMorphed\) main\.innerHTML = h\.s;[\s\S]{0,1600}?zuPillSplitAfterRender\(bar, main\)/.test(BRIDGE_SRC), 'render path re-mounts the wrappers same-frame after the rewrite');
   assert.ok(/gearKeep\.remove\(\)/.test(BRIDGE_SRC) && /appendChild\(gearKeep\)/.test(BRIDGE_SRC), 'data-pump rebuild keeps the gear node alive');
   /* 12：每帧对账 + display 对账感知 contents；v700 起独立胶囊卡退役，applyBarTheme 无 splitBlock 显隐 */
   assert.ok(MOUNT_SRC.includes('zuPillSplitTick(bar, main, state.barOrder, state.pillSplit)'), 'per-frame reconcile in the above branch');
@@ -589,6 +680,32 @@ test('source contract: shard hooks are in place', () => {
   /* ↑↓ 可用性与挪动同源：渲染侧不再只按端点判禁用（端点内的「透明行」目标也要禁用） */
   assert.ok(SET_SRC.includes('function zuLayoutMoveSeq(seq, from, to) {'), 'a single move implementation serves both the arrow buttons and drag-and-drop');
   assert.ok(DOM_SRC.includes('shiftDead(si, -1)') && DOM_SRC.includes('shiftDead(si, 1)') && !DOM_SRC.includes('si === visible.length - 1)'), 'arrow buttons are disabled by the move implementation, not by position alone');
+  /* 行级折叠（放不下时的最后一级）：12 一族函数、05 的测量拍与形态锁、08 重建后同拍恢复、06 壳内折叠样式 */
+  for (const fn of ['function zuPillRowFold() {', 'function zuPillFoldSync(cells, split) {', 'function zuPillMoreHome() {', 'function zuPillRowFoldLeave() {', 'function zuPillRowFoldAfterRender() {']) assert.ok(MOUNT_SRC.includes(fn), fn);
+  assert.ok(MOUNT_SRC.includes('if (!split && info.mode !== "wrap")'), 'folding only kicks in after the two-line form');
+  assert.ok(MOUNT_SRC.includes('if (typeof pillFoldKeys !== "undefined" && pillFoldKeys) { foldTrigger = false; return; }'), 'the default-theme overflow pass stands down while the pill fold is active');
+  assert.ok(MOUNT_SRC.includes('zuPillRowFold(); } catch (eRf) { }'), 'the measure callback runs the row-level fold');
+  assert.ok(/if \(alive && mem\.sig === sig\) return zuPillSplitVerify\(bar, main, mem\);/.test(PILL_SRC), 'a steady split frame verifies actual values');
+  assert.ok(/mem\.foldLock \|\| \(count && avail < barW \+ ZU_PILLPOS_WRAP_HI/.test(PILL_SRC), 'the two-line form is locked while cells are folded');
+  assert.ok(/if \(now - mem\.measuredAt >= ZU_PILLPOS_MEASURE_MS\) \{\s*\n\s*mem\.measuredAt = now;\s*\n\s*if \(typeof measure === "function"\) \{ try \{ measure\(bar, 0\); \} catch \(eMs\) \{ \} \}/.test(PILL_SRC), 'the split branch still gets a measure beat');
+  assert.ok(BRIDGE_SRC.includes('zuPillRowFoldAfterRender()'), 'the fold set is restored on the same tick as a bar rebuild');
+  assert.ok(DOM_SRC.includes(".zu-pillpos-grp>.it[data-zu-folded='1']"), 'cells folded inside a capsule shell are hidden');
+  assert.ok(MOUNT_SRC.includes('zuPillFoldFrame();') && MOUNT_SRC.includes('zuPillRowFoldLeave();'), 'per-frame home + leave hook');
+  /* 自愈加固：原地贴回 / 宽限期 / 隐藏壳过滤 / 行父容器观察器 */
+  for (const fn of ['function zuPillPosRehome(bar, mem, row, now) {', 'function zuPillPosHold(bar) {', 'function zuPillPosMoArm(bar, mem, row) {', 'function zuPillPosHiddenShell(el) {']) assert.ok(PILL_SRC.includes(fn), fn);
+  assert.ok(PILL_SRC.includes('var ZU_PILLPOS_GRACE_MS = 1200;'), 'grace window constant');
+  /* 原生胶囊显隐：缺省一个都不藏 */
+  assert.ok(BOOT_SRC.includes('nativeHide: "zusage3.nativeHide"'), 'native-hide LS key registered');
+  assert.ok(/nativeHide: \[\],/.test(BOOT_SRC), 'default hides nothing');
+  assert.ok(/function setNativeHide\(next\) \{[\s\S]{0,500}?lsSet\(LS\.nativeHide, JSON\.stringify\(state\.nativeHide\)\);/.test(BOOT_SRC), 'setter persists the normalized set');
+  assert.ok(/try \{ state\.nativeHide = zuNativeHideNormalize\(JSON\.parse\(ls\(LS\.nativeHide, "\[\]"\)\)\); \} catch \(eNativeHide\) \{ state\.nativeHide = \[\]; \}/.test(BOOT_SRC), 'boot-time normalized read');
+  assert.ok(/chip\('goal', '目标', 'Goal'\) \+ chip\('todo', '待办', 'Todos'\) \+ chip\('git', '文件变更', 'Changes'\) \+ chip\('activity', '活动历史', 'Activity'\)/.test(DOM_SRC), 'four type buttons on the native capsules row');
+  assert.ok(DOM_SRC.includes('data-zu-native-vis="') && DOM_SRC.includes('.zu-caps-vis-off{'), 'type button markup and style');
+  assert.ok(SET_SRC.includes('closest("[data-zu-native-vis]")') && SET_SRC.includes('setNativeHide(hideNext)'), 'click delegation toggles one type');
+  /* 宠物舞台：层级高过 composer 区层链；行里只剩并入的药丸时也让位 */
+  assert.ok(MASCOT_SRC.includes('overflow:visible;z-index:25;-webkit-app-region:no-drag'), 'anchored stage above the composer layer chain');
+  assert.ok(MASCOT_SRC.includes('overflow:visible;z-index:25}";'), 'free stage on the same layer');
+  assert.ok(MASCOT_SRC.includes("row.querySelector && row.querySelector('.zu-pillpos-slot')"), 'the merged pill alone makes the row band count for the stage lift');
 });
 
 /* ↑↓/拖放的挪动（09 分片 zuLayoutMoveSeq）：返回的挪动一定改变状态——不返回「挪了等于没挪」

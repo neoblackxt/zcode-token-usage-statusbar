@@ -92,7 +92,7 @@ test('menu options carry localized name, live value and the folded cell referenc
   cell.dataset.zuKey = 'win'; cell.dataset.zuFolded = '1';
   cell._text = '58.25万3轮 9次';
   cell.__tip = 'SESSION_TIP';
-  const main = { querySelectorAll(sel) { return sel === ':scope > .it' ? [cell] : []; } };
+  const main = { querySelectorAll(sel) { return sel.indexOf(':scope > .it') === 0 ? [cell] : []; } };   // 选择器另带壳内格子（拆分态），前缀匹配
   const morePanel = makeEl('div');
   const context = { main, morePanel, document: { createElement: makeEl }, L: (zh) => zh, ZU_BAR_TITLES: logic().ZU_BAR_TITLES };
   vm.runInNewContext(slice('    function moreEntriesSync() {', '    function syncBarOverflow() {') + '\nmoreEntriesSync();', context);

@@ -3349,14 +3349,6 @@
       panel.querySelectorAll('.zu-just-choice').forEach(function (r) {
         r.checked = state.barJust === r.value;
       });
-      panel.querySelectorAll('.zu-cs-choice').forEach(function (r) {   // v779（issue 903）：布局三键回填；v784 getAttribute 守卫（VM 切片沙箱桩元素）
-        if (typeof r.getAttribute !== "function") return;
-        var g = r.getAttribute("data-cs");
-        r.checked = (g === "layout" ? state.csLayout : g === "divider" ? state.csDivider : state.csPillMode) === r.value;
-      });
-      var csMergeBox2 = panel.querySelector(".zu-cs-merge");   // v779：合并速度状态回填
-      if (csMergeBox2) csMergeBox2.checked = !!state.csMergeSpeed;
-      if (typeof zuCsBlockSync === "function") zuCsBlockSync();   // v779：非药丸样式时布局块置灰；v784 typeof 守卫（VM 切片沙箱）
       panel.querySelectorAll('.zu-density-choice').forEach(function (r) {
         r.checked = state.density === r.value;
       });
@@ -3582,7 +3574,6 @@
       refreshLayoutEditor(focusKey, focusSelector);
       if (focusKey && focusSelector) announceLayout(focusKey);   // 键盘排序播报；鼠标拖放不还焦点不播报
       foldDirty = true;   // v359：显式联动折叠重算（render 路径经 didRebuild 本会置位，此处防御短路；同级右先折的候选位次跟手）
-      if (typeof csMode !== "undefined" && csMode && typeof csSyncWidth === "function") csSyncWidth();   // v779：行态格分侧（order）随 barOrder 即时重排；v784 typeof 守卫
       renderAll(false);
     }
     /* v700：序列变更统一入口——反解出 order+split 定向落盘（跨窗互覆防线同 barOrder），整卡重建 */
@@ -3837,6 +3828,22 @@
         proceed();
       }
 
+      /* clean 分叉：排序卡「ZCode 原生胶囊」行上的类型按钮——点一下切换这类系统胶囊的显示 / 隐藏。
+       * 四个按钮原地更新（不重画整卡：焦点与悬停态都留在原处） */
+      var capVis = e.target.closest && e.target.closest("[data-zu-native-vis]");
+      if (capVis) {
+        var capType = capVis.getAttribute("data-zu-native-vis") || "", hideNext = (state.nativeHide || []).slice();
+        var capAt = hideNext.indexOf(capType);
+        if (capAt >= 0) hideNext.splice(capAt, 1); else hideNext.push(capType);
+        setNativeHide(hideNext);
+        panel.querySelectorAll("[data-zu-native-vis]").forEach(function (btn) {
+          var off = (state.nativeHide || []).indexOf(btn.getAttribute("data-zu-native-vis")) >= 0;
+          btn.classList.toggle("zu-caps-vis-off", off);
+          btn.setAttribute("aria-pressed", off ? "false" : "true");
+          btn.title = off ? L("点按显示", "Click to show") : L("点按隐藏", "Click to hide");
+        });
+        return;
+      }
       var reset = e.target.closest && e.target.closest(".zu-layout-reset");
       if (reset) {
         state.barPriority = zuBarPriorityNormalize(null);
@@ -3866,57 +3873,6 @@
         for (dk = 0; dk < seqDel.length; dk++) if (zuLayoutSeqIdOf(seqDel[dk]) === (cutRow && cutRow.getAttribute("data-zu-seq-id"))) { delAt = dk; break; }
         var delSeq = delAt >= 0 ? zuLayoutDeleteCut(seqDel, delAt) : null;   /* 删后界=齿轮并回右侧胶囊，不可能是空操作 */
         if (delSeq) applyLayoutSequence(delSeq, -1);
-        return;
-      }
-      /* v779 胶囊分界锚：添加 / 删除 / 移动（↑↓ 把锚移到相邻格，越端点即最前/最后）。
-       * 改完 refreshLayoutEditor 重建伪行 + csRelayout 即时重排行内 order/分界线 */
-      var capsVis = e.target.closest && e.target.closest("[data-zu-caps-vis]");
-      if (capsVis) {
-        var cvType = capsVis.getAttribute("data-zu-caps-vis");
-        if (cvType) {
-          setCsNativeHide(state.csNativeHide.indexOf(cvType) >= 0
-            ? state.csNativeHide.filter(function (x) { return x !== cvType; })
-            : state.csNativeHide.concat(cvType));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      if (e.target.closest && e.target.closest("[data-zu-csdiv-add]")) {
-        var csLast = state.barOrder[state.barOrder.length - 1];
-        if (csLast && state.csDivs.indexOf(csLast) < 0 && state.csDivs.length < 4) {
-          setCsDivs(state.csDivs.concat(csLast));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      var csDel = e.target.closest && e.target.closest("[data-zu-csdiv-del]");
-      if (csDel) {
-        var csDelKey = csDel.getAttribute("data-zu-csdiv-del");
-        if (state.csDivs.indexOf(csDelKey) >= 0) {
-          setCsDivs(state.csDivs.filter(function (x) { return x !== csDelKey; }));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      var csShiftBtn = e.target.closest && e.target.closest("[data-zu-cs-shift]");
-      if (csShiftBtn) {
-        var csKind = csShiftBtn.getAttribute("data-zu-cs-shift");
-        var csDir = Number(csShiftBtn.getAttribute("data-zu-cs-dir")) || 0;
-        var ord = state.barOrder;
-        if (csKind === "native") {
-          var np = state.csNativeAfter === "__start__" ? -1 : state.csNativeAfter === "__end__" ? ord.length : ord.indexOf(state.csNativeAfter);
-          var nn = Math.max(-1, Math.min(ord.length, np + csDir));
-          setCsNativeAfter(nn < 0 ? "__start__" : nn >= ord.length ? "__end__" : ord[nn]);
-          refreshLayoutEditor(null, null);
-        } else {
-          var dKey = csShiftBtn.getAttribute("data-zu-cs-key");
-          var dp = ord.indexOf(dKey), dn = Math.max(0, Math.min(ord.length - 1, dp + csDir));
-          var dNext = ord[dn];
-          if (dNext && dNext !== dKey && state.csDivs.indexOf(dNext) < 0) {
-            setCsDivs(state.csDivs.map(function (x) { return x === dKey ? dNext : x; }));
-            refreshLayoutEditor(null, null);
-          }
-        }
         return;
       }
       if (typeof zuRotatorPanelClick === "function" && zuRotatorPanelClick(e, panel)) return;
@@ -4543,7 +4499,6 @@
         if (t2.checked && (t2.value === "default" || t2.value === "pill" || t2.value === "compact")) {
           if (ls(LS.autoCompact, "")) lsSet(LS.autoCompact, "");   // v226：手动改档即解除全关自动精简（无标记不写，保持持久化写面干净）
           setBarTheme(t2.value);
-          if (typeof zuCsBlockSync === "function") zuCsBlockSync();   // v779：输入框药丸布局块仅药丸样式可选，切样式即时置灰/解禁；v784 typeof 守卫
         }
         return;
       }
@@ -4551,15 +4506,7 @@
         if (t2.checked) setBarJust(t2.value);   // v226：默认样式水平对齐（均分/居左/居右）
         return;
       }
-      if (t2.classList.contains("zu-cs-choice")) {   // v779（issue 903）：输入框药丸布局三键（唯一写入口 setCsPref）
-        if (t2.checked) setCsPref(String(t2.getAttribute("data-cs") || ""), t2.value);
-        return;
-      }
-      if (t2.classList && t2.classList.contains("zu-cs-merge")) {   // v779：合并速度状态开关
-        setCsPref("mergeSpeed", t2.checked ? "1" : "0");
-        return;
-      }
-      /* clean 分叉：药丸位置（仅药丸档生效；非 above 值一律归一化为空串=下方） */
+      /* clean 分叉：药丸位置（仅药丸档生效；非 below 值一律归一化为 above＝并入原生状态胶囊行） */
       if (t2.classList.contains("zu-pillpos-choice")) {
         if (t2.checked) setPillPos(t2.value);
         return;

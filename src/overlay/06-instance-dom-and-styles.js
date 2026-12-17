@@ -84,51 +84,6 @@
       "border-radius:var(--zu-pill-radius,12px);backdrop-filter:none;-webkit-backdrop-filter:none}" +
       ".zusage-root.zu-pill .zu-main{flex:0 1 auto;justify-content:flex-start;overflow-x:auto}" +
       ".zusage-root.zu-pill .ico{color:var(--zu-ui-c-accent,var(--color-brand,#3b82f6))}" +
-      /* v779（issue 903）并入 Composer 原生工具栏形态（.zu-cs）：条作为 [data-raxbox-pill-group] 的内容
-       * 进入 [data-composer-trailing-actions] 的正常 flex 流——无背景/边框/阴影/毛玻璃、static 定位
-       * （不用 fixed/absolute，审计 §9.1）；格面变 28px 药丸（对齐原生控件高度），条内分隔线隐藏
-       * （间距由容器 gap 提供），水平对齐三态不生效（插件簇恒左紧排，压掉 zu-just-end 的 auto margin）。
-       * width:max-content + max-width:100%：宽处自然宽，窄处被 cs 层 maxWidth 帽收窄后 zu-main 横滚渐隐。 */
-      ".zusage-root.zu-cs{position:static;display:flex;width:max-content;max-width:100%;min-width:0;" +
-      "background:none;border:0;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:auto;gap:2px}" +
-      ".zusage-root.zu-cs .zu-main{justify-content:flex-start;flex:1 1 auto;overflow-x:auto;gap:2px}" +
-      ".zusage-root.zu-cs .zu-main>:first-child{margin-left:0}" +
-      ".zusage-root.zu-cs .sep{display:none!important}" +
-      ".zusage-root.zu-cs .it{display:inline-flex;align-items:center;min-width:0;max-width:160px;height:28px;padding:0 8px;border-radius:8px;background:transparent;transition:background .12s}" +
-      ".zusage-root.zu-cs .it:hover,.zusage-root.zu-cs .it:focus-visible{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.08)))}" +
-      ".zusage-root.zu-cs .it .v{overflow:hidden;text-overflow:ellipsis}" +
-      /* 显示模式=仅图标：藏值/附加说明/速度标签，格留图标（恒 28px 圆角方块） */
-      ".zusage-root.zu-cs-icon .it{padding:0 7px;min-width:28px;justify-content:center}" +
-      ".zusage-root.zu-cs-icon .it .v,.zusage-root.zu-cs-icon .it .dim,.zusage-root.zu-cs-icon .it .zu-secondary,.zusage-root.zu-cs-icon .zu-sp-label{display:none}" +
-      ".zusage-root.zu-cs .zu-more{height:28px;min-width:26px}" +
-      ".zusage-root.zu-cs .zu-gear{height:28px}" +
-      /* 容器与分界线（goal 规格的 data 属性钩子）。容器 flex:0 99 auto=高收缩权重：空间不足时插件簇
-       * 先让位（trailing 是 shrink-0，原生控件不动）；极窄时由 cs 层 JS 收整组 display:none。
-       * 分界线弱化：1px、宿主边框色 70% 透明度，data-zu-on 由 cs 层按设置切换。 */
-      "[data-raxbox-composer-status]{display:inline-flex;align-items:center;min-width:0;max-width:100%;flex:0 99 auto;gap:4px}" +
-      "[data-raxbox-composer-status][data-zu-off='1']{display:none}" +
-      "[data-raxbox-pill-group]{display:inline-flex;align-items:center;min-width:0;max-width:100%;overflow:hidden;gap:4px}" +
-      "[data-raxbox-composer-divider]{display:none;width:1px;height:16px;margin:0 2px;flex:0 0 auto;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));opacity:.7}" +
-      "[data-raxbox-composer-divider][data-zu-on='1']{display:block}" +
-      /* 行并入（kind=row，2026-12-13 用户提供宿主真实 DOM 定案）：容器与组均 display:contents——
-       * bar 与分界线直接成为原生胶囊行 [data-testid=composer-status-row] 的 flex 子项，与系统
-       * 胶囊（todo/git 等）肩并肩、共享行 gap。源序注意：同特异性下后源的 contents（下方）
-       * 会压过上方 data-zu-off 隐藏规则——极窄隐藏靠组尾的 [data-zu-off='1']{display:none!important}
-       * 压回去，删 !important 会让极窄整组重新露出（勿删） */
-      "[data-raxbox-composer-status][data-zu-kind='row'],[data-raxbox-composer-status][data-zu-kind='row']>[data-raxbox-pill-group]{display:contents}" +
-      /* 行态胶囊分界（2026-12-13 设计图定案）：bar 与 zu-main 也 contents 化——每格成为原生行的
-       * flex 子项，靠 flex order 分到系统胶囊两侧（「ZCode 原生胶囊」锚=分界，上方格 order:-1、
-       * 下方格 order:1）；格免收缩（flex:0 0 auto）让「先折插件后动原生」的梯子成立；
-       * ✂ 分界线（.zu-caps-div）同为行子项；旧包裹层分界线在行态由系统胶囊天然取代，隐藏 */
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zusage-root," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zusage-root .zu-main{display:contents}" +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-main>.it," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-more," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-gear{flex:0 0 auto}" +
-      "[data-raxbox-composer-status][data-zu-kind='row']>[data-raxbox-composer-divider]{display:none!important}" +
-      ".zu-caps-div{display:none;width:1px;height:16px;margin:0 2px;flex:0 0 auto;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));opacity:.7}" +
-      ".zu-caps-div[data-zu-on='1']{display:block}" +
-      "[data-raxbox-composer-status][data-zu-off='1']{display:none!important}" +
       ".zu-main{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;min-width:0;flex:1 1 auto;display:flex;align-items:center;gap:1px;justify-content:space-between}" +
       ".zusage-root .zu-main::-webkit-scrollbar{display:none}" +
       ".zusage-root.zu-tight .zu-main>.it{font-size:min(var(--ui-font-size,14px),max(11px,calc(var(--ui-font-size,14px) - 2px)));padding-left:4px;padding-right:4px;gap:3px}" +
@@ -160,18 +115,6 @@
       ".zu-settings .zu-layout-list{padding:0 10px 10px;display:flex;flex-direction:column;gap:5px}" +
       ".zu-settings .zu-layout-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;column-gap:10px;align-items:center;min-height:52px;padding:7px 8px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.1)));border-radius:8px;min-width:0}" +
       ".zu-settings .zu-layout-row[draggable='true']{cursor:grab}.zu-settings .zu-layout-row[draggable='true']:active{cursor:grabbing}" +
-      /* v779 胶囊分界伪行（原生胶囊锚 / ✂ 分界）：虚线框、三列（手柄|信息|动作），不可拖拽 */
-      ".zu-settings .zu-layout-head-actions{display:inline-flex;align-items:center;gap:6px}" +
-      ".zu-settings .zu-layout-row.zu-layout-mark{border-style:dashed;min-height:44px;padding:5px 8px;grid-template-columns:10px minmax(0,1fr) auto}" +
-      ".zu-settings .zu-layout-mark .zu-layout-info{grid-column:2;cursor:default}" +
-      ".zu-settings .zu-layout-mark .zu-layout-name b{font-size:calc(var(--ui-font-size,14px) - 1px)}" +
-      /* v779 原生胶囊显隐 chips：on=正常描边、off=半透明删除线 */
-      ".zu-settings .zu-caps-vis-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}" +
-      ".zu-settings .zu-caps-vis{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));background:transparent;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 3px);cursor:pointer}" +
-      ".zu-settings .zu-caps-vis:hover{border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zu-settings .zu-caps-vis-off{opacity:.45;text-decoration:line-through}" +
-      /* v779 输入框药丸布局块门控：仅药丸样式可选 */
-      ".zu-settings .zu-cs-block[data-off='1']{opacity:.45;pointer-events:none}" +
       ".zu-settings .zu-layout-row:hover .zu-layout-grip{color:var(--zu-ui-c-text,var(--color-foreground,#ccc))}" +
       ".zu-settings .zu-layout-row.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.07)))}" +
       /* v701：三类新行（分界/原生胶囊/设置按钮）的拖拽落点高亮——原规则只匹配 .zu-layout-row，
@@ -210,8 +153,8 @@
       ".zu-settings .zu-layout-action:hover:not(:disabled){background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.08)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
       ".zu-settings .zu-layout-action:disabled{opacity:.35;cursor:default}" +
       ".zu-settings .zu-layout-action:focus-visible{outline:2px solid var(--zu-ui-c-focus,var(--color-input-border-focused,var(--color-brand,#57c8ff)));outline-offset:2px}" +
-      ".zu-settings .zu-layout-reset,.zu-settings .zu-csdiv-add{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));border-radius:7px;background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.05)));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:pointer}" +
-      ".zu-settings .zu-layout-reset:hover,.zu-settings .zu-csdiv-add:hover{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.09)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}.zu-settings .zu-layout-reset svg,.zu-settings .zu-csdiv-add svg{display:block;width:14px;height:14px}" +
+      ".zu-settings .zu-layout-reset{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));border-radius:7px;background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.05)));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:pointer}" +
+      ".zu-settings .zu-layout-reset:hover{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.09)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}.zu-settings .zu-layout-reset svg{display:block;width:14px;height:14px}" +
       /* 窄卡降级（容器查询，非窗口宽度）：≤440px 时 prio 左下、↑↓ 右下两行排布 */
       "@container zu-layout (max-width:440px){" +
       ".zu-settings .zu-layout-row{grid-template-rows:auto auto;row-gap:6px;min-height:0;padding:8px}" +
@@ -245,6 +188,11 @@
       ".zu-settings .zu-layout-cutsrc:active{cursor:grabbing}" +
       ".zu-settings .zu-layout-cutsrc svg{display:block;width:13px;height:13px;flex:0 0 auto}" +
       ".zu-settings .zu-layout-cutsrc:focus-visible{outline:2px solid var(--zu-ui-c-focus,var(--color-input-border-focused,var(--color-brand,#57c8ff)));outline-offset:2px}" +
+      /* clean 分叉：排序卡「ZCode 原生胶囊」行上的四个类型按钮（点一下隐藏 / 显示这类系统胶囊） */
+      ".zu-settings .zu-caps-vis-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}" +
+      ".zu-settings .zu-caps-vis{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));background:transparent;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 3px);cursor:pointer}" +
+      ".zu-settings .zu-caps-vis:hover{border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
+      ".zu-settings .zu-caps-vis-off{opacity:.45;text-decoration:line-through}" +
       /* v226 水平对齐（仅默认档挂类）：居左直接改 justify；居右不用字面 flex-end——LTR 下 start 侧
        * 溢出不可滚动也不计入 scrollWidth，收缩检测会失效、左格无声硬裁、.zu-clip 渐隐错边；改用首格
        * margin-left:auto 吸收自由空间等效右聚拢，溢出时 auto 归零、内容右向溢出，收缩/渐隐兜底不变 */
@@ -1545,6 +1493,8 @@
       ".zu-pillpos-grp>.it.zu-speed[data-zu-speed-min='1']{width:2.75em}" +
       ".zu-pillpos-grp>.sep{width:1px;height:15px;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.09)));flex:0 0 auto;margin:0 3px}" +   /* .sep 基础规则的壳内副本（基础规则本就是类选择器，此处仅保险） */
       ".zu-main>.sep[data-zu-grp-cut]{display:none}" +   /* 段界/收尾分隔线：壳间自有行距，壳缘不再画线 */
+      /* 行级折叠折进壳内的格子：基础折叠规则是 .zu-main>.it 直接子选择器，壳内格子要单独一条 */
+      ".zu-pillpos-grp>.it[data-zu-folded='1'],.zu-pillpos-grp>.sep[data-zu-folded='1']{display:none!important}" +
       ".zu-settings .zu-settings-detail .pnote{font-size:calc(var(--ui-font-size,14px) - 2px)}" +
       /* v523 致谢卡片（借鉴 obsidian-prism 的信息架构，独立实现）：两列自适应网格、卡片两行、右上 ↗；
        * 颜色一律经语义 Token，避免 UI 一致性棘轮新增违规。 */
@@ -2531,31 +2481,6 @@
       ".zu-compact-ok:disabled{opacity:.5;cursor:default}" +
       "@keyframes zuCptFade{from{opacity:0}to{opacity:1}}" +
       "@keyframes zuCptZoom{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}" +
-      /* v779 胶囊皮（.zu-caps，行并入形态）——逐项对齐宿主原生胶囊 computed style（2026-12-13 活体基准：
-       * h32 / pl8 pr10 / border 0.5px input-border / bg-input / blur(12px) 无 saturate / gap 6px / 14px foreground /
-       * min-width:min-content / max-width 256px / 图标 16 / 次要 12px subtle tabular / hover=bg-input 50%+border-hover）。
-       * 必须排在窄档收缩规则之后：胶囊皮恒按原生形态渲染（同特异性源序取胜），空间让位靠折叠而非字号收缩；
-       * 也要排在 [data-zu-kind='row'] contents 规则之后（无关具体性，保持整组聚拢可读）。 */
-      ".zusage-root.zu-caps{position:static;display:flex;width:max-content;max-width:100%;min-width:0;background:none;border:0;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:auto;gap:8px}" +
-      ".zusage-root.zu-caps .zu-main{justify-content:flex-start;flex:0 1 auto;overflow-x:auto;gap:8px}" +
-      ".zusage-root.zu-caps .zu-main>:first-child{margin-left:0}" +
-      ".zusage-root.zu-caps .sep{display:none!important}" +
-      ".zusage-root.zu-caps .zu-main>.it{display:inline-flex;align-items:center;min-width:min-content;max-width:256px;height:32px;padding:0 10px 0 8px;border-radius:9999px;border:0.5px solid var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent)));background:var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e)));background-clip:border-box;box-shadow:var(--shadow-composer-soft,none);gap:6px;font-size:var(--ui-font-size,14px);color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zusage-root.zu-caps .zu-main>.it:hover,.zusage-root.zu-caps .zu-main>.it:focus-visible,.zusage-root.zu-caps .zu-main>.it[aria-expanded='true']{background:color-mix(in srgb,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))) 50%,transparent);border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26))}" +
-      ".zusage-root.zu-caps .zu-main>.it .v{overflow:hidden;text-overflow:ellipsis}" +
-      ".zusage-root.zu-caps .zu-main>.it .dim{font-size:calc(var(--ui-font-size,14px) - 2px);font-variant-numeric:tabular-nums;flex:0 0 auto}" +
-      ".zusage-root.zu-caps .zu-main>.it .ico{width:16px;height:16px}" +
-      /* 速度格固定占位宽（防流式抖动）在胶囊形态下内容左聚、右侧留白——居中展示。
-       * 内距需压过速度槽规则（:not(.zu-pill)+:not([data-zu-speed-min]) 特异性 (0,6,0) 的 padding 0/0），
-       * 同构加 caps 类反超，且排在其后（源序保险） */
-      ".zusage-root.zu-caps .zu-main>.it.zu-speed{justify-content:center}" +
-      ".zusage-root.zu-caps .zu-main>.it.zu-speed:not([data-zu-speed-min='1']){padding-left:8px;padding-right:10px}" +
-      ".zusage-root.zu-caps .zu-more,.zusage-root.zu-caps .zu-gear{height:32px;min-width:32px;padding:0 10px 0 8px;border-radius:9999px;border:0.5px solid var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent)));background:var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e)));box-shadow:var(--shadow-composer-soft,none);gap:6px;font-size:var(--ui-font-size,14px);color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zusage-root.zu-caps .zu-more:hover,.zusage-root.zu-caps .zu-more[aria-expanded='true'],.zusage-root.zu-caps .zu-gear:hover{background:color-mix(in srgb,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))) 50%,transparent);border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26))}" +
-      /* ⚙ 纯图标钮不吃共享的不对称内距：胶囊皮 8/10 是给「图标+尾文」的格与 ⋯（右侧多出的留白给文字），
-       * ⚙ 只有 14px 图标，8/10 会让墨迹偏左 2px（2026-12-14 真机实测 leftGap 8.5 / rightGap 10.5）。
-       * 9/9 恰好 32px 盒居中；须排在共享皮规则之后（同特异性源序取胜） */
-      ".zusage-root.zu-caps .zu-gear{padding:0 9px}" +
       /* 减少动态偏好：关闭呼吸/闪烁/弹框动画与悬浮过渡。整组必须排在全部受控规则
        * 之后——@media 不增特异性，同特异性按源序后者胜，放前面会被后置基础规则
        * 压成死代码（v316 按钮 transition、v105 弹框 animation 均实证过）。 */
@@ -2834,6 +2759,15 @@
         if (typeof zuLayoutMoveSeq !== "function") return false;
         try { return !zuLayoutMoveSeq(visible, si, to); } catch (eSD) { return false; }
       };
+      /* clean 分叉：原生胶囊的四个类型按钮。缺省一个都不藏；点一下切换（09 分片原地更新，不重画整卡） */
+      var nativeVisHtml = function () {
+        var hide = state.nativeHide || [];
+        function chip(type, zh, en) {
+          var off = hide.indexOf(type) >= 0;
+          return '<button type="button" class="zu-caps-vis' + (off ? ' zu-caps-vis-off' : '') + '" data-zu-native-vis="' + type + '" aria-pressed="' + (off ? 'false' : 'true') + '" title="' + (off ? L('点按显示', 'Click to show') : L('点按隐藏', 'Click to hide')) + '">' + L(zh, en) + '</button>';
+        }
+        return chip('goal', '目标', 'Goal') + chip('todo', '待办', 'Todos') + chip('git', '文件变更', 'Changes') + chip('activity', '活动历史', 'Activity');
+      };
       var result = '<div class="zu-layout-card" data-zu-sig="' + cardSig.replace(/"/g, "&quot;") + '">' +
         '<div class="zu-layout-head"><strong>' + L("状态栏项目排序与优先级", "Item order & priority") + '</strong>' +
         '<span class="zu-layout-cutsrc" draggable="true" data-zu-seq-id="newcut" title="' + L("拖到两行之间，在那里切开胶囊", "Drag between two rows to split a capsule there") + '">' + zuIcon("scissors", 13) + '<span>' + L("胶囊分界", "Capsule boundary") + '</span></span>' +
@@ -2859,7 +2793,8 @@
             gripSvg +
             '<div class="zu-layout-info" title="' + L("ZCode 原生状态胶囊：已完成、文件变更、活动历史。拖动这一行，决定你的胶囊排在它们之前还是之后。", "ZCode's native status capsules: Completed, Files changed, Activity history. Drag this row to decide whether your capsules go before or after them.") + '">' +
             '<span class="zu-layout-ico" aria-hidden="true">' + zuIcon("blocks", 16) + '</span>' +
-            '<span class="zu-layout-name"><b>' + L("ZCode 原生胶囊", "ZCode native capsules") + '</b><small>' + L("已完成 / 文件变更 / 活动历史——拖动本行决定胶囊排它之前还是之后", "Completed / Files changed / Activity history — drag this row to place capsules before or after it") + '</small></span></div>' +
+            '<span class="zu-layout-name"><b>' + L("ZCode 原生胶囊", "ZCode native capsules") + '</b><small>' + L("已完成 / 文件变更 / 活动历史——拖动本行决定胶囊排它之前还是之后；点下面的类型可隐藏 / 显示对应的系统胶囊", "Completed / Files changed / Activity history — drag this row to place capsules before or after it; click a type below to hide / show that system capsule") + '</small>' +
+            '<span class="zu-caps-vis-row">' + nativeVisHtml() + '</span></span></div>' +
             '<span class="zu-layout-actions">' +
             shiftSvg(-1, L("上移原生胶囊行", "Move the native capsules row up"), shiftDead(si, -1)) +
             shiftSvg(1, L("下移原生胶囊行", "Move the native capsules row down"), shiftDead(si, 1)) +
@@ -2992,27 +2927,6 @@
         "</div>";
     }
     /* 面板文案可随语言重建（事件走 panel 级委托，重建不丢监听） */
-    /* v779（issue 903）：输入框药丸布局三组单选（⚙ 面板显示分区）。行骨架复用 .zu-theme-options；
-     * 选中态随本函数生成（buildPanel 重建即按 state 重画），change 接线在 09 分片 zu-cs-choice 分支。 */
-    function zuCsRadioHtml(group, val, zh, en) {
-      var cur = group === "layout" ? state.csLayout : group === "divider" ? state.csDivider : state.csPillMode;
-      return '<label><input type="radio" class="zu-cs-choice" name="zu-cs-' + group + '-' + slot + '" data-cs="' + group + '" value="' + val + '"' + (cur === val ? " checked" : "") + '><span>' + L(zh, en) + '</span></label>';
-    }
-    function zuCsPrefsHtml() {
-      return '<div class="zu-cs-block">' +
-      '<div class="zu-theme-title">' + L("输入框药丸布局", "Composer pill layout") + '</div>' +
-      '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("布局模式", "Layout mode") + '">' +
-      zuCsRadioHtml("layout", "auto", "并入状态胶囊行", "Status capsules") +
-      zuCsRadioHtml("layout", "standalone", "保持独立状态行", "Standalone row") + '</div>' +
-      settingRow('<input type="checkbox" class="zu-cs-merge">', L("合并速度状态", "Merge speed capsule"), L("并入状态胶囊行时，把「生成速度」与它后面的一格合在同一枚胶囊里，中间以细线分隔；后面那格被折叠时不合并。仅并入状态胶囊行生效。", "When merged into the status capsule row, \"Generation speed\" shares one capsule with the cell right after it, separated by a hairline; no merge while that cell is folded. Applies to the status-capsule-row form only.")) +
-      '<div class="pnote">' + L("仅药丸样式生效（上方「状态条样式」选「药丸」时可选）。默认「并入状态胶囊行」：整条胶囊以独立胶囊形态并入输入卡顶部的原生状态胶囊行（与目标/待办/git 等系统胶囊肩并肩，插件簇在左、弱分界线隔开），空间不足自动让位、按优先级折叠；宿主没有胶囊行时自动回退悬浮胶囊。胶囊群分界与显隐在下方「状态栏项目排序与优先级」卡里调。", "Pill style only (selectable when \"Status bar style\" above is set to \"Pill\"). \"Status capsules\" (default): the pill merges as individual capsules into the host's native composer status row (shoulder to shoulder with goal/todos/git system capsules; plugin capsules on the left, weak divider in between), yielding and folding by priority as space runs out; falls back to the floating pill when the host has no status row. Capsule-group dividers and per-capsule visibility live in the item order card below.") + '</div></div>';
-    }
-    /* v779 胶囊分界/显隐块门控：仅药丸样式可选（非药丸置灰禁点，切样式即时同步） */
-    function zuCsBlockSync() {
-      var block = panel.querySelector(".zu-cs-block");
-      /* v784：typeof 守卫——VM 切片沙箱（cmdk-widen 等）的 panel 桩对未知选择器返回非 DOM 对象 */
-      if (block && typeof block.setAttribute === "function") block.setAttribute("data-off", state.theme === "pill" ? "0" : "1");
-    }
     function buildPanel() {
       var oldBody = panel.querySelector(".zu-settings-body");
       var scrollTop = oldBody ? oldBody.scrollTop : 0;
@@ -3040,14 +2954,13 @@
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="start"' + (state.barJust === "start" ? " checked" : "") + '><span>' + L("居左对齐", "Align left") + '</span></label>' +
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="end"' + (state.barJust === "end" ? " checked" : "") + '><span>' + L("居右对齐", "Align right") + '</span></label></div>' +
       '<div class="pnote">' + L("仅默认样式生效：均分为格铺满整条，居左/居右时格靠一侧聚拢，⚙ 齿轮仍在最右。", "Applies to the Default style only: space between spreads the cells across the bar; left/right packs them to one side — the gear stays at the far right.") + '</div></div>' +
-      zuCsPrefsHtml() +
-      /* clean 分叉：药丸位置（仅药丸档显示，显隐在 12 分片 applyBarTheme；opt-in 显式 "above" 才挂原生行） */
+      /* clean 分叉：药丸位置（仅药丸档显示，显隐在 12 分片 applyBarTheme；缺省并入原生行，显式 "below" 才留在下方） */
       '<div class="zu-pillpos-block"' + (state.theme === "pill" ? '' : ' style="display:none"') + '>' +
       '<div class="zu-theme-title">' + L("药丸位置", "Pill position") + '</div>' +
       '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("药丸位置", "Pill position") + '">' +
-      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos !== "above" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label>' +
-      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos === "above" ? " checked" : "") + '><span>' + L("输入框上方", "Above the composer") + '</span></label></div>' +
-      '<div class="pnote">' + L("仅药丸样式生效：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）上（v700 起可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history) — from v700 the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos !== "below" ? " checked" : "") + '><span>' + L("输入框上方（默认）", "Above the composer (default)") + '</span></label>' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos === "below" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label></div>' +
+      '<div class="pnote">' + L("仅药丸样式生效，缺省就在上方：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）上（v700 起可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only, above by default: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history) — from v700 the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
       barOrderSettingsHtml() +
       ((typeof supportsFeature !== "function" || supportsFeature("systemStatus")) ? sysmonSettingsHtml() : "") +
       settingRow('<input type="checkbox" data-k="subRate">', L("子代理行内速率", "Sub-agent row rate"), L("在会话流的 Agent 工具行内实时显示各子代理 tok/s（运行期估算，完成后切换为真实平均速率；悬停看明细）。默认开启。", "Shows each sub-agent's live tok/s inside its Agent tool row (running estimate, actual average after completion; hover for details). On by default.")) +
@@ -3415,14 +3328,6 @@
       panel.querySelectorAll('.zu-just-choice').forEach(function (r) {
         r.checked = state.barJust === r.value;
       });
-      panel.querySelectorAll('.zu-cs-choice').forEach(function (r) {   // v779：布局三键回填（语言重建路径）；v784 getAttribute 守卫（VM 切片沙箱桩元素）
-        if (typeof r.getAttribute !== "function") return;
-        var g = r.getAttribute("data-cs");
-        r.checked = (g === "layout" ? state.csLayout : g === "divider" ? state.csDivider : state.csPillMode) === r.value;
-      });
-      var csMergeBox = panel.querySelector(".zu-cs-merge");   // v779：合并速度状态回填
-      if (csMergeBox) csMergeBox.checked = !!state.csMergeSpeed;
-      zuCsBlockSync();   // v779：非药丸样式时布局块置灰
       /* 重建后回填全部控件状态（语言切换路径不走 syncPanel）：checkbox 按 state.show、
          上下文窗口输入框按 state.ctxOv——否则切语言后勾选态清空、首次点击语义反转 */
       panel.querySelectorAll("input[type=checkbox][data-k]").forEach(function (cb) {
@@ -4107,33 +4012,6 @@
           renderAll(false);
           try { sysmonApplyFace(); } catch (eF) { }
           sysmonWantRecalc(true);
-          if (panel.classList.contains("open")) syncPanel();
-        }
-        return;
-      }
-      if (e && (e.key === LS.csLayout || e.key === LS.csDivider || e.key === LS.csPillMode || e.key === LS.csMergeSpeed ||
-                e.key === LS.csNativeAfter || e.key === LS.csDivs || e.key === LS.csNativeHide)) {
-        /* v781：cs 七键跨窗同步（v352 排序键同款理由）——他窗改布局/锚/✂/显隐/合并本窗即时跟进，
-         * 防本窗后续 persistCsLayoutMarks/setCsPref 定向写用陈旧内存值覆盖他窗新值 */
-        var csChanged = false;
-        try { var c1 = zuCsLayoutNormalize(ls(LS.csLayout, "")); if (c1 !== state.csLayout) { state.csLayout = c1; csChanged = true; } } catch (eC1) { }
-        try { var c2 = zuCsDividerNormalize(ls(LS.csDivider, "")); if (c2 !== state.csDivider) { state.csDivider = c2; csChanged = true; } } catch (eC2) { }
-        try { var c3 = zuCsPillModeNormalize(ls(LS.csPillMode, "")); if (c3 !== state.csPillMode) { state.csPillMode = c3; csChanged = true; } } catch (eC3) { }
-        try { var c4 = ls(LS.csMergeSpeed, "") === "1" ? 1 : 0; if (c4 !== state.csMergeSpeed) { state.csMergeSpeed = c4; csChanged = true; } } catch (eC4) { }
-        try { var c5 = zuCsNativeAfterNormalize(ls(LS.csNativeAfter, ""), state.barOrder); if (c5 !== state.csNativeAfter) { state.csNativeAfter = c5; csChanged = true; } } catch (eC5) { }
-        try {
-          var c6 = zuCsDivsNormalize(JSON.parse(ls(LS.csDivs, "[]")), state.barOrder);
-          if (JSON.stringify(c6) !== JSON.stringify(state.csDivs)) { state.csDivs = c6; csChanged = true; }
-        } catch (eC6) { }
-        try {
-          var c7 = zuCsNativeHideNormalize(JSON.parse(ls(LS.csNativeHide, "[]")));
-          if (JSON.stringify(c7) !== JSON.stringify(state.csNativeHide)) { state.csNativeHide = c7; csChanged = true; }
-        } catch (eC7) { }
-        if (csChanged) {
-          /* v784：三成员皆 12 分片——typeof 守卫（与首批六族同纪律；切片沙箱缺成员时静默跳过） */
-          if (typeof csNativeHideApply === "function") csNativeHideApply();   // 显隐与形态无关，无条件先应用
-          if (typeof csRelayout === "function") csRelayout();          // 锚/✂/合并变更即时重排（不换形态不闪）
-          if (typeof applyBarTheme === "function") applyBarTheme();       // 布局/显示模式可能翻形态（内部含 render）
           if (panel.classList.contains("open")) syncPanel();
         }
         return;

@@ -559,7 +559,15 @@ test('core: a host rewrite of the row style that drops our flex-wrap is repaired
   assert.equal(h.row.style.getPropertyValue('flex-wrap'), 'wrap', 'not our write any more: left alone');
 });
 
-test('core: row replaced by React — the bar is rescued out of the detached slot and re-mounted into the new row', () => {
+/* 行被宿主重建、新行晚到：条先救回 body 但藏着（宽限期），不翻到下方；新行一到立刻回挂 */
+function newRowWithCaps() {
+  const row = makeEl('DIV', { attrs: { 'data-testid': 'composer-status-row' }, clientWidth: 1128, rectWidthFromClient: true });
+  [[108, 'todo'], [176, 'git'], [98, 'activity']].forEach(function (c) {
+    row.appendChild(makeEl('BUTTON', { attrs: { 'data-status-capsule': c[1] }, width: c[0] }));
+  });
+  return row;
+}
+test('core: row replaced by React, new row arrives late — the bar is rescued out of the detached slot, holds hidden through the grace window, and re-mounts as soon as the row is back', () => {
   const s = loadCore();
   const h = makeHost(s);
   const bar = makeBar(s);
@@ -567,20 +575,125 @@ test('core: row replaced by React — the bar is rescued out of the detached slo
   const oldSlot = slotOf(bar);
   /* 宿主重建整行：旧行（连同槽与条）脱离文档，新行暂时还没有 */
   h.wrap.removeChild(h.row);
-  assert.equal(tick(s, bar, h, 2000), false);
+  assert.equal(tick(s, bar, h, 2000), true, 'grace window: the tick keeps reporting the above form, so the caller does not flip to below');
   assert.equal(bar.parentElement === s.document.body, true, 'bar is back in body (not stuck in the detached slot)');
   assert.equal(bar.style.position, 'fixed', 'below form baseline restored');
+  assert.equal(bar.style.visibility, 'hidden', 'held out of sight while waiting for the row');
   assert.equal(h.row.style.getPropertyValue('flex-wrap'), '', 'old row wrapping restored');
-  /* 新行到位：半个测量拍后回挂 */
-  const row2 = makeEl('DIV', { attrs: { 'data-testid': 'composer-status-row' }, clientWidth: 1128 });
-  row2.appendChild(makeEl('BUTTON', { attrs: { 'data-status-capsule': 'git' }, width: 176 }));
+  assert.equal(tick(s, bar, h, 2000 + 1199), true, 'still inside the grace window');
+  /* 新行到位：宽限期内每帧都重判，立刻回挂（不等半个测量拍） */
+  const row2 = newRowWithCaps();
   h.wrap.appendChild(row2);
-  h.row = row2;
-  assert.equal(tick(s, bar, h, 2100), false, 'throttled: not re-evaluated inside half a measure beat');
+  h.row = row2; h.caps = row2.children.slice();
   assert.equal(tick(s, bar, h, 2600), true, 're-mounted into the new row');
   assert.equal(slotOf(bar).parentElement === row2, true);
+  assert.equal(bar.style.getPropertyValue('visibility'), '', 'visible again once mounted');
   assert.equal(row2.style.getPropertyValue('flex-wrap'), 'wrap');
   assert.equal(oldSlot.isConnected, false);
+});
+
+test('core: the grace window is bounded — no row after 1.2s means the below form, and the hold-hidden state does not leak', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  h.wrap.removeChild(h.row);
+  assert.equal(tick(s, bar, h, 2000), true, 'grace: holds');
+  assert.equal(tick(s, bar, h, 2000 + 1200), false, 'grace expired: back to the below form');
+  assert.equal(bar.parentElement === s.document.body, true);
+  /* 从没挂载过就没有宽限：行缺失照旧直接在下方 */
+  const s2 = loadCore();
+  const h2 = makeHost(s2);
+  const bar2 = makeBar(s2);
+  h2.wrap.removeChild(h2.row);
+  assert.equal(tick(s2, bar2, h2, 1000), false, 'never mounted: no grace');
+  assert.equal(bar2.style.getPropertyValue('visibility'), '', 'never mounted: nothing to hide');
+  /* 宽限期的持住隐藏不带出上方形态：离开时还原（切档 / 销毁走 Teardown） */
+  const s3 = loadCore();
+  const h3 = makeHost(s3);
+  const bar3 = makeBar(s3);
+  tick(s3, bar3, h3, 1000);
+  h3.wrap.removeChild(h3.row);
+  assert.equal(tick(s3, bar3, h3, 2000), true);
+  assert.equal(bar3.style.getPropertyValue('visibility'), 'hidden');
+  s3.zuPillPosTeardown(bar3);
+  assert.equal(bar3.style.getPropertyValue('visibility'), '', 'teardown restores visibility');
+});
+
+test('core: row swapped in one host commit — the intact slot is re-homed into the new row as is (no teardown, high-water slot width kept)', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  const bar = makeBar(s, 680);
+  tick(s, bar, h, 1000);
+  const slot = slotOf(bar);
+  assert.equal(slot.style.width, '688px');
+  const oldRow = h.row;
+  /* 宿主换代：同一批里旧行摘掉、新行放进来（React commit 的常态）——下一帧才轮到我们 */
+  const row2 = newRowWithCaps();
+  h.wrap.removeChild(oldRow);
+  h.wrap.appendChild(row2);
+  h.row = row2; h.caps = row2.children.slice();
+  assert.equal(tick(s, bar, h, 1100), true);
+  assert.equal(slotOf(bar), slot, 'the very same slot node is reused');
+  assert.equal(slot.parentElement, row2, '…now inside the new row');
+  assert.equal(bar.parentElement, slot, 'the bar never left its slot');
+  assert.equal(bar.style.getPropertyValue('visibility'), '', 'nothing to hide: the bar was never detached');
+  assert.equal(oldRow.style.getPropertyValue('flex-wrap'), '', 'old row wrapping restored');
+  assert.equal(row2.style.getPropertyValue('flex-wrap'), 'wrap', 'wrapping opened on the new row');
+  assert.equal(h.measures.length, 1, 'the re-home frame itself does not measure');
+  assert.equal(tick(s, bar, h, 1200), true);
+  assert.equal(h.measures.length, 2, 're-measured on the very next frame (the new row may be a different width)');
+});
+
+test('core: a row-parent mutation observer re-homes the slot inside the mutation microtask — before the next frame', () => {
+  const s = loadCore();
+  const armed = [];
+  s.MutationObserver = function (cb) {
+    this.callback = cb; this.disconnected = false;
+    this.observe = (target, opts) => { this.target = target; this.opts = opts; armed.push(this); };
+    this.disconnect = () => { this.disconnected = true; };
+  };
+  const h = makeHost(s);
+  const bar = makeBar(s, 680);
+  tick(s, bar, h, 1000);
+  const slot = slotOf(bar);
+  assert.equal(armed.length, 1, 'one observer armed on mount');
+  assert.equal(armed[0].target, h.wrap, 'observing the row parent (stable across row generations)');
+  assert.deepEqual(host(armed[0].opts), { childList: true }, 'direct children only, no subtree');
+  /* 同一批里换行，但还不等下一帧：变异微任务里就该贴回 */
+  const row2 = newRowWithCaps();
+  h.wrap.removeChild(h.row);
+  h.wrap.appendChild(row2);
+  armed[0].callback();
+  assert.equal(slot.parentElement, row2, 'slot moved into the new row by the observer callback');
+  assert.equal(bar.parentElement, slot, 'bar untouched');
+  assert.equal(armed.length, 2, 'observer re-armed on the new row');
+  assert.equal(armed[0].disconnected, true, 'old observer disconnected');
+  h.row = row2; h.caps = row2.children.slice().filter(c => c !== slot);   /* 槽已在行里：胶囊表不能把它算进去 */
+  assert.equal(tick(s, bar, h, 1100), true, 'the frame that follows finds everything in place');
+  assert.equal(slotOf(bar), slot);
+  /* 切回下方：观察器断开 */
+  tick(s, bar, h, 1200, false);
+  assert.equal(armed[1].disconnected, true, 'observer disconnected on leaving the above form');
+  function host(v) { return JSON.parse(JSON.stringify(v)); }
+});
+
+test('core: several status rows in one scope — a copy inside a hidden or inactive shell is not taken as the mount target', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  const stale = makeEl('DIV', { attrs: { 'data-testid': 'composer-status-row' }, clientWidth: 1128 });
+  stale.closest = sel => (sel.indexOf('[inert]') === 0 ? {} : null);   /* 在隐藏壳里（设置页底层工作区 / 失活页签） */
+  h.scope.insertBefore(stale, h.scope.children[0]);   /* 先序副本 */
+  h.scope.querySelectorAll = () => [stale, h.row];
+  const bar = makeBar(s, 680);
+  assert.equal(tick(s, bar, h, 1000), true);
+  assert.equal(slotOf(bar).parentElement, h.row, 'mounted into the live row, not the stale copy');
+  /* 只有一份行、或环境不支持复杂选择器时照旧取第一份 */
+  const s2 = loadCore();
+  const h2 = makeHost(s2);
+  const bar2 = makeBar(s2, 680);
+  assert.equal(tick(s2, bar2, h2, 1000), true, 'single row: unchanged');
+  assert.equal(slotOf(bar2).parentElement, h2.row);
 });
 
 test('core: row hidden after mount (no box) — detach to below; row back — re-mount', () => {
@@ -725,19 +838,22 @@ test('clip guard: a normal cut still clips; a cut that would hide the whole time
 });
 
 /* ---------- 00/06/09/10/12 挂接点源码契约锁 ---------- */
-test('contract: LS key is opt-in — only an explicit "above" enables the above mode', () => {
+test('contract: LS key is opt-out — the above mode is the default, only an explicit "below" keeps the pill below', () => {
   assert.ok(BOOT_SRC.includes('pillPos: "zusage3.pillPos"'), 'LS key registered');
-  const gates = BOOT_SRC.match(/ls\(LS\.pillPos, ""\) === "above"/g) || [];
+  assert.match(BOOT_SRC, /pillPos: "above",/, 'state default is the merged (above) form');
+  const gates = BOOT_SRC.match(/ls\(LS\.pillPos, ""\) === "below"/g) || [];
   assert.equal(gates.length, 1, 'read gate exists exactly once');
-  const assignments = BOOT_SRC.match(/state\.pillPos = "above";/g) || [];
-  assert.equal(assignments.length, 1, 'the only direct "above" assignment is the gated read (no default-on)');
-  assert.ok(/function setPillPos\(pos\) \{\s*\n\s*state\.pillPos = pos === "above" \? "above" : "";/.test(BOOT_SRC), 'setter normalizes non-above to below');
+  const assignments = BOOT_SRC.match(/state\.pillPos = "below";/g) || [];
+  assert.equal(assignments.length, 1, 'the only direct "below" assignment is the gated read');
+  assert.doesNotMatch(BOOT_SRC, /state\.pillPos = "above";/, 'nothing writes "above" through a bare assignment');
+  assert.ok(/function setPillPos\(pos\) \{\s*\n\s*state\.pillPos = pos === "below" \? "below" : "above";/.test(BOOT_SRC), 'setter normalizes non-below to above');
   assert.ok(BOOT_SRC.includes('k !== LS.barJust && k !== LS.pillPos'), 'cross-window display-pref whitelist carries pillPos');
 });
 
-test('contract: settings UI — pill-only block, two options, below is the default, handler normalizes', () => {
+test('contract: settings UI — pill-only block, two options, above is the default, handler normalizes', () => {
   assert.match(DOM_SRC, /class="zu-pillpos-block"/);
-  assert.match(DOM_SRC, /value="below"' \+ \(state\.pillPos !== "above" \? " checked" : ""\)/, 'below is pre-checked unless explicitly above');
+  assert.match(DOM_SRC, /value="below"' \+ \(state\.pillPos === "below" \? " checked" : ""\)/, 'below is pre-checked only when stored explicitly');
+  assert.match(DOM_SRC, /value="above"' \+ \(state\.pillPos !== "below" \? " checked" : ""\)/, 'above is pre-checked unless stored explicitly below');
   assert.match(DOM_SRC, /zu-pillpos-choice" name="zu-pillpos-'/);
   assert.match(SET_SRC, /classList\.contains\("zu-pillpos-choice"\)/);
   /* v699：勾选才写偏好；v700 起独立胶囊卡退役，处理器回归单一动作 */
@@ -767,7 +883,7 @@ test('contract: slot stylesheet — wraps onto its own line, collapses when the 
 test('contract: mount shard — tick drives the pill branch, above form releases the pad and keeps the timeline unclipped', () => {
   assert.match(MOUNT_SRC, /var pillAbove = state\.theme === "pill" && zuPillPosTick\(bar, composer, state\.pillPos === "above"/);
   /* v699：above 分支内新增胶囊布局每帧对账（zuPillSplitTick），锁放行该语句、仍锁进入/退出的语义 */
-  assert.match(MOUNT_SRC, /if \(pillAbove\) \{\s*\n\s*if \(!pillAboveActive\) \{[\s\S]*?releasePads\(\);\s*\n\s*\}\s*\n[\s\S]*?syncPillClip\(null\);\s*\n[\s\S]*?zuPillSplitTick\(bar, main, state\.barOrder, state\.pillSplit\);\s*\n\s*\} else if \(pillAboveActive\) \{/, 'entering above releases the pad; every above frame clears the clip and reconciles the split');
+  assert.match(MOUNT_SRC, /if \(pillAbove\) \{\s*\n\s*if \(!pillAboveActive\) \{[\s\S]*?releasePads\(\);\s*\n\s*\}\s*\n[\s\S]*?syncPillClip\(null\);\s*\n[\s\S]*?zuPillSplitTick\(bar, main, state\.barOrder, state\.pillSplit\);\s*\n\s*zuPillFoldFrame\(\);[^\n]*\n\s*\} else \{\s*\n\s*if \(pillAboveActive\) pillAboveActive = false;/, 'entering above releases the pad; every above frame clears the clip, reconciles the split and re-homes the folded-items button');
   assert.match(MOUNT_SRC, /if \(state\.theme === "pill" && !pillAbove\) \{\s*\n\s*ensureCardPad\(\);/, 'below pad/visibility only when not mounted above');
   assert.match(MOUNT_SRC, /if \(!pillAbove\) \{\s*\n\s*anchor = /, 'below geometry (anchor/ar reads) skipped in above form');
   assert.match(MOUNT_SRC, /zuPillPosTeardown\(bar\); pillAboveActive = false;/, 'applyBarTheme leaves pill: detach');

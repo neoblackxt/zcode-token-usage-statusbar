@@ -267,10 +267,8 @@ var ZU_ICONS = {
   /* v694：项目行「运行中」转圈——宿主会话行转圈（animate-spin）同款 loader-circle 弧线；
    * 体内线宽覆盖先例＝grip/chat，2 在 12px 实效 ≈1px 与宿主 16px×1.5 视重相当 */
   loaderCircle: '<path d="M21 12a9 9 0 1 1-6.219-8.56" stroke-width="2"/>',
-  /* v779（issue 903）：胶囊分界——剪刀 / 系统胶囊对 / 弱分界线（排序卡伪行用，path 数据不占分片 svg 棘轮） */
-  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M20 4 8.2 15.8M14.7 14.7 20 20M8.2 8.2 12 12"/>',
-  capsules: '<rect x="3" y="7" width="7.5" height="10" rx="3.75"/><rect x="13.5" y="7" width="7.5" height="10" rx="3.75"/>',
-  dividerLine: '<path d="M5 12h14"/>'
+  /* 胶囊布局：排序卡里胶囊分界行的剪刀（lucide scissors 同款）：固定工厂产物，无用户输入 */
+  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M20 4 8.2 15.8"/><path d="M14.6 14.6 20 20"/><path d="M8.2 8.2 12 12"/>'
 };
 function zuIconBody(name) {
   return ZU_ICONS[name] || ZU_ICONS.dot;

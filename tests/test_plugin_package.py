@@ -201,10 +201,10 @@ class PluginPackageTests(unittest.TestCase):
         #      08 分片 bind 一行按需挂载，无消费者零订阅）
         # 97 = 95 + 05-perf-trace-panel-core.js + 05-perf-trace-panel-ui.js（RaxBox Performance 2.0 P3 固定任务
         #      面板＝执行追踪 trace；入口挂 HUD pin 语义，globalThis.ZUsagePerfTracePanel）
-        # 断言侧计数再加 1 = 00-ui-d-composer-status.js（issue 903：状态条并入宿主原生状态胶囊行，v779）；
         # 95 = 94 + 05-quota-model-usage-tip.js（额度周期消费联动浮层：外层 IIFE 内、06 之前）
-        # 96 = 95 + 05-pill-position.js（clean 分叉：药丸位置可选输入框上方，specs/pill-position.md）
-        self.assertEqual(len(parts), 96)
+        # clean 分叉不带上 00-ui-d-composer-status.js（上游的输入框药丸布局，分叉以胶囊布局替代）
+        # 95 = 94 + 05-pill-position.js（clean 分叉：药丸位置可选输入框上方与胶囊布局，specs/pill-position.md）
+        self.assertEqual(len(parts), 95)
         self.assertEqual(assembled, (ROOT / "overlay.js").read_bytes())
         self.assertEqual(assembled, (PLUGIN / "overlay.js").read_bytes())
         self.assertEqual(build_mod.main(["--check"], root=ROOT), 0)

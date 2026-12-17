@@ -100,6 +100,21 @@ function probeSplit(slotIndex) {
   };
 }
 
+/* 页面侧探针：行级折叠（某个胶囊壳宽过整行时）的形态。 */
+function probeFoldSplit(slotIndex) {
+  const bar = document.querySelector('.zusage-root[data-zusage-slot="' + slotIndex + '"]');
+  const main = bar.querySelector('.zu-main'), more = bar.querySelector('.zu-more');
+  const shells = [...main.querySelectorAll(':scope > .zu-pillpos-grp')];
+  return {
+    shells: shells.map(w => ({ keys: [...w.querySelectorAll('.it')].map(c => c.dataset.zuKey || 'system'), order: w.style.order })),
+    shellOver: shells.map(w => w.scrollWidth - w.clientWidth),
+    folded: [...main.querySelectorAll('.it[data-zu-folded="1"]')].map(c => c.dataset.zuKey || 'system'),
+    moreVisible: more.dataset.zuVisible === '1', moreCount: (more.querySelector('.zu-more-count') || {}).textContent || '',
+    moreParentIsShell: !!(more.parentElement && more.parentElement.classList.contains('zu-pillpos-grp')),
+    moreParentIsBar: more.parentElement === bar,
+  };
+}
+
 /* 页面侧：⚙ 面板打开状态下，合成 HTML5 DnD（dragstart→dragover→drop，真 DataTransfer）。 */
 function pageDrag(fromSeqId, toSeqId) {
   (() => {
@@ -161,6 +176,77 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
   assert.ok(g.wraps[0].rect.r + 7 <= firstCap.l, 'left capsule sits before the native capsules');
   assert.ok(g.wraps[1].rect.l >= lastCap.r + 7, 'right capsule sits after the native capsules');
   for (const w of g.wraps) assert.ok(Math.abs(w.rect.h - firstCap.h) <= 2, 'shell height matches the native capsule');
+
+  await t.test('gear delegation is registered once: running frames do not keep adding listeners to the bar', async () => {
+    /* 药丸形态逐帧都是整帧；委托若在整帧尾段逐帧登记，条上的监听器每秒新增 360 个（悬停卡顿、内存无界增长）。 */
+    const added = await b.evaluate(`new Promise(resolve => {
+      const bar = document.querySelector('.zusage-root[data-zusage-slot="0"]');
+      let n = 0; const orig = bar.addEventListener;
+      bar.addEventListener = function () { n++; return orig.apply(this, arguments); };
+      setTimeout(() => resolve(n), 1500);
+    })`);
+    assert.equal(added, 0, 'no addEventListener call on the bar during 1.5s of running frames');
+  });
+
+  await t.test('a capsule wider than the whole row folds its cells into ··· (the button lives inside that capsule) and unfolds when the pane widens', async () => {
+    const fold = () => b.evaluate(`(${probeFoldSplit.toString()})(0)`);
+    const MORE = `document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-more')`;
+    try {
+    await b.evaluate(`(() => {
+      const g = (() => { const w = document.querySelectorAll('.zu-pillpos-grp')[1]; return w.getBoundingClientRect().width; })();
+      const row = document.querySelector('[data-testid="composer-status-row"]').getBoundingClientRect().width;
+      const pane = document.getElementById('pane-a');
+      /* 行宽压到「右侧胶囊自然宽 − 120」（不窄于 200）：原生胶囊逐个折行，右侧胶囊独占一行也放不下 */
+      const target = Math.max(200, Math.round(g - 120));
+      pane.style.width = Math.round(pane.getBoundingClientRect().width + target - row) + 'px';
+      return { cap: g, row, target };
+    })()`);
+    await b.waitFor(MORE + `.dataset.zuVisible === '1'`, 'row-level fold did not kick in for the oversized capsule');
+    await b.evaluate(raf2);
+    const f = await fold();
+    assert.equal(f.shells.length, 2, 'still two capsules');
+    assert.ok(f.folded.length >= 1, 'cells folded');
+    assert.ok(f.shellOver.every(o => o <= 1), 'no capsule is clamped any more: ' + JSON.stringify(f.shellOver));
+    assert.equal(f.moreVisible, true, '··· is shown');
+    assert.equal(f.moreCount, String(f.folded.length), '··· carries the folded count');
+    assert.equal(f.moreParentIsShell, true, '··· lives inside the last capsule, not bare in the row');
+    /* 停稳：连续几个测量拍折叠集不变 */
+    const sig = f.folded.join(',');
+    await b.evaluate(`new Promise(resolve => setTimeout(resolve, 1200))`);
+    assert.equal((await fold()).folded.join(','), sig, 'the fold set is stable across measure beats');
+    await b.evaluate(`document.getElementById('pane-a').style.width = '1500px'`);
+    await b.waitFor(MORE + `.dataset.zuVisible === '0'`, 'did not unfold after the pane widened');
+    const back = await fold();
+    assert.equal(back.folded.length, 0, 'everything is back');
+    assert.equal(back.moreParentIsBar, true, '··· is back on the bar');
+    } finally {
+      await b.evaluate(`document.getElementById('pane-a').style.width = '1500px'`);   /* 不论成败都把 pane 放回去：后面的子测试按 1500 宽断言 */
+    }
+  });
+
+  await t.test('native capsules: the four type buttons on the native row hide / show a system capsule in place; nothing is hidden by default', async () => {
+    const CAP = `document.querySelector('#pane-a [data-status-capsule="git"]')`;
+    const pre = await b.evaluate(`(() => ({ stored: localStorage.getItem('zusage3.nativeHide'), git: getComputedStyle(${CAP}).display }))()`);
+    assert.equal(pre.stored, null, 'nothing stored by default');
+    assert.notEqual(pre.git, 'none', 'nothing hidden by default');
+    const chips = await withSettings(b, 0, () => b.evaluate(`[...document.querySelectorAll('.zu-settings [data-zu-native-vis]')].map(el => el.getAttribute('data-zu-native-vis') + ':' + el.getAttribute('aria-pressed') + ':' + el.classList.contains('zu-caps-vis-off')).join('|')`));
+    assert.equal(chips, 'goal:true:false|todo:true:false|git:true:false|activity:true:false', 'four type buttons on the native capsules row, all shown by default');
+    const click = type => withSettings(b, 0, () => b.evaluate(`(() => {
+      const chip = document.querySelector('.zu-settings [data-zu-native-vis="${type}"]');
+      if (!chip) throw new Error('type button ${type} missing');
+      chip.click();
+      return { pressed: chip.getAttribute('aria-pressed'), off: chip.classList.contains('zu-caps-vis-off'), stored: localStorage.getItem('zusage3.nativeHide'),
+        sheet: (document.querySelector('style.zu-native-caps-hide') || {}).textContent || '', others: [...document.querySelectorAll('.zu-settings [data-zu-native-vis]')].filter(el => el !== chip).map(el => el.getAttribute('aria-pressed')).join('|') };
+    })()`));
+    const off = await click('git');
+    assert.deepEqual(off, { pressed: 'false', off: true, stored: '["git"]', sheet: '[data-status-capsule="git"]{display:none!important}', others: 'true|true|true' }, 'one click hides that type; the other three are untouched; updated in place');
+    assert.equal(await b.evaluate(`getComputedStyle(${CAP}).display`), 'none', 'the capsule is gone from the row');
+    const on = await click('git');
+    assert.equal(on.pressed, 'true', 'click again shows it');
+    assert.equal(on.stored, '[]', 'stored as an empty set');
+    assert.equal(on.sheet, '', 'the sheet is empty again');
+    assert.notEqual(await b.evaluate(`getComputedStyle(${CAP}).display`), 'none', 'the capsule is back');
+  });
 
   await t.test('order card: scissors source cuts the first boundary; ✕ merges back; reset restores', async () => {
     /* 缺省形态（还原后）：卡头有剪刀源；原生行在列表头（单 right）；拖它到某行=在该行后切开 */

@@ -88,6 +88,24 @@ function probeHost(paneId, slotIndex) {
   };
 }
 
+/* 页面侧探针：行级折叠（放不下时的最后一级）的形态。 */
+function probeFold(slotIndex) {
+  const bar = document.querySelector('.zusage-root[data-zusage-slot="' + slotIndex + '"]');
+  const main = bar.querySelector('.zu-main'), more = bar.querySelector('.zu-more'), slot = bar.parentElement;
+  const row = document.querySelector('#pane-a [data-testid="composer-status-row"]');
+  return {
+    wrap: !!(slot && slot.classList.contains('zu-pillpos-wrap')),
+    folded: [...main.querySelectorAll('.it[data-zu-folded="1"]')].map(c => c.dataset.zuKey || 'system'),
+    visibleCells: [...main.querySelectorAll('.it:not([data-zu-folded="1"])')].map(c => c.dataset.zuKey || 'system'),
+    moreVisible: more.dataset.zuVisible === '1', moreCount: (more.querySelector('.zu-more-count') || {}).textContent || '',
+    moreParentIsBar: more.parentElement === bar,
+    mainOver: main.scrollWidth - main.clientWidth, barW: bar.getBoundingClientRect().width, rowW: row.clientWidth,
+    foldedSeps: main.querySelectorAll('.sep[data-zu-folded="1"]').length,
+    shownSeps: main.querySelectorAll('.sep:not([data-zu-folded="1"])').length,
+    seps: main.querySelectorAll('.sep').length,
+  };
+}
+
 const center = r => (r.l + r.r) / 2;
 const midY = r => (r.t + r.b) / 2;
 const boxInside = (inner, outer, tol) => inner.l >= outer.l - tol && inner.r <= outer.r + tol && inner.t >= outer.t - tol && inner.b <= outer.b + tol;
@@ -159,17 +177,26 @@ test('pill position: above form rides in the native status capsule row (isolated
     pane.style.width = Math.round(pane.getBoundingClientRect().width + want - row.clientWidth) + 'px';
   })()`);
 
-  /* ---------- 缺省：下方形态，宿主结构照常工作 ---------- */
+  /* ---------- 缺省：不存任何偏好就并入原生状态胶囊行 ---------- */
   await reset(b, { stored: 'pill', narrow: true, width: 1300 });
   await b.evaluate(`(${buildHost.toString()})('pane-a', 'card-a', 50, 1152)`);   // 行宽 1128（真机 1770×720 视口实测）
+  await b.waitFor(mountedAbove, 'default: the pill did not mount into the native status capsule row');
+  await b.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const dflt = await geo();
+  assertSingleLine(dflt, 'default');
+  assert.equal(dflt.pillPos, null, 'default writes nothing to storage');
+
+  /* ---------- 显式选「输入框下方」：下方形态，宿主结构照常工作 ---------- */
+  await reset(b, { stored: 'pill', narrow: true, width: 1300, ls: { 'zusage3.pillPos': 'below' } });
+  await b.evaluate(`(${buildHost.toString()})('pane-a', 'card-a', 50, 1152)`);
   await b.waitFor(`document.querySelector('#pane-a [data-testid="v4-timeline"]').style.clipPath.indexOf('inset') === 0`, 'below form: timeline was not clipped');
   const below = await geo();
-  assert.equal(below.position, 'fixed', 'default is the below form');
+  assert.equal(below.position, 'fixed', 'the explicit "below" choice keeps the below form');
   assert.equal(below.inBody, true);
   assert.equal(below.mounted, false);
-  assert.equal(below.slotsInDoc, 0, 'no slot anywhere by default');
-  assert.equal(below.rowWrap, '', 'host row untouched by default');
-  assert.equal(below.pillPos, null, 'opt-in: nothing stored by default');
+  assert.equal(below.slotsInDoc, 0, 'no slot anywhere in the below form');
+  assert.equal(below.rowWrap, '', 'host row untouched in the below form');
+  assert.equal(below.pillPos, 'below', 'the stored value is the explicit "below"');
   assert.deepEqual(below.caps.map(c => c.w), [108, 176, 98]);
   assert.ok(Math.abs(center({ l: below.caps[0].l, r: below.caps[2].r }) - center(below.row)) <= 1, 'host: native capsules are centred without the pill');
 
@@ -445,6 +472,166 @@ test('pill position: above form rides in the native status capsule row (isolated
     await delay(1200);
   });
 
+  await t.test('row swapped in one host commit: the intact slot moves straight into the new row — the bar never passes through the body', async () => {
+    const seen = await b.evaluate(`new Promise(resolve => {
+      const bar = document.querySelector('.zusage-root[data-zusage-slot="0"]');
+      const oldRow = document.querySelector('#pane-a [data-testid="composer-status-row"]');
+      const slot = bar.parentElement;
+      const row = document.createElement('div');
+      row.className = 'pp-row';
+      row.setAttribute('data-testid', 'composer-status-row');
+      [['todo', 108], ['git', 176], ['activity', 98]].forEach(function (c) {
+        const btn = document.createElement('button');
+        btn.setAttribute('data-status-capsule', c[0]); btn.className = 'pp-cap'; btn.style.width = c[1] + 'px'; btn.textContent = c[0];
+        row.appendChild(btn);
+      });
+      oldRow.replaceWith(row);   /* 同一批：旧行换成新行（宿主换代的常态） */
+      let bodyFrames = 0, frames = 0, sameSlot = false, wraps = 0;
+      (function loop() {
+        if (bar.parentElement === document.body) bodyFrames++;
+        if (bar.parentElement === slot && slot.parentElement === row) sameSlot = true;
+        if (slot.classList.contains('zu-pillpos-wrap')) wraps++;
+        if (++frames < 60) return requestAnimationFrame(loop);
+        resolve({ bodyFrames, sameSlot, wraps, flexWrap: row.style.getPropertyValue('flex-wrap') });
+      })();
+    })`);
+    assert.equal(seen.sameSlot, true, 'the very same slot node is reused inside the new row');
+    assert.equal(seen.bodyFrames, 0, 'the bar never passed through the body (no detach / re-attach)');
+    assert.equal(seen.wraps, 0, 'the form did not flip on the way');
+    assert.equal(seen.flexWrap, 'wrap', 'wrapping opened on the new row');
+    assertSingleLine(await geo(), 're-homed');
+    hwm = parseFloat((await geo()).slotW);
+  });
+
+  await t.test('row gone for a moment and back within the grace window: the pill holds out of sight and re-attaches — it never jumps to the below form', async () => {
+    const hold = await b.evaluate(`(async () => {
+      const bar = document.querySelector('.zusage-root[data-zusage-slot="0"]');
+      const oldRow = document.querySelector('#pane-a [data-testid="composer-status-row"]');
+      const box = oldRow.parentElement;
+      oldRow.remove();
+      const samples = [];
+      for (let i = 0; i < 18; i++) {
+        await new Promise(r => requestAnimationFrame(r));
+        samples.push([bar.parentElement === document.body ? 1 : 0, bar.style.visibility, bar.style.left, bar.style.top]);
+      }
+      const row = document.createElement('div');
+      row.className = 'pp-row';
+      row.setAttribute('data-testid', 'composer-status-row');
+      [['todo', 108], ['git', 176], ['activity', 98]].forEach(function (c) {
+        const btn = document.createElement('button');
+        btn.setAttribute('data-status-capsule', c[0]); btn.className = 'pp-cap'; btn.style.width = c[1] + 'px'; btn.textContent = c[0];
+        row.appendChild(btn);
+      });
+      box.appendChild(row);
+      const inSlot = () => !!(bar.parentElement && bar.parentElement.classList.contains('zu-pillpos-slot'));
+      for (let i = 0; i < 120 && !inSlot(); i++) await new Promise(r => requestAnimationFrame(r));
+      return { samples, mounted: inSlot(), visibility: bar.style.visibility };
+    })()`);
+    assert.ok(hold.samples.length >= 12 && hold.samples.every(s => s[0] === 1), 'during the gap the bar waits in the body: ' + JSON.stringify(hold.samples.slice(0, 4)));
+    assert.ok(hold.samples.every(s => s[1] === 'hidden'), '…held out of sight (no flash at a stale position)');
+    assert.ok(hold.samples.every(s => s[2] === '' && s[3] === ''), '…and the below-form geometry never positions it (no jump to below)');
+    assert.equal(hold.mounted, true, 're-attached once the row is back');
+    assert.equal(hold.visibility, '', 'visible again');
+    assertSingleLine(await geo(), 'after the grace gap');
+    hwm = parseFloat((await geo()).slotW);
+  });
+
+  await t.test('a row narrower than the pill itself: the ladder ends in row-level folding — cells fold into ··· and unfold when the row widens', async () => {
+    const fold = () => b.evaluate(`(${probeFold.toString()})(0)`);
+    const MORE = `document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-more')`;
+    await setSlack(0, 60);   /* 行宽 ≈ 原生胶囊 + 60：两行态之后药丸自己那一行也放不下 */
+    await b.waitFor(MORE + `.dataset.zuVisible === '1'`, 'row-level fold did not kick in');
+    await b.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const f = await fold();
+    assert.equal(f.wrap, true, 'the two-line form comes first');
+    assert.ok(f.folded.length >= 1, 'cells folded');
+    assert.ok(f.visibleCells.length >= 1, 'not everything is folded');
+    assert.ok(f.mainOver <= 1, 'the main area no longer overflows: ' + f.mainOver);
+    assert.ok(f.barW <= f.rowW + 0.5, 'the pill fits the row on its own line: ' + JSON.stringify([f.barW, f.rowW]));
+    assert.equal(f.moreVisible, true, '··· is shown');
+    assert.equal(f.moreCount, String(f.folded.length), '··· carries the folded count');
+    assert.equal(f.moreParentIsBar, true, 'not split: ··· stays on the bar');
+    assert.equal(f.foldedSeps + f.shownSeps, f.seps, 'every separator is classified');
+    assert.ok(f.shownSeps <= Math.max(0, f.visibleCells.length - 1), 'separators remain only between visible cells');
+    /* 停稳：连续几个测量拍折叠集不变（不来回翻） */
+    const sig = f.folded.join(',');
+    await delay(1200);
+    assert.equal((await fold()).folded.join(','), sig, 'the fold set is stable across measure beats');
+    /* 行放宽：回展（带回差） */
+    await setSlack(hwm, 60);
+    await b.waitFor(MORE + `.dataset.zuVisible === '0'`, 'did not unfold after the row widened');
+    assert.equal((await fold()).folded.length, 0, 'everything is back');
+    await delay(1200);
+    assertSingleLine(await geo(), 'back on a single line');
+  });
+
+  await t.test('unfolding measures the room on the pill’s own line: a bar whose main area has no spare width beyond its content still unfolds after the row widens', async () => {
+    /* 真机上的条只有 4 格 3 条分隔线：两行态的条按内容收缩，主区只比内容宽出分隔线外边距那点零头（约 12px）。
+     * 回展若拿「主区宽 − 内容宽」当空位，这样的条凑不够 24px 迟滞带，折进去的格子再也展不回来（真机试用实测）。
+     * 夹具的条有 6 格，零头 25px 左右才侥幸展得回——把分隔线外边距清零，把真机那种处境搬进来 */
+    await b.evaluate(`(() => {
+      const st = document.createElement('style');
+      st.id = 'pp-flat-seps';
+      st.textContent = '.zusage-root .zu-main>.sep{margin-left:0!important;margin-right:0!important}';
+      document.head.appendChild(st);
+    })()`);
+    try {
+      const fold = () => b.evaluate(`(${probeFold.toString()})(0)`);
+      const MORE = `document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-more')`;
+      /* 主区比内容宽出多少（实现里旧判据量的就是这个量） */
+      const mainSlack = () => b.evaluate(`(() => {
+        const main = document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-main');
+        let w = 0, n = 0;
+        for (const k of main.children) { if (k.dataset.zuFolded === '1') continue; const cw = k.getBoundingClientRect().width; if (cw > 0) { w += cw; n++; } }
+        return main.clientWidth - w - Math.max(0, n - 1);
+      })()`);
+      /* 全部摊开时条的自然宽：同一次同步任务里打开展示、量完立刻折回去，测量拍插不进来；量的时候摘掉条的 max-width
+       * 与 flex 收缩（条比行宽时这两样会把量到的宽钳在行宽上） */
+      const naturalWidth = () => b.evaluate(`(() => {
+        const bar = document.querySelector('.zusage-root[data-zusage-slot="0"]'), main = bar.querySelector('.zu-main');
+        const hidden = [...main.querySelectorAll(':scope > .it[data-zu-folded="1"], :scope > .sep[data-zu-folded="1"]')];
+        const keep = { maxWidth: bar.style.maxWidth, flex: bar.style.flex };
+        Object.assign(bar.style, { maxWidth: 'none', flex: 'none' });
+        hidden.forEach(el => el.setAttribute('data-zu-folded', '0'));
+        const w = bar.getBoundingClientRect().width;
+        hidden.forEach(el => el.setAttribute('data-zu-folded', '1'));
+        Object.assign(bar.style, keep);
+        return w;
+      })()`);
+      const setRow = want => b.evaluate(`(() => {
+        const pane = document.querySelector('#pane-a'), row = document.querySelector('#pane-a [data-testid="composer-status-row"]');
+        pane.style.width = Math.round(pane.getBoundingClientRect().width + ${want} - row.clientWidth) + 'px';
+      })()`);
+      /* 分隔线不带外边距后条窄了约 40px：行收到「原生胶囊 + 一个间距」，条仍宽过整行才折 */
+      await setSlack(0, 0);
+      await b.waitFor(MORE + `.dataset.zuVisible === '1'`, 'row-level fold did not kick in');
+      await b.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      const f = await fold();
+      assert.equal(f.wrap, true, 'the two-line form comes first');
+      assert.ok(f.folded.length >= 1, 'cells folded');
+      const slack = await mainSlack();
+      assert.ok(slack < 24, 'precondition: the main area is less than 24px wider than its content: ' + slack);
+      /* 迟滞带照旧起作用：行只比全部摊开的条宽 6px——摊开哪一格都会让富余不足 24px 的，那一格不摊 */
+      const full = await naturalWidth();
+      await setRow(Math.ceil(full + 6));
+      await delay(1300);
+      const held = await fold();
+      assert.equal(held.moreVisible, true, 'inside the hysteresis band: some cells stay folded');
+      assert.ok(held.folded.length >= 1, 'inside the hysteresis band: the fold set is not emptied');
+      /* 富余够了就摊回：量的是「整行宽 − 条宽」 */
+      await setRow(Math.ceil(full + 60));
+      await b.waitFor(MORE + `.dataset.zuVisible === '0'`, 'did not unfold once the whole pill fits its own line with room to spare');
+      assert.equal((await fold()).folded.length, 0, 'everything is back');
+      /* 行放宽到首行也放得下：回单行 */
+      await setSlack(hwm, 60);
+      await b.waitFor(`!document.querySelector('.zu-pillpos-slot').classList.contains('zu-pillpos-wrap')`, 'did not get back onto a single line');
+      assertSingleLine(await geo(), 'back on a single line');
+    } finally {
+      await b.evaluate(`(() => { const st = document.getElementById('pp-flat-seps'); if (st) st.remove(); })()`);
+      await setSlack(hwm, 60);
+    }
+  });
+
   await t.test('a stale duplicate in the same row: the higher-slot bar yields and recovers', async () => {
     await b.evaluate(`(() => {
       const rival = document.createElement('div');
@@ -470,7 +657,7 @@ test('pill position: above form rides in the native status capsule row (isolated
   const back = await geo();
   assert.equal(back.slotsInDoc, 0, 'slot removed');
   assert.equal(back.rowWrap, '', "the host row's inline flex-wrap is removed again");
-  assert.equal(back.pillPos, '', 'choosing below stores the normalised empty value (only an explicit "above" opts in)');
+  assert.equal(back.pillPos, 'below', 'choosing below stores the explicit "below"');
   assert.ok(Math.abs(center({ l: back.caps[0].l, r: back.caps[2].r }) - center(back.row)) <= 1, 'native capsules are centred again, as the host had them');   // 行宽已被上面的用例改过：比居中，不比绝对左缘
   assert.deepEqual(back.caps.map(c => c.w), [108, 176, 98]);
 
