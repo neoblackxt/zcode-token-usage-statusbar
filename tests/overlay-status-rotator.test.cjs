@@ -2429,6 +2429,19 @@ test('clean fork: extra-pack remote download is opt-in (extraFetch defaults off;
   assert.equal(calls, afterOn, 'turning it off never fetches');
 });
 
+test('clean fork: the extra-pack switch tooltip states the live cache period (derived from ZU_ROTATOR_EXTRA_TTL_MS; zh and en)', () => {
+  const days = Math.round(vm.runInContext('ZU_ROTATOR_EXTRA_TTL_MS', makeRotatorEnv('zh').ctx) / 86400000);
+  const tip = lang => {
+    const html = vm.runInContext('zuRotatorSectionHtml(true)', makeRotatorEnv(lang).ctx);
+    const m = /class="zu-rot-tipt" data-tip="([^"]*)"><input type="checkbox" class="zu-rot-extra-fetch"/.exec(html);
+    return m ? m[1] : '';
+  };
+  assert.ok(tip('zh').includes('缓存超过 ' + days + ' 天'), 'zh tooltip states the live TTL in days: ' + tip('zh').slice(0, 60));
+  assert.ok(tip('en').includes('(' + days + '-day TTL)'), 'en tooltip states the live TTL in days: ' + tip('en').slice(0, 60));
+  // 提示与常量必须同步：常量改了而提示里写死天数时，上面两条之一即红
+  assert.equal(vm.runInContext('zuRotExtraTtlDays()', makeRotatorEnv('zh').ctx), days, 'zuRotExtraTtlDays follows the constant');
+});
+
 test('extra packs boot: window sticky short-circuits cross-generation reloads (no refetch, registration from sticky)', async () => {
   let calls = 0;
   const stickyPacks = [extraPack('slacking')];

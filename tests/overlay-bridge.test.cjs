@@ -974,6 +974,10 @@ test('⑦b 建议功能开启时，关闭速率行后建议模块自绑一条订
   const store = driveStreaming(h);
   store.set(snap(3, [header('completedSuccess', { outputTokens: 1000, modelDurationMs: 4000, activeMs: 5000 }), text('abcdef')]));
   h.runTimers(500);
+  // clean 分叉：建议功能缺省关（渲染端只认主进程下发的显式 true，改造表 #15）；上游缺省开，本用例靠的是缺省值——
+  // 先显式开启，验的才是「开启后」的订阅归属。分叉缺省（建议模块不自绑）另见下一条 ⑦c
+  h.window.__zusagePluginUpdate({ suggestEnabled: true });
+  h.runTimers(100);
   h.window.__zusagePluginUpdate({ rateLine: false });   // 只关速率行，建议功能保持开启
   h.runTimers(100);
   h.runTimers(500);
@@ -982,6 +986,18 @@ test('⑦b 建议功能开启时，关闭速率行后建议模块自绑一条订
   h.window.__zusagePluginUpdate({ suggestEnabled: false });   // 关掉建议功能 → 订阅归零
   h.runTimers(100);
   assert.equal(store.subscribers(), 0, '关闭态零订阅');
+});
+
+test('⑦c clean 分叉：建议功能缺省关——速率行在时只有速度桥一条订阅，关掉速率行后归零（建议模块不自绑）', () => {
+  const h = harness();
+  const store = driveStreaming(h);
+  store.set(snap(3, [header('completedSuccess', { outputTokens: 1000, modelDurationMs: 4000, activeMs: 5000 }), text('abcdef')]));
+  h.runTimers(500);
+  assert.equal(store.subscribers(), 1, '缺省态：只有速度桥一条订阅（建议模块没启动）');
+  h.window.__zusagePluginUpdate({ rateLine: false });   // 只关速率行；建议功能仍是缺省关
+  h.runTimers(100);
+  h.runTimers(500);
+  assert.equal(store.subscribers(), 0, '缺省态关速率行：建议模块不自绑，零订阅');
 });
 
 test('⑧ c2t calibration uses the previous completed turn\'s real ratio for the next live estimate', () => {

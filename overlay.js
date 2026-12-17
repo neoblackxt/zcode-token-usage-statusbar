@@ -58776,7 +58776,7 @@ function zuRcTopMenuKey(e) {
       /* 2026-11-09 用户规格：默认关闭（新用户/未写过设置的用户不自动启用；
        * 显式开/关过的存量配置经 loadRotatorConfig 的布尔覆盖原样保留） */
       enabled: false,
-      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 7 天 TTL 匿名 GET 仓库归档 JSON（渲染端首条
+      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 TTL 匿名 GET 仓库归档 JSON（起初 7 天，2026-12-06 起 1 天；渲染端首条
        * 外链，不看轮播开关）；分叉里 extraFetch 显式 true 才联网（⚙「自动下载扩展词包」，勾选即取一次），
        * 「导入词包 JSON」是不联网的装载路径。 */
       extraFetch: false,
@@ -59110,6 +59110,10 @@ function zuRcTopMenuKey(e) {
       var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
       return !!(raw && typeof raw === "object" && raw.extraFetch === true);
     } catch (e) { return false; }
+  }
+  /* 开关提示里的查新周期跟常量走：上游改 TTL 时，分叉自己写的提示不再悄悄留着旧天数 */
+  function zuRotExtraTtlDays() {
+    return Math.max(1, Math.round(ZU_ROTATOR_EXTRA_TTL_MS / 86400000));
   }
   zuRotBootExtraPacks();
 
@@ -60639,7 +60643,7 @@ function zuRcTopMenuKey(e) {
           '<button type="button" class="zu-rot-btn zu-rot-packs-default">' + L("恢复默认词包", "Default packs") + '</button>' +
           '<label><input type="checkbox" class="zu-rot-schedule-enable"> ' + L("按工作时段/深夜自动切换预设", "Auto-switch preset by schedule") + '</label>' +
           /* clean 分叉：远程下载缺省关（上游每次注入自动联网），开关落 rotator 配置的 extraFetch */
-          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 7 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (7-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
+          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 " + zuRotExtraTtlDays() + " 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (" + zuRotExtraTtlDays() + "-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
         '</div>' +
         '<div class="zu-rot-pack-grid">' + zuRotPackGridHtml() + '</div>' +
         '<div class="zu-rot-extra-row">' +
@@ -68357,9 +68361,9 @@ function zuRcTopMenuKey(e) {
       '<div class="zu-pillpos-block"' + (state.theme === "pill" ? '' : ' style="display:none"') + '>' +
       '<div class="zu-theme-title">' + L("药丸位置", "Pill position") + '</div>' +
       '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("药丸位置", "Pill position") + '">' +
-      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos !== "below" ? " checked" : "") + '><span>' + L("输入框上方（默认）", "Above the composer (default)") + '</span></label>' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos !== "below" ? " checked" : "") + '><span>' + L("并入原生状态胶囊行（默认）", "In the native capsule row (default)") + '</span></label>' +
       '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos === "below" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label></div>' +
-      '<div class="pnote">' + L("仅药丸样式生效，缺省就在上方：上方＝挂到 ZCode 原生状态胶囊行（已完成/文件变更/活动历史）上（v700 起可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only, above by default: Above mounts the pill into ZCode's native status capsule row (Completed / Files changed / Activity history) — from v700 the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
+      '<div class="pnote">' + L("仅药丸样式生效，缺省就并入：并入＝挂到 ZCode 原生状态胶囊行（目标 / 待办 / 文件变更 / 活动历史）上（可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only, merged by default: merged means the pill sits in ZCode's native status capsule row (Goal / Todos / Changes / Activity) — the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
       barOrderSettingsHtml() +
       ((typeof supportsFeature !== "function" || supportsFeature("systemStatus")) ? sysmonSettingsHtml() : "") +
       settingRow('<input type="checkbox" data-k="subRate">', L("子代理行内速率", "Sub-agent row rate"), L("在会话流的 Agent 工具行内实时显示各子代理 tok/s（运行期估算，完成后切换为真实平均速率；悬停看明细）。默认开启。", "Shows each sub-agent's live tok/s inside its Agent tool row (running estimate, actual average after completion; hover for details). On by default.")) +

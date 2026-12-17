@@ -4,7 +4,7 @@
       /* 2026-11-09 用户规格：默认关闭（新用户/未写过设置的用户不自动启用；
        * 显式开/关过的存量配置经 loadRotatorConfig 的布尔覆盖原样保留） */
       enabled: false,
-      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 7 天 TTL 匿名 GET 仓库归档 JSON（渲染端首条
+      /* clean 分叉：扩展词包远程下载缺省关。上游 v524 起每次注入按 TTL 匿名 GET 仓库归档 JSON（起初 7 天，2026-12-06 起 1 天；渲染端首条
        * 外链，不看轮播开关）；分叉里 extraFetch 显式 true 才联网（⚙「自动下载扩展词包」，勾选即取一次），
        * 「导入词包 JSON」是不联网的装载路径。 */
       extraFetch: false,
@@ -338,6 +338,10 @@
       var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
       return !!(raw && typeof raw === "object" && raw.extraFetch === true);
     } catch (e) { return false; }
+  }
+  /* 开关提示里的查新周期跟常量走：上游改 TTL 时，分叉自己写的提示不再悄悄留着旧天数 */
+  function zuRotExtraTtlDays() {
+    return Math.max(1, Math.round(ZU_ROTATOR_EXTRA_TTL_MS / 86400000));
   }
   zuRotBootExtraPacks();
 
@@ -1867,7 +1871,7 @@
           '<button type="button" class="zu-rot-btn zu-rot-packs-default">' + L("恢复默认词包", "Default packs") + '</button>' +
           '<label><input type="checkbox" class="zu-rot-schedule-enable"> ' + L("按工作时段/深夜自动切换预设", "Auto-switch preset by schedule") + '</label>' +
           /* clean 分叉：远程下载缺省关（上游每次注入自动联网），开关落 rotator 配置的 extraFetch */
-          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 7 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (7-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
+          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 " + zuRotExtraTtlDays() + " 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (" + zuRotExtraTtlDays() + "-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
         '</div>' +
         '<div class="zu-rot-pack-grid">' + zuRotPackGridHtml() + '</div>' +
         '<div class="zu-rot-extra-row">' +
