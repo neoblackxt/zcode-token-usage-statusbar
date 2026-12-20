@@ -931,7 +931,7 @@ test('wires mascot settings, state and lifecycle across overlay', () => {
   const domPart = readOverlayPart('06-instance-dom-and-styles.js');
   assert.match(domPart, /zu-mascot-card/);
   assert.match(domPart, /zu-mascot-preset-btn/);
-  assert.match(domPart, /zu-mascot-habitat-enable/);
+  assert.doesNotMatch(domPart, /zu-mascot-habitat-enable/, 'clean 分叉：旧的昼夜摆件复选框（死键）已摘除，开关在宠物设置的「环境」页签');
   assert.doesNotMatch(domPart, /zu-mascot-species/);
   assert.match(domPart, /zu-mascot-preview-stage/);
   assert.match(domPart, /zu-mascot-pose-btn/);
@@ -939,7 +939,7 @@ test('wires mascot settings, state and lifecycle across overlay', () => {
   assert.match(readOverlayPart('08-instance-bridge-and-subrate.js'), /zuMascotNotify/);
   assert.match(readOverlayPart('09-instance-settings-and-notes.js'), /zuMascotSyncEnabled/);
   const setPart = readOverlayPart('09-instance-settings-and-notes.js');
-  assert.match(setPart, /zu-mascot-habitat-enable"[^\n]*\{[\s\S]{0,120}state\.mascotHabitat = t2\.checked \? 1 : 0;/, 'habitat switch must write state');
+  assert.doesNotMatch(setPart, /mascotHabitat/, 'clean 分叉：旧的昼夜摆件复选框处理器（死键）已摘除');
   assert.doesNotMatch(setPart, /zu-mascot-mode/, 'dead mascot-mode dropdown branch must stay removed');
   assert.match(readOverlayPart('09-instance-settings-and-notes.js'), /zuMascotMountPreview/);
   assert.match(readOverlayPart('12-instance-mount-and-boot.js'), /zuMascotBoot/);
@@ -986,7 +986,6 @@ test('a preview whose first frame throws leaves no published record behind (no e
 
 /* P7/X14：预览舞台的摆件交互件（第 8 块画布）已随 habWrap 删除——
  * 「摆件画布失败不残留可点击节点」的场景不复存在；预览失败的回收语义由上一条用例覆盖。 */
-
 test('R2-03: same-session success(T1) -> success(T2) does not re-trigger native happy celebration', (t) => {
   const { ctx, composer } = createHarness({ mascotRoster: { g: 1 } });
   t.after(() => ctx.zuMascotDispose());
@@ -1193,7 +1192,9 @@ test('昼夜摆件 v729 恢复（反转 X09 收口守卫）：十一款道具自
   assert.ok(SRC.includes('zuMascotEnvFxDispose'), 'env layer dispose points are registered');
 
   // 行为：env-fx 在场 → mount/update 驱动；缺席 → 空转守卫不抛错
+  // clean 分叉：昼夜摆件缺省关（zuMascotHabitatEnabled 只认显式 1；上游缺省开、断言用缺省值），这里显式打开
   const h = createHarness({ mascotRoster: { g: 1 } });
+  h.ctx.state.mascotHabitat = 1;
   const env = { created: 0, mounts: [], updates: [], disposed: 0 };
   h.ctx.pc4CreateEnvFx = () => {
     env.created++;

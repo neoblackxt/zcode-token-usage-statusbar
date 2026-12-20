@@ -3637,7 +3637,7 @@ function pc4Defaults() {
     sleep: { autoDoze: true, dreamMode: "normal", defaultPose: "random" },
     appearance: { placement: "composer", scalePercent: 100, freePositions: {} },
     environment: {
-      dayNight: true,   
+      dayNight: false,   
       weather: { enabled: false, city: null, consent: false, refreshMode: "manual", effectScope: "off", chatContextConsent: false },   
     },
     interaction: {
