@@ -533,10 +533,10 @@ def main():
     ap.add_argument("--dev", action="store_true", help=L("开发模式：不复制运行时，注入直指本仓库目录（配置/诊断留在仓库）",
                                                          "dev mode: no runtime copy; injection points at this repo (config/diagnostics stay in the repo)"))
     ap.add_argument("--remove", action="store_true", help=L("卸载", "uninstall"))
-    ap.add_argument("--watch", action="store_true", help=L("启用系统后台监听 app.asar 更新并自动补回注入（macOS launchd / Linux systemd / Windows 计划任务，默认开启）",
-                                                          "enable background watcher to auto-heal app.asar after ZCode updates (macOS launchd / Linux systemd / Windows Task Scheduler, enabled by default)"))
-    ap.add_argument("--no-watch", action="store_true", help=L("不注册系统后台 app.asar 自愈监听",
-                                                              "do not register the background app.asar auto-heal watcher"))
+    ap.add_argument("--watch", action="store_true", help=L("登记系统后台 app.asar 自愈监听：ZCode 升级后自动改写客户端补回注入（macOS launchd / Linux systemd / Windows 计划任务）。clean 分叉默认不登记，须显式写出本开关",
+                                                          "register the background app.asar auto-heal watcher: rewrites the client to restore the injection after ZCode updates (macOS launchd / Linux systemd / Windows Task Scheduler). Off by default in this fork; pass this flag to opt in"))
+    ap.add_argument("--no-watch", action="store_true", help=L("不登记系统后台 app.asar 自愈监听（缺省即如此；保留本开关只为兼容旧命令）",
+                                                              "do not register the background app.asar auto-heal watcher (already the default; kept for older commands)"))
     ap.add_argument("--unwatch", action="store_true", help=L("移除系统后台 app.asar 自愈监听",
                                                             "remove background app.asar auto-heal watcher"))
     ap.add_argument("--watch-status", action="store_true", help=L("查看系统后台 app.asar 自愈监听状态",
@@ -636,7 +636,9 @@ def main():
         register_mcp(args.dry_run, args.dev, asar)
         install_command(args.dry_run)
     isolated_no_watch = bool(os.environ.get("ZUSAGE_NO_MONITOR") or os.environ.get("RAXBOX_NO_WATCHER"))
-    should_watch = args.watch or ((not args.no_watch) and not isolated_no_watch)
+    # clean 分叉：只有显式写 --watch 才登记系统级 app.asar 更新自愈监听（上游缺省登记）——监听在 ZCode
+    # 升级后自动改写客户端文件，属自动修复；不登记时 ZCode 升级后重新运行本安装器即可装回
+    should_watch = args.watch and not args.no_watch and not isolated_no_watch
     if should_watch:
         runtime_dir = HERE if args.dev else DATA_DIR
         if args.dry_run:
