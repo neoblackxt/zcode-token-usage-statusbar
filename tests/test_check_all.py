@@ -1733,7 +1733,7 @@ class CheckAllMainTests(_MainFixture, _HandlerLeakGuard, unittest.TestCase):
             self.assertIn(label, check_all.SYNTAX_TARGETS, f"SYNTAX_TARGETS 缺转换产物 {label}")
         self.assertIn("plugins/zcode-token-usage-statusbar/extension-market.cjs", check_all.SYNTAX_TARGETS)
         root_syntax = len(check_all.syntax_commands("node"))
-        self.assertIn(f"[通过] 语法检查 {root_syntax + 2} 项，构建与副本一致性 10 项，油猴脚本构建 1 项", out)   # 7 个根产物语法 + 2 油猴脚本；桌面一致性 5 条（sync_plugin + theme_pkg check + 转换验证 + WB 副本 + UI 棘轮 + UI Lab）+ 源码约定棘轮 1 条 + 代理文本契约 1 条 + VERSION 顺延 1 条 + 油猴核对 1 条
+        self.assertIn(f"[通过] 语法检查 {root_syntax + 2} 项，构建与副本一致性 9 项，油猴脚本构建 1 项", out)   # clean 分叉：桌面一致性摘 agent_docs 后 9 条（sync_plugin + theme_pkg check + 转换验证 + WB 副本 + UI 棘轮 + UI Lab + 源码约定棘轮 + VERSION 顺延 + 油猴核对）；7 个根产物语法 + 2 油猴脚本
         self.assertIn("全部通过", out)
         self.assertIn("[结果] QUICK PASS（只是预检，不是行为回归）", out)
         self.assertEqual(started, [])
@@ -1748,7 +1748,7 @@ class CheckAllMainTests(_MainFixture, _HandlerLeakGuard, unittest.TestCase):
         self.assertEqual(sync[2:], ["sync_plugin.py", "--check"])
         self.assertEqual([call for call in calls if any(part.startswith("build_") and "mobile" not in part for part in call)], [])
         self.assertEqual([c[3] for c in check_all.consistency_commands()],
-                         ["sync_plugin", "theme_pkg_check", "verify_js_transform", "sync_workbuddy_plugin", "check_ui_consistency", "ui_lab_build", "check_conventions", "agent_docs", "check_overlay_version"])
+                         ["sync_plugin", "theme_pkg_check", "verify_js_transform", "sync_workbuddy_plugin", "check_ui_consistency", "ui_lab_build", "check_conventions", "check_overlay_version"])   # clean 分叉：agent_docs 随检查器摘除
         pkg, = [call for call in calls if any(part.endswith("theme_pkg.py") for part in call)]
         self.assertEqual(pkg[2:-2], ["scripts/theme_pkg.py", "check", "--root", "."])
         verifier, = [call for call in calls if any(part.endswith("verify_js_transform.py") for part in call)]
