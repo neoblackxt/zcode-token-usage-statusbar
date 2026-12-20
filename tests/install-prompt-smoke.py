@@ -6,7 +6,7 @@
 再执行「添加市场 → 安装插件 → 运行安装器」，最后核对插件登记与状态条注入。状态条注入打到临时
 目录里的假归档上（经 ZCODE_ASAR 指给安装器），不触碰真实客户端。不调用模型、不读取任何凭据。
 
-用法：python3 -B tests/install-prompt-smoke.py [github|gitcode]
+用法：python3 -B tests/install-prompt-smoke.py [github]
 """
 import json
 import os
@@ -25,11 +25,15 @@ SANDBOX = Path("/usr/bin/sandbox-exec")
 REPOSITORY = Path(__file__).resolve().parents[1]
 PLUGIN = "zcode-token-usage-statusbar"
 PLUGIN_ID = PLUGIN + "@zusage-marketplace"
-# 与 README 安装文案逐字一致（tests/test_install_prompt_contract.py 锁定）
+# 与 README 安装文案逐字一致（tests/test_install_prompt_contract.py 锁定）。
+# clean 分叉只有本仓的 GitHub 渠道：没有 GitCode 镜像，也不指向官方上游包。
 CHANNELS = {
-    "github": "https://github.com/ByteRax/zcode-token-usage-statusbar#plugin-releases",
-    "gitcode": "https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode",
+    "github": "https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases",
 }
+# 不许出现在任何 README 里的安装地址（tests/test_install_prompt_contract.py 断言）：
+# 官方上游包自带本分叉去掉的自动安装与上下文注入；GitCode 镜像是上游的渠道。
+UPSTREAM_CHANNEL = "https://github.com/ByteRax/zcode-token-usage-statusbar#plugin-releases"
+UPSTREAM_GITCODE_CHANNEL = "https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode"
 ADD_COMMAND = 'plugins marketplace add "%s" --json'
 INSTALL_COMMAND = 'plugins install "%s" --scope user --json' % PLUGIN_ID
 OVERLAY_COMMAND = 'python3 "%s/overlay_install.py" install'

@@ -4,12 +4,14 @@
 
 首页只介绍安装与使用。本页保留文件结构、实现约束和发布流程，供维护者参考。
 
+> **clean 分叉说明（先读）**：本页关于文件结构、运行目录、渲染端桥、测试与截图的章节随上游适用。**「双远程同步」与「发布插件」及其各小节（发布预演与正式渠道、GitCode 更新渠道、官方插件市场、仓库改名）描述的是上游维护者自己的流程，在本仓不成立**——本仓没有 `fork` / `gitcode` 远程，不发 GitCode 镜像，不用 `release_tool.py publish`；发版走本仓 CI（推 tag 触发 `release` workflow：构建 → Release → 推进渠道清单 → 回填 sha256），每个推送动作单独授权。本仓的发布流程以 [AGENTS.md §8](../AGENTS.md#8-发布与外部操作边界) 与[仓库发布技能](../.zcode/skills/zcode-github-release/SKILL.md) 为准。
+
 ## 文件说明
 
 | 文件或目录 | 用途 |
 |---|---|
-| `install.py` | 桌面一键安装与卸载，管理运行目录、独立 MCP 和 `/usage` 注册 |
-| `patch_install.py` | 在客户端入口增删本项目注入行，自检后原子替换；不靠备份回滚客户端。附带三平台零驻留 app.asar 更新自愈监听（macOS launchd / Linux systemd / Windows 计划任务；`watch-install` / `watch-remove` / `watch-status`，`watch-heal` 是监听回调，系统级 systemd 场景执行 `/usr/lib/raxbox` 下 root 属主脚本副本）。自愈落盘时客户端仍在跑（更新后自动重启抢在自愈前启动）且 `heal_second_jump_enabled` 显式 true 时，`second-jump` 等待器会在会话静默后温和重启一次 ZCode 装载注入（⚙ 面板开关，默认关，一次性，30 分钟窗口） |
+| `install.py` | 桌面一键安装与卸载，管理运行目录、独立 MCP 和 `/usage` 注册；clean 分叉里只有显式 `--watch` 才登记自愈监听（上游缺省登记） |
+| `patch_install.py` | 在客户端入口增删本项目注入行，自检后原子替换；不靠备份回滚客户端。附带三平台零驻留 app.asar 更新自愈监听（clean 分叉的安装链不登记它，见 CLEAN_FORK 改造表 #18；macOS launchd / Linux systemd / Windows 计划任务；`watch-install` / `watch-remove` / `watch-status`，`watch-heal` 是监听回调，系统级 systemd 场景执行 `/usr/lib/raxbox` 下 root 属主脚本副本）。自愈落盘时客户端仍在跑（更新后自动重启抢在自愈前启动）且 `heal_second_jump_enabled` 显式 true 时，`second-jump` 等待器会在会话静默后温和重启一次 ZCode 装载注入（⚙ 面板开关，默认关，一次性，30 分钟窗口） |
 | `install_monitor.py` | 提醒重启、确认加载，以及受校验的待替换文件收尾 |
 | `overlay.js` | 桌面状态条、明细面板和 tooltip；由 `src/overlay/` 分片经 `scripts/build_overlay.py` 拼接并去注释的产物（行号与分片逐行对应），注释只在分片里 |
 | `scripts/js_strip_comments.py` | 六个拼接产物（`overlay.js`、`quota-client.cjs`、`model-puller.cjs`、`sysmon-client.cjs`、`pet-library.cjs`、`market-engine.cjs`）共用的去注释器：只删注释、不动任何空白与行号；构建器 `assemble_bytes(..., strip_comments=True)` 显式去注释（不再按分片数隐式决定），词法层不可判定的残余歧义由独立裁判兜底，用例见 `tests/test_js_strip_comments.py` |
@@ -37,7 +39,7 @@
 | `config.example.json` | 运行设置模板；真实 `config.json` 不入库 |
 | `tests/` | 隔离回归、真实宿主 CLI 沙箱测试和交互演示 |
 
-插件专有入口位于包内：`overlay_install.py` 管理浮层安装；`token_rate.py` 查询逐问速率；`hooks/session-start.py` 处理会话启动；`hooks/prompt-submit.py` 记录提问并注入上一轮速率背景行。
+插件专有入口位于包内：`overlay_install.py` 管理浮层安装；`token_rate.py` 查询逐问速率；`hooks/session-start.py` 处理会话启动；`hooks/prompt-submit.py` 只记录提问时间；clean 分叉不注入任何上下文（回答末尾的统计行由前端渲染）。
 
 `specs/` 里栈基（#712 系列分叉点）之后仍活跃维护的规格保留（市场、PC4、会话资源、统计中心等 35 份），其余历史规格已删除：设计取舍、验收口径与事件记录都在 git 历史里（`git log --all -- specs/<文件名>`、`git show <提交>:specs/<文件名>`）。源码注释、测试说明与文档里残留的 `specs/…` 提法如指向已删文件，不对应工作树里的任何路径；现行行为契约以源码与测试为准，规则层在 [docs/rules/](rules/)。
 
@@ -194,7 +196,7 @@ GitCode 渠道的清单 URL 形状、下载主机白名单（`gitcode.com`/`file
 
 ### 仓库改名
 
-更新器已预埋改名迁移（契约见 [install-release.md §6](../docs/rules/install-release.md)）：改名后老用户的更新检查在旧名路径上遇到来源校验失败时，会向 GitHub 询问仓库当前名（API 的 `full_name`，兜底看网页 301 重定向）并按新名重查。**只有已升级到含该能力版本、且该版本已在主进程里生效的用户受益**，所以顺序不能颠倒。第 2–6 步里的 GitHub 改名、提交、推送、发布 Release 与渠道写入都是外部写操作，须逐项取得**当前明确授权**（AGENTS.md §8），AI 助手不得把本节当作授权代为执行：
+更新器已预埋改名迁移（契约由 `tests/plugin-release-updater.test.cjs` 锁定）：改名后老用户的更新检查在旧名路径上遇到来源校验失败时，会向 GitHub 询问仓库当前名（API 的 `full_name`，兜底看网页 301 重定向）并按新名重查。**只有已升级到含该能力版本、且该版本已在主进程里生效的用户受益**，所以顺序不能颠倒。第 2–6 步里的 GitHub 改名、提交、推送、发布 Release 与渠道写入都是外部写操作，须逐项取得**当前明确授权**（AGENTS.md §8），AI 助手不得把本节当作授权代为执行：
 
 
 1. 先发布含迁移能力的版本，等老用户普遍升级**并重启过一次 ZCode** 后再改名：迁移代码在 `plugin-updater.cjs`、`plugin-release.cjs` 两个主进程子模块里（不是 `inject-main.cjs`）：运行 v258 以后加载器的客户端会在轮询周期内热换，更早的在野加载器与 `hot_reload:false` 用户要完全退出重开才生效。仓库没有遥测，可参考该版本 Release 资产下载量与近期 Issue 反馈判断普及度；停在更早版本的用户改名后只能按[用户指南](user-guide.md#切换已有市场到正式渠道)手动切换同名市场来源。
@@ -212,8 +214,8 @@ GitCode 渠道的清单 URL 形状、下载主机白名单（`gitcode.com`/`file
    - 两份 `plugin.json` 的 `homepage`/`repository`；根 `marketplace.json` 的 `plugins[0].icon`（jsdelivr 地址不保证跟随 GitHub 重定向，须改新名；`owner.url` 是 owner 级地址，只改仓库名时不用动）。已分发的旧渠道清单与宿主缓存里的 icon 仍是旧名，CDN 缓存过期后可能 404，只影响图标外观；`docs/promo/icon.webp` 的路径与文件名冻结，不要为此移动文件。
    - 三份根 README（含 star-history 徽章，只在这三份里）、插件目录下的 `README.md`（随 ZIP 分发）与 `README_CN.md`（不随 ZIP 分发，但同样要改）、`docs/` 里的安装命令与链接。
    - `docs/promo/*.html` 与 `docs/promo/social-copy.md`：检查仓库名与链接，按[宣传图与功能截图](#宣传图与功能截图)重新导出受影响的图。
-   - 浮层「反馈问题」链接：`src/overlay/09-instance-settings-and-notes.js` 的 `issuesUrl`。这是 overlay 变更，按 [repo-workflow.md §2](../docs/rules/repo-workflow.md) 的惯例升 `VERSION` 并补台账，改完经 `sync_plugin.py` 重新拼出 `overlay.js` 与插件副本。
-   - 项目技能里写死的仓库：`.zcode/skills/zcode-issue-pr-resolver/scripts/triage.py` 的 `REPO` 及其测试与文档；`docs/rules/repo-workflow.md` 里的仓库地址与 `gh api` 命令。
+   - 浮层「反馈问题」链接：`src/overlay/09-instance-settings-and-notes.js` 的 `issuesUrl`。这是 overlay 变更，按惯例升 `VERSION` 并补台账，改完经 `sync_plugin.py` 重新拼出 `overlay.js` 与插件副本。
+   - 项目技能里写死的仓库：`.zcode/skills/zcode-issue-pr-resolver/scripts/triage.py` 的 `REPO` 及其测试与文档；AGENTS.md 与技能文档里的仓库地址与 `gh api` 命令。
    - 测试：只改**断言当前真实地址**的（如 `tests/test_plugin_contract.py` 的 icon 断言、`tests/overlay-settings.test.cjs` 的 `ISSUES_URL`）；`tests/plugin-release.test.cjs` 的 `OLD_REPO`、`tests/plugin-release-updater.test.cjs` 的 `REPOSITORY`/`RENAMED` 等**改名夹具刻意保留旧名或占位名**，批量替换会让改名用例变红。
    - 官方市场收录 PR 的 source 同样要改。
 
@@ -240,6 +242,8 @@ GitCode 渠道的清单 URL 形状、下载主机白名单（`gitcode.com`/`file
 ## 状态轮播扩展词包维护
 
 内置词包瘦身后，其余 15 个退役包与瘦身前完整版 `coding` 经「默认远程下载 + ⚙ 手动导入」装载。这批数据**独立于插件发版**：改一个 JSON、推上去，用户端最迟 1 天自动跟进。
+
+> **clean 分叉说明**：扩展词包的远程下载在本分叉缺省关（渲染端轮播配置 `extraFetch` 显式 `true` 才联网，即 ⚙「自动下载扩展词包」开关），下载源只指向本分叉仓库的 `clean` 分支（jsDelivr ×3 → GitHub raw，四源串行），上游的 GitCode 镜像源不在链里；维护本分叉的归档时改 `docs/rotator-packs/extra-packs.json` 并推到 `clean`。
 
 ### 数据源与生效链
 

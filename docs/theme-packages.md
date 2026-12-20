@@ -97,6 +97,11 @@ python3 -B "$T" dry-run --release-dir "$WORK/release" --trust "$WORK/dev-trust.c
 真实发布用 `release_tool.py preflight`（内部调 `release-inputs`）把关：占位／测试信任根、
 非 https 源、主包引擎残留任一存在即拒绝。仓库内信任根自 2026-12-17 起是生产值（§4.1），真仓库上这一步必须绿。
 
+> **clean 分叉**：本仓库的信任根指向本仓（`neoblackxt/zcode-token-usage-statusbar`）的两个滚动标签，主题资产由本仓自己托管。
+> 发布用 `python3 -B scripts/release_theme_assets.py`（`plan` 本地演练、`check` 只读核对、`publish` 上传并回读；构建、清单与校验仍全部用本工具），
+> 规则见发布技能 `zcode-github-release` 的 `references/theme-assets.md`：清单有效期 3650 天（本工具缺省 30 天）、清单序号从 100000 起
+> 且须高于上游与本仓已发布的序号、两个 Release 一律不标为最新、先于主插件发布。
+
 ### 4.1 生产信任根
 
 - 信任根 `theme-trust.cjs`：根目录正本，`python3 -B sync_plugin.py` 同步到 `plugins/zcode-token-usage-statusbar/`，
