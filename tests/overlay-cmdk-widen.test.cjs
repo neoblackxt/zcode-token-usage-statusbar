@@ -55,7 +55,8 @@ test('the toggle defaults to on, reads an explicit "0" and persists both ways', 
 });
 
 test('buildPanel shows the widen toggle in both languages and restores its checked state', () => {
-  const buildSource = getNamedSlice('barOrderHelpers') + '\n' +
+  const buildSource = getNamedSlice('iconFactory') + '\n' +
+    getNamedSlice('barOrderHelpers') + '\n' +
     extract('    function settingRow(', '    function syncSettingsScroll() {');
   const body = { scrollTop: 0 };
   const cwBox = {};

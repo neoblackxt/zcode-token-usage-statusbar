@@ -240,19 +240,8 @@
   } catch (e) { }
 
    
-  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", hudMode: "zusage3.hudMode", hudLive: "zusage3.hudLive", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
-    quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabitat: "zusage3.mascotHabitat", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled",
-    
-
-    csLayout: "zusage3.csLayout", csDivider: "zusage3.csDivider", csPillMode: "zusage3.csPillMode",
-    
-
-
-    csNativeAfter: "zusage3.csNativeAfter", csDivs: "zusage3.csDivs",
-     
-    csMergeSpeed: "zusage3.csMergeSpeed",
-     
-    csNativeHide: "zusage3.csNativeHide" };
+  var LS = { show: "zusage3.show", devKeepTip: "zusage3.devKeepTip", ctxOv: "zusage3.ctxOv", lang: "zusage3.lang", cnNum: "zusage3.cnNum", sec: "zusage3.sec", rstCdh: "zusage3.rstCdh", projPath: "zusage3.projPath", hudMode: "zusage3.hudMode", hudLive: "zusage3.hudLive", theme: "zusage3.theme", ctxEnh: "zusage3.ctxEnh", ctxBkd: "zusage3.ctxBkd", cmdkW: "zusage3.cmdkW", cmpAnn: "zusage3.cmpAnn", updSeen: "zusage3.updSeen", forceKmb: "zusage3.forceKmb", ctxCpt: "zusage3.ctxCpt", cost: "zusage3.cost", density: "zusage3.density", barJust: "zusage3.barJust", pillPos: "zusage3.pillPos", pillSplit: "zusage3.pillSplit", nativeHide: "zusage3.nativeHide", barOrder: "zusage3.barOrder", barPriority: "zusage3.barPriority", autoCompact: "zusage3.autoCompact", tipClick: "zusage3.tipClick", tipHoverMs: "zusage3.tipHoverMs", quotaRemain: "zusage3.quotaRemain", sysmonCfg: "zusage3.sysmonCfg",
+    quotaDisplay: "zusage3.quotaDisplay", quotaFloatStyle: "zusage3.quotaFloatStyle", quotaFloatSource: "zusage3.quotaFloatSource", quotaFloatOffset: "zusage3.quotaFloatOffset", taskBgBadge: "zusage3.taskBgBadge", projRunSpin: "zusage3.projRunSpin", sessRunSpin: "zusage3.sessRunSpin", smoothCaret: "zusage3.smoothCaret", mascotEnabled: "zusage3.mascotEnabled", mascotMode: "zusage3.mascotMode", mascotRoster: "zusage3.mascotRoster", mascotHabIdx: "zusage3.mascotHabIdx", mascotHabDrag: "zusage3.mascotHabDrag", qAutorun: "zusage3.qAutorun", featureEnabled: "zusage3.featureEnabled" };
    
   var ZU_BAR_KEYS = ["speed", "turn", "win", "today", "proj", "tools", "sub", "sysmon"];
   
@@ -287,26 +276,6 @@
     });
     return result;
   }
-   
-  function zuCsNativeAfterNormalize(raw, order) {
-    if (raw === "__start__" || raw === "__end__") return raw;
-    return raw && order.indexOf(raw) >= 0 ? raw : "__end__";
-  }
-  function zuCsDivsNormalize(raw, order) {
-    var out = [];
-    if (Array.isArray(raw)) raw.forEach(function (k) {
-      if (k && order.indexOf(k) >= 0 && out.indexOf(k) < 0 && out.length < 4) out.push(k);
-    });
-    return out;
-  }
-   
-  function zuCsNativeHideNormalize(raw) {
-    var out = [];
-    if (Array.isArray(raw)) raw.forEach(function (k) {
-      if (k && typeof k === "string" && out.indexOf(k) < 0 && out.length < 8) out.push(k);
-    });
-    return out;
-  }
   function zuBarSortItems(rows, order) {
     var rank = Object.create(null);
     (order || ZU_BAR_KEYS).forEach(function (key, i) { rank[key] = i; });
@@ -328,6 +297,253 @@
         (ranks[p[key]] === undefined ? 1 : ranks[p[key]]);
       return { key: key, i: i, rank: rank };
     }).sort(function (a, b) { return b.rank - a.rank || b.i - a.i; });
+  }
+
+  
+
+
+
+
+
+
+
+
+  var ZU_PILL_SPLIT_SIDES = { left: 1, right: 1 };
+  var ZU_PILL_SPLIT_MAX_MARKS = 7;    
+  
+
+  function zuPillSplitNormalize(raw) {
+    var marks = [], seen = Object.create(null), sides = [];
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.marks)) {
+      raw.marks.forEach(function (key) {
+         
+        if (key === "gear") { if (!seen[key]) { seen[key] = true; marks.push(key); } return; }
+        if (ZU_BAR_KEYS.indexOf(key) >= 0 && !seen[key] && marks.length < ZU_PILL_SPLIT_MAX_MARKS) { seen[key] = true; marks.push(key); }
+      });
+    }
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.sides)) {
+      raw.sides.forEach(function (side) { sides.push(ZU_PILL_SPLIT_SIDES[side] ? side : "right"); });
+    }
+     
+    while (sides.length < marks.length + 1) sides.push("right");
+    sides.length = marks.length + 1;
+    var gearAfter = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.gearAfter : undefined;
+    
+
+
+    var gearHeadKey = typeof gearAfter === "string" && gearAfter.charAt(0) === "^" ? gearAfter.slice(1) : null;
+    if (gearAfter !== "" && gearAfter !== "start" && gearAfter !== "end" && ZU_BAR_KEYS.indexOf(gearAfter) < 0 && !(gearHeadKey && ZU_BAR_KEYS.indexOf(gearHeadKey) >= 0)) gearAfter = "end";
+    return { v: 1, marks: marks, sides: sides, gearAfter: gearAfter };
+  }
+  
+
+  function zuPillSplitChunks(order, split) {
+    var src = zuPillSplitNormalize(split), marks = Object.create(null);
+    src.marks.forEach(function (key) { marks[key] = true; });
+    var chunks = [], cur = { side: src.sides[0] === "left" ? "left" : "right", keys: [] };
+    (Array.isArray(order) ? order : ZU_BAR_KEYS).forEach(function (key) {
+      if (ZU_BAR_KEYS.indexOf(key) < 0) return;    
+      cur.keys.push(key);
+      if (marks[key]) { chunks.push(cur); cur = { side: "right", keys: [] }; }
+    });
+    chunks.push(cur);
+    
+
+
+
+    if (marks["gear"]) {
+      var gearSegIdx = chunks.length - 1;
+      if (src.gearAfter === "") gearSegIdx = -1;
+      else if (src.gearAfter === "start") {
+        gearSegIdx = -1;
+        for (var gst = 0; gst < chunks.length; gst++) if (src.sides[gst] === "left") gearSegIdx = gst;
+      } else if (src.gearAfter !== "end") {
+        for (var gc2 = 0; gc2 < chunks.length; gc2++) {
+          if ((chunks[gc2].keys || []).indexOf(src.gearAfter) >= 0) { gearSegIdx = gc2; break; }
+        }
+      }
+      var gearSegSide = chunks[gearSegIdx] ? chunks[gearSegIdx].side : (src.sides[0] === "left" ? "left" : "right");
+      chunks.splice(gearSegIdx + 1, 0, { side: gearSegSide, keys: [], gear: true });
+    }
+    chunks.forEach(function (chunk, i) {
+      if (src.sides[i] === "left") chunk.side = "left";
+      else chunk.side = "right";
+      if (!chunk.keys.length) chunk.keys = [];    
+    });
+    return chunks;
+  }
+   
+  function zuPillSplitIsActive(chunks) {
+    if (!Array.isArray(chunks) || !chunks.length) return false;
+    return chunks.length >= 2 || chunks[0].side === "left";
+  }
+  
+
+
+
+
+
+
+
+
+
+  function zuPillSplitSequence(order, split) {
+    var src = zuPillSplitNormalize(split);
+    var raw = zuPillSplitChunks(order, split), lefts = [], rights = [], c;
+    for (c = 0; c < raw.length; c++) (raw[c].side === "left" ? lefts : rights).push(raw[c]);
+    var chunks = lefts.concat(rights);    
+    var hasGearSeg = false;
+    for (c = 0; c < chunks.length; c++) if (chunks[c].gear) { hasGearSeg = true; break; }
+    var seq = [], gearPlaced = false, prevHas = false, prevGear = false, prevKeys = [], prevSide = "";    
+     
+    function laterHasKeys(from, side) {
+      for (var lh = from + 1; lh < chunks.length; lh++) {
+        if (!(chunks[lh].keys || []).length) continue;
+        if (!side || chunks[lh].side === side) return true;
+      }
+      return false;
+    }
+    function placeGear() {
+      if (gearPlaced) return;
+      seq.push({ t: "gear" });
+      gearPlaced = true;
+    }
+    for (c = 0; c < chunks.length; c++) {
+      
+
+
+      if (chunks[c].side === "right" && seq.every(function (r) { return r.t !== "native"; })) {
+        seq.push({ t: "native" });
+        if (src.gearAfter === "start" && !hasGearSeg) placeGear();    
+      }
+      
+
+
+
+
+
+
+      var curKeys = chunks[c].keys || [];
+      var hasContent = !!chunks[c].gear || curKeys.length > 0;
+      var nativeBetween = chunks[c].side === "right" && prevSide === "left";
+      if (hasContent && prevHas && !prevGear && !nativeBetween && (chunks[c].gear || (curKeys.length && chunks[c].side === prevSide))) seq.push({ t: "cut", after: prevKeys[prevKeys.length - 1] });
+      if (chunks[c].gear) {
+        seq.push({ t: "gear" });    
+        
+
+
+        var nativeAfter = chunks[c].side === "left" && !laterHasKeys(c, "left");
+        if (!nativeAfter && laterHasKeys(c)) seq.push({ t: "cut", after: "gear" });
+      }
+      for (var k = 0; k < curKeys.length; k++) {
+        if (!hasGearSeg && src.gearAfter === "^" + curKeys[k]) placeGear();    
+        seq.push({ t: "item", key: curKeys[k] });
+        if (!hasGearSeg && src.gearAfter === curKeys[k]) placeGear();    
+      }
+      if (hasContent) { prevHas = true; prevGear = !!chunks[c].gear; prevKeys = curKeys; prevSide = chunks[c].side; }
+    }
+    if (seq.every(function (r) { return r.t !== "native"; })) seq.push({ t: "native" });    
+    if (!hasGearSeg) {                                         
+      if (src.gearAfter === "") seq.unshift({ t: "gear" });    
+      else if (!gearPlaced) {
+        
+
+        if (src.gearAfter === "end" && seq.length >= 2 && seq[seq.length - 1].t === "native" && seq[seq.length - 2].t === "item") seq.splice(seq.length - 1, 0, { t: "gear" });
+        else placeGear();           
+      }
+    }
+    return seq;
+  }
+  function zuPillSplitFromSequence(seq) {
+    var rows = Array.isArray(seq) ? seq.filter(function (r) { return r && r.t; }) : [];
+    var order = [], nativeIdx = -1, gearAfter = "end", i;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].t === "item" && ZU_BAR_KEYS.indexOf(rows[i].key) >= 0) order.push(rows[i].key);
+      else if (rows[i].t === "native" && nativeIdx < 0) nativeIdx = i;
+    }
+    if (nativeIdx < 0) return { order: order, split: zuPillSplitNormalize(null) };    
+    var marks = [], sides = [], lastKey = null, curSide = null;
+    
+
+    var cutGearAbove = Object.create(null), cutBeforeNative = Object.create(null);
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].t !== "cut") continue;
+      for (var j3 = i + 1; j3 < rows.length; j3++) {
+        if (rows[j3].t === "cut") continue;
+        if (rows[j3].t === "gear") cutGearAbove[i] = true;
+        else if (rows[j3].t === "native") cutBeforeNative[i] = true;
+        break;
+      }
+    }
+    function closeSeg() {
+      if (lastKey === null) return;
+      sides.push(curSide);
+      curSide = null;
+      lastKey = null;
+    }
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.t === "item") {
+        lastKey = r.key;
+        if (curSide === null) curSide = i < nativeIdx ? "left" : "right";
+      } else if (r.t === "gear") {
+        
+
+
+
+
+
+
+
+
+
+        var onLeft = i < nativeIdx;
+        var leftBounded = i === 0 || rows[i - 1].t === "cut" || rows[i - 1].t === "native";
+        var nextRowG = i + 1 < rows.length ? rows[i + 1] : null;
+        var rightBounded = !nextRowG || nextRowG.t === "cut" || nextRowG.t === "native";
+        var prevItemG = "", nextItemG = "", gearItemAfter = false, sameSideBefore = false;
+        for (var pg = i - 1; pg >= 0; pg--) if (rows[pg].t === "item") { prevItemG = rows[pg].key; break; }
+        for (var ga = i + 1; ga < rows.length; ga++) if (rows[ga].t === "item") { nextItemG = rows[ga].key; gearItemAfter = true; break; }
+        for (var sb = i - 1; sb >= 0; sb--) if (rows[sb].t === "item" && (sb < nativeIdx) === onLeft) { sameSideBefore = true; break; }
+        if (leftBounded && rightBounded) {
+          if (marks.indexOf("gear") < 0) marks.push("gear");
+          sides.push(onLeft ? "left" : "right");    
+          gearAfter = prevItemG;    
+          if (!prevItemG && !onLeft) gearAfter = "start";    
+        } else if (leftBounded) {
+          gearAfter = sameSideBefore ? "^" + nextItemG : (onLeft ? "" : "start");
+        } else {
+          gearAfter = lastKey !== null ? lastKey : "";
+        }
+        if (!gearItemAfter) gearAfter = "end";    
+      } else if (r.t === "cut" || r.t === "native") {
+        var isNative = r.t === "native";
+        var tail = isNative && rows.slice(i + 1).every(function (x) { return !x || x.t !== "item"; });    
+        if (isNative && tail) { closeSeg(); curSide = null; continue; }
+        if (cutBeforeNative[i]) continue;    
+        if (cutGearAbove[i]) {
+          
+
+
+          var gIdx = i + 1, hasItemAfterG = false;
+          while (gIdx < rows.length && rows[gIdx].t === "cut") gIdx++;
+          for (var ha = gIdx + 1; ha < rows.length; ha++) if (rows[ha].t === "item") { hasItemAfterG = true; break; }
+          if (hasItemAfterG && lastKey !== null && marks.indexOf(lastKey) < 0) marks.push(lastKey);
+          closeSeg();
+          continue;
+        }
+        
+
+
+        var itemAfterCut = false;
+        for (var ia = i + 1; ia < rows.length; ia++) if (rows[ia].t === "item") { itemAfterCut = true; break; }
+        if (!itemAfterCut) continue;
+        if (lastKey !== null && marks.indexOf(lastKey) < 0) marks.push(lastKey);
+        closeSeg();
+      }
+    }
+    if (curSide !== null) sides.push(curSide);    
+    return { order: order, split: zuPillSplitNormalize({ v: 1, marks: marks, sides: sides, gearAfter: gearAfter }) };
   }
 
   
@@ -908,22 +1124,15 @@
     lang: "zh", theme: "default", pluginUpdate: window.__zusagePluginState || null,
      
     barJust: "between",
+    pillPos: "above",    
+     
+    pillSplit: { v: 1, marks: [], sides: ["right"] },
+  nativeHide: [],    
     barOrder: ZU_BAR_KEYS.slice(),
     barPriority: zuBarPriorityNormalize(null),
     
 
     density: "standard",
-    
-
-
-
-    csLayout: "auto", csDivider: "auto", csPillMode: "auto",
-     
-    csNativeAfter: "__end__", csDivs: [],
-     
-    csMergeSpeed: 0,
-     
-    csNativeHide: [],
     
 
     sysmonCfg: normalizeSysmonCfg(null),   
@@ -942,8 +1151,7 @@
     mascotEnabled: 0,
     mascotMode: "off",
     mascotRoster: { c: 0, k: 0, d: 0, w: 0, m: 0, g: 0 },
-    mascotHabitat: 1,
-    mascotHabIdx: -1,
+      mascotHabIdx: -1,
     
 
     ctxCpt: 1,
@@ -1009,7 +1217,7 @@
     
 
     enhanceEnabled: !(window.__zusagePluginState && window.__zusagePluginState.enhanceEnabled === false),
-    suggestEnabled: !(window.__zusagePluginState && window.__zusagePluginState.suggestEnabled === false),
+    suggestEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.suggestEnabled === true),   
     
 
     mobileRelayEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.mobileRelayEnabled === true),
@@ -1047,7 +1255,7 @@
   function lsSet(k, v) {
     try { localStorage.setItem(k, v); } catch (e) { return; }
     if (typeof zuPlat === "undefined" || !zuPlat || !zuPlat.onDisplayPrefsChanged || displayPrefsNotifyPending) return;
-    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;
+    if (k !== LS.show && k !== LS.theme && k !== LS.barJust && k !== LS.pillPos && k !== LS.pillSplit && k !== LS.lang && k !== LS.cnNum && k !== LS.forceKmb) return;    
     
     displayPrefsNotifyPending = true;
     Promise.resolve().then(function () {
@@ -1154,21 +1362,10 @@
     }
     try { state.barOrder = zuBarOrderNormalize(JSON.parse(ls(LS.barOrder, "null"))); } catch (eOrder) { state.barOrder = ZU_BAR_KEYS.slice(); }
     try { state.barPriority = zuBarPriorityNormalize(JSON.parse(ls(LS.barPriority, "null"))); } catch (ePriority) { state.barPriority = zuBarPriorityNormalize(null); }
+    try { state.pillSplit = zuPillSplitNormalize(JSON.parse(ls(LS.pillSplit, "null"))); } catch (ePillSplit) { state.pillSplit = zuPillSplitNormalize(null); }
+    try { state.nativeHide = zuNativeHideNormalize(JSON.parse(ls(LS.nativeHide, "[]"))); } catch (eNativeHide) { state.nativeHide = []; }    
+    if (typeof zuNativeHideApply === "function") { try { zuNativeHideApply(); } catch (eNhA) { } }    
     state.density = zuDensityNormalize(ls(LS.density, ""));   
-    
-
-
-    state.csLayout = (typeof zuCsLayoutNormalize === "function") ? zuCsLayoutNormalize(ls(LS.csLayout, "")) : "auto";
-    state.csDivider = (typeof zuCsDividerNormalize === "function") ? zuCsDividerNormalize(ls(LS.csDivider, "")) : "auto";
-    state.csPillMode = (typeof zuCsPillModeNormalize === "function") ? zuCsPillModeNormalize(ls(LS.csPillMode, "")) : "auto";
-    var csDivsRaw = null;
-    try { csDivsRaw = JSON.parse(ls(LS.csDivs, "[]")); } catch (eCsDivs) { csDivsRaw = []; }
-    state.csNativeAfter = (typeof zuCsNativeAfterNormalize === "function") ? zuCsNativeAfterNormalize(ls(LS.csNativeAfter, ""), state.barOrder) : "__end__";   
-    state.csDivs = (typeof zuCsDivsNormalize === "function") ? zuCsDivsNormalize(csDivsRaw, state.barOrder) : [];
-    if (ls(LS.csMergeSpeed, "") === "1") state.csMergeSpeed = 1;
-    var csNhRaw = null;
-    try { csNhRaw = JSON.parse(ls(LS.csNativeHide, "[]")); } catch (eCsNh) { csNhRaw = []; }
-    state.csNativeHide = (typeof zuCsNativeHideNormalize === "function") ? zuCsNativeHideNormalize(csNhRaw) : [];
     state.sysmonCfg = loadSysmonCfg();   
     state.ctxOv = ls(LS.ctxOv, "");
     if (ls(LS.lang, "") === "en") state.lang = "en";
@@ -1179,8 +1376,7 @@
     if (ls(LS.qAutorun, "") === "1") state.qAutorun = 1;   
     if (ls(LS.smoothCaret, "") === "0") state.smoothCaret = 0;
     if (ls(LS.mascotEnabled, "") === "1") state.mascotEnabled = 1;
-    if (ls(LS.mascotHabitat, "") === "0") state.mascotHabitat = 0;
-    var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
+      var mhi0 = parseInt(ls(LS.mascotHabIdx, ""), 10);
     if (!isNaN(mhi0) && mhi0 >= -1 && mhi0 < 11) state.mascotHabIdx = mhi0;
     var mhd0 = null;
     try { mhd0 = JSON.parse(ls(LS.mascotHabDrag, "") || "null"); } catch (eMhd) { }
@@ -1205,10 +1401,8 @@
       else if (state.mascotMode === "five_crabs") state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1, g: 1 };
       else state.mascotRoster = { c: 1, k: 1, d: 1, w: 1, m: 1 };
     }
-    if (!mr0 && !mm0 && ls(LS.mascotEnabled, "") === "") {
-      state.mascotRoster.g = 1;
-      state.mascotMode = "custom";
-    }
+    
+
     var rAny = state.mascotRoster.c || state.mascotRoster.k || state.mascotRoster.d || state.mascotRoster.w || state.mascotRoster.m || state.mascotRoster.g;
     state.mascotEnabled = rAny ? 1 : 0;
     if (ls(LS.ctxCpt, "") === "0") state.ctxCpt = 0;
@@ -1234,6 +1428,7 @@
   if (theme0 === "pill" || theme0 === "compact") state.theme = theme0;   
   var just0 = ls(LS.barJust, "");
   if (just0 === "start" || just0 === "end") state.barJust = just0;   
+  if (ls(LS.pillPos, "") === "below") state.pillPos = "below";    
   applyProjPath();   
   applyCmdkW();   
   function persist() {
@@ -1249,7 +1444,6 @@
     lsSet(LS.mascotEnabled, state.mascotEnabled ? "1" : "0");
     lsSet(LS.mascotMode, state.mascotMode || "off");
     lsSet(LS.mascotRoster, JSON.stringify(state.mascotRoster || { c: 0, k: 0, d: 0, w: 0, m: 0 }));
-    lsSet(LS.mascotHabitat, state.mascotHabitat ? "1" : "0");
     lsSet(LS.mascotHabIdx, String(typeof state.mascotHabIdx === "number" ? state.mascotHabIdx : -1));
     lsSet(LS.mascotHabDrag, JSON.stringify({
       x: typeof state.habDragX === "number" && isFinite(state.habDragX) ? state.habDragX : 0,
@@ -1274,6 +1468,8 @@
 
   function persistBarOrder() { lsSet(LS.barOrder, JSON.stringify(state.barOrder)); }
   function persistBarPriority() { lsSet(LS.barPriority, JSON.stringify(state.barPriority)); }
+   
+  function persistPillSplit() { lsSet(LS.pillSplit, JSON.stringify(state.pillSplit)); }
 
   
 
@@ -1541,44 +1737,25 @@
   }
   
 
-  function setCsPref(kind, v) {
-    if (kind === "layout") {
-      state.csLayout = zuCsLayoutNormalize(v);
-      lsSet(LS.csLayout, state.csLayout);
-    } else if (kind === "divider") {
-      state.csDivider = zuCsDividerNormalize(v);
-      lsSet(LS.csDivider, state.csDivider);
-    } else if (kind === "pillMode") {
-      state.csPillMode = zuCsPillModeNormalize(v);
-      lsSet(LS.csPillMode, state.csPillMode);
-    } else if (kind === "mergeSpeed") {
-      state.csMergeSpeed = v === 1 || v === true || v === "1" ? 1 : 0;
-      lsSet(LS.csMergeSpeed, state.csMergeSpeed);
-    } else return;
-    for (var c = 0; c < instances.length; c++) instances[c].applyBarTheme();
+
+  function setPillPos(pos) {
+    state.pillPos = pos === "below" ? "below" : "above";
+    lsSet(LS.pillPos, state.pillPos);
   }
   
 
-  function persistCsLayoutMarks() {
-    lsSet(LS.csNativeAfter, state.csNativeAfter);
-    lsSet(LS.csDivs, JSON.stringify(state.csDivs));
+  function setPillSplit(next) {
+    state.pillSplit = zuPillSplitNormalize(next);
+    persistPillSplit();
+    return state.pillSplit;
   }
-  function setCsNativeAfter(v) {
-    state.csNativeAfter = zuCsNativeAfterNormalize(v, state.barOrder);
-    persistCsLayoutMarks();
-    for (var n = 0; n < instances.length; n++) instances[n].csRelayout();
-  }
-  function setCsDivs(next) {
-    state.csDivs = zuCsDivsNormalize(next, state.barOrder);
-    persistCsLayoutMarks();
-    for (var d = 0; d < instances.length; d++) instances[d].csRelayout();
-  }
-   
-  function persistCsNativeHide() { lsSet(LS.csNativeHide, JSON.stringify(state.csNativeHide)); }
-  function setCsNativeHide(next) {
-    state.csNativeHide = zuCsNativeHideNormalize(next);
-    persistCsNativeHide();
-    for (var h = 0; h < instances.length; h++) instances[h].csRelayout();
+  
+
+  function setNativeHide(next) {
+    state.nativeHide = zuNativeHideNormalize(next);
+    lsSet(LS.nativeHide, JSON.stringify(state.nativeHide));
+    if (typeof zuNativeHideApply === "function") { try { zuNativeHideApply(); } catch (eNh) { } }
+    return state.nativeHide;
   }
   var remoteCache = {};
   var remoteTodayCache = {};
@@ -2112,9 +2289,7 @@ var ZU_ICONS = {
 
   loaderCircle: '<path d="M21 12a9 9 0 1 1-6.219-8.56" stroke-width="2"/>',
    
-  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M20 4 8.2 15.8M14.7 14.7 20 20M8.2 8.2 12 12"/>',
-  capsules: '<rect x="3" y="7" width="7.5" height="10" rx="3.75"/><rect x="13.5" y="7" width="7.5" height="10" rx="3.75"/>',
-  dividerLine: '<path d="M5 12h14"/>'
+  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M20 4 8.2 15.8"/><path d="M14.6 14.6 20 20"/><path d="M8.2 8.2 12 12"/>'
 };
 function zuIconBody(name) {
   return ZU_ICONS[name] || ZU_ICONS.dot;
@@ -2264,124 +2439,6 @@ function zuStampValid(ms) {
 function zuPctOf(a, b) {
    
   return b > 0 ? (a / b * 100).toFixed(1) + "%" : "—";
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-function zuCsLayoutNormalize(v) { return v === "native" || v === "standalone" || v === "off" ? v : "auto"; }
- 
-function zuCsDividerNormalize(v) { return v === "show" || v === "hide" || v === "wide" ? v : "auto"; }
- 
-function zuCsPillModeNormalize(v) { return v === "full" || v === "icon" ? v : "auto"; }
-
-
-
-
-function zuCsHidden(el) {
-  try { return !!(el && el.closest && el.closest('[inert],[aria-hidden="true"],[data-state="inactive"],.hidden,.invisible')); } catch (e) { return true; }
-}
-
- 
-function zuCsPick(root, sel) {
-  try {
-    var list = root.querySelectorAll(sel);
-    for (var i = 0; i < list.length; i++) if (!zuCsHidden(list[i])) return list[i];
-  } catch (e) { }
-  return null;
-}
-
-
-
-
-
-
-
-
-function zuCsFindRowAnchor(root) {
-  try {
-    if (!root || !root.querySelector || zuCsHidden(root)) return null;
-    var row = zuCsPick(root, '[data-testid="composer-status-row"]');
-    if (!row) return null;
-    return { trailing: null, parent: row, before: row.firstElementChild };
-  } catch (e) { return null; }
-}
-
-
-
-
-
-
-
-function zuCsFindRowSlot(root) {
-  try {
-    if (!root || !root.querySelector || zuCsHidden(root)) return null;
-    return zuCsPick(root, ".chat-composer-input-surface");
-  } catch (e) { return null; }
-}
-
-
-
-
-
-
-
-function zuCsFindAnchor(card) {
-  try {
-    if (!card || !card.querySelector || zuCsHidden(card)) return null;
-    var trailing = zuCsPick(card, "[data-composer-trailing-actions]");
-    if (!trailing) return null;
-    var ref = zuCsPick(trailing, '[data-testid="chat-context-usage-trigger"]') ||
-      zuCsPick(trailing, '[data-testid="chat-model-select-trigger"]');
-    if (ref) {
-      while (ref.parentElement && ref.parentElement !== trailing) ref = ref.parentElement;   
-    } else {
-      ref = trailing.firstElementChild;   
-    }
-    if (!ref) return null;
-    return { trailing: trailing, parent: trailing, before: ref };
-  } catch (e) { return null; }
-}
-
-
-
-
-function zuCsRoom(m) {
-  var room = (m.rootW || 0) - (m.leadContentW || 0) - ((m.trailW || 0) - (m.boxW || 0)) -
-    (m.gap == null ? 12 : m.gap) - (m.safe == null ? 8 : m.safe);
-  return room > 0 ? Math.floor(room) : 0;
-}
-
-
-
-function zuCsDividerVisible(mode, groupShown, wideFull) {
-  var m = zuCsDividerNormalize(mode);
-  if (m === "hide") return false;
-  if (m === "show") return groupShown;
-  if (m === "wide") return !!(groupShown && wideFull);
-  return !!groupShown;
-}
-
-
-
-function zuCsSideOf(key, nativeAfter, order) {
-  if (nativeAfter === "__start__") return 1;
-  if (nativeAfter === "__end__") return -1;
-  var ki = order.indexOf(key), ni = order.indexOf(nativeAfter);
-  if (ki < 0 || ni < 0) return -1;
-  return ki <= ni ? -1 : 1;
 }
   
 
@@ -8795,12 +8852,14 @@ function zuCsSideOf(key, nativeAfter, order) {
   
 
 
+  
+
+
   var ZU_ROTATOR_EXTRA_PACK_URLS = [
-    "https://gitcode.com/api/v5/repos/tanranran/zcode-token-usage-statusbar/raw/docs/rotator-packs/extra-packs.json?ref=main",
-    "https://cdn.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://gcore.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://fastly.jsdelivr.net/gh/ByteRax/zcode-token-usage-statusbar@main/docs/rotator-packs/extra-packs.json",
-    "https://raw.githubusercontent.com/ByteRax/zcode-token-usage-statusbar/main/docs/rotator-packs/extra-packs.json"
+    "https://cdn.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://gcore.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://fastly.jsdelivr.net/gh/neoblackxt/zcode-token-usage-statusbar@clean/docs/rotator-packs/extra-packs.json",
+    "https://raw.githubusercontent.com/neoblackxt/zcode-token-usage-statusbar/clean/docs/rotator-packs/extra-packs.json"
   ];
   var ZU_ROTATOR_EXTRA_TTL_MS = 24 * 3600 * 1000;    
   var ZU_ROTATOR_EXTRA_LS_KEY = "zusage3.rotatorExtra";
@@ -16345,6 +16404,7 @@ function zuPerfDisposeChain() {
     
 
 
+     
     if (window.__zusageDispose === zuPerfDisposeChain) {
       try {
         delete window.__zusageDispose;
@@ -27039,7 +27099,8 @@ var PC4_CFG_DEFAULTS = {
   sleep: { autoDoze: true, dreamMode: "normal", defaultPose: "random" },
   appearance: { placement: "composer", scalePercent: 100, freePositions: {} },
   environment: {
-    dayNight: true,    
+    dayNight: false,   
+
     weather: { enabled: false, city: null, consent: false, refreshMode: "manual", effectScope: "off", chatContextConsent: false },    
   },
   interaction: {
@@ -34804,6 +34865,915 @@ var zuPetCompanion = (function () {
     dispose: dispose,
   };
 })();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+var ZU_PILLPOS_SLOT_CLS = "zu-pillpos-slot";
+var ZU_PILLPOS_WRAP_CLS = "zu-pillpos-wrap";
+var ZU_PILLPOS_ALONE_CLS = "zu-pillpos-alone";    
+var ZU_PILLPOS_COMPACT_CLS = "zu-pillpos-compact";    
+var ZU_PILLPOS_HOLD_MS = 4000;          
+var ZU_PILLPOS_MEASURE_MS = 500;        
+var ZU_PILLPOS_WRAP_HI = 40;            
+var ZU_PILLPOS_WRAP_HI_COMPACT = 16;    
+var ZU_PILLPOS_EST_STEP = 8;            
+var ZU_PILLPOS_HWM_MARGIN = 8;          
+var ZU_PILLPOS_HWM_DECAY_PX = 80;       
+var ZU_PILLPOS_HWM_DECAY_MS = 300000;   
+var ZU_PILLPOS_GRACE_MS = 1200;         
+var zuPillPosMem = new WeakMap();    
+
+
+
+function zuPillPosHiddenShell(el) {
+  try { return !!(el && el.closest && el.closest('[inert],[aria-hidden="true"],[data-state="inactive"],.hidden,.invisible')); } catch (e) { return true; }
+}
+function zuPillPosRowOf(composer) {
+  if (!composer || !composer.closest) return null;
+  try {
+    var scope = composer.closest('[data-testid="v4-composer"]');
+    if (!scope || !scope.querySelector) return null;
+    var row = scope.querySelector('[data-testid="composer-status-row"]');
+    if (!row || typeof scope.querySelectorAll !== "function") return row;
+    var rows = scope.querySelectorAll('[data-testid="composer-status-row"]');
+    if (!rows || rows.length <= 1) return row;
+    for (var i = 0; i < rows.length; i++) if (!zuPillPosHiddenShell(rows[i])) return rows[i];    
+    return row;
+  } catch (e) { return null; }
+}
+
+
+
+
+function zuPillPosRowUsable(row) {
+  if (!row || !row.isConnected || !row.getClientRects) return false;
+  var emptyHidden = false;
+  if (!row.getClientRects().length) {
+    if (row.childElementCount !== 0) return false;
+    var parent = row.parentElement;
+    if (!parent || !parent.getClientRects || !parent.getClientRects().length) return false;
+    emptyHidden = true;
+  }
+  try {
+    var cs = typeof getComputedStyle === "function" ? getComputedStyle(row) : null;
+    if (!cs) return !emptyHidden;
+    if (cs.visibility === "hidden" || cs.opacity === "0") return false;
+    if (emptyHidden ? cs.display !== "none" : cs.display === "none") return false;
+  } catch (e) { return false; }
+  return true;
+}
+
+
+
+function zuPillPosWrapOpen(mem, row) {
+  if (mem.wrapRow === row) return;
+  zuPillPosWrapRestore(mem);
+  mem.wrapRow = row;
+  mem.wrapPrev = row.style.getPropertyValue("flex-wrap");
+  mem.wrapPrevPri = row.style.getPropertyPriority("flex-wrap");
+  row.style.flexWrap = "wrap";
+}
+
+function zuPillPosWrapRestore(mem) {
+  var row = mem.wrapRow;
+  if (row && row.style) {
+    try {
+       
+      if (row.style.getPropertyValue("flex-wrap") === "wrap" || !row.isConnected) {
+        if (mem.wrapPrev) row.style.setProperty("flex-wrap", mem.wrapPrev, mem.wrapPrevPri);
+        else row.style.removeProperty("flex-wrap");
+      }
+    } catch (e) { }
+  }
+  mem.wrapRow = null; mem.wrapPrev = null; mem.wrapPrevPri = "";
+}
+
+
+
+function zuPillPosAttach(bar, row) {
+  if (!bar || !row) return null;
+  try {
+    var slot = document.createElement("div");
+    slot.className = ZU_PILLPOS_SLOT_CLS;
+    slot.setAttribute("data-zusage-slot-owner", bar.getAttribute("data-zusage-slot") || "");
+    var old = document.querySelectorAll("." + ZU_PILLPOS_SLOT_CLS + "[data-zusage-slot-owner=\"" + (bar.getAttribute("data-zusage-slot") || "") + "\"]");
+    for (var i = 0; i < old.length; i++) { if (old[i] !== slot) { try { old[i].remove(); } catch (e0) { } } }    
+    if (bar.style.removeProperty) {
+      bar.style.removeProperty("z-index");
+      bar.style.removeProperty("left"); bar.style.removeProperty("top");
+      bar.style.removeProperty("min-width"); bar.style.removeProperty("max-width");
+      bar.style.removeProperty("visibility");
+    }
+    
+
+    bar.style.position = "static";
+    bar.style.maxWidth = "100%";    
+    slot.appendChild(bar);
+    row.appendChild(slot);    
+    return slot;
+  } catch (e) { return null; }
+}
+
+ 
+function zuPillPosSetMode(mem, mode) {
+  var slot = mem.slot;
+  if (!slot || mem.mode === mode) return;
+  mem.mode = mode;
+  if (mode === "wrap") {
+    slot.classList.add(ZU_PILLPOS_WRAP_CLS);
+    slot.style.width = "auto";
+  } else {
+    slot.classList.remove(ZU_PILLPOS_WRAP_CLS);
+    slot.style.width = mem.hwm ? mem.hwm + "px" : "max-content";
+  }
+}
+
+ 
+function zuPillPosSetCompact(bar, mem, on) {
+  if (!!mem.compact === !!on) return;
+  mem.compact = !!on;
+  try { bar.classList.toggle(ZU_PILLPOS_COMPACT_CLS, mem.compact); } catch (e) { }
+}
+
+
+
+function zuPillPosDetach(bar) {
+  var mem = zuPillPosMem.get(bar);
+  if (!mem) return;
+  zuPillPosWrapRestore(mem);
+  zuPillPosSetCompact(bar, mem, false);    
+  if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));    
+  if (mem.slot) {
+    try {
+      if (bar.parentElement === mem.slot && bar.parentElement.removeChild) bar.parentElement.removeChild(bar);
+    } catch (e0) { }
+    try { mem.slot.remove(); } catch (e) { }
+  }
+  mem.slot = null;
+  mem.row = null;
+  mem.mode = "single";
+  mem.hwm = 0;
+  mem.lowSince = 0;
+  try {
+    if (bar.parentElement !== document.body) document.body.appendChild(bar);
+    bar.style.position = "fixed"; bar.style.zIndex = "50";
+    bar.style.minWidth = ""; bar.style.maxWidth = "";
+  } catch (e2) { }
+}
+
+
+
+
+
+
+function zuPillPosMeasure(bar, mem, now, measure) {
+  var row = mem.row, slot = mem.slot;
+  if (!row || !slot || !row.isConnected || !slot.isConnected) return false;
+  var rowW = row.clientWidth || 0;
+  if (!rowW) return false;
+  
+
+  if (mem.wrapRow !== row) zuPillPosWrapOpen(mem, row);
+  else if (row.style.getPropertyValue("flex-wrap") !== "wrap") {
+    mem.wrapPrev = row.style.getPropertyValue("flex-wrap");
+    mem.wrapPrevPri = row.style.getPropertyPriority("flex-wrap");
+    row.style.flexWrap = "wrap";
+  }
+  var gap = 8, padL = 0, padR = 0, padT = 0, rowLeft = 0, rowRight = 0, count = 0, used = 0, firstCy = 1e9, items = [];
+  try {
+    var rcs = getComputedStyle(row);
+    gap = parseFloat(rcs.columnGap) || parseFloat(rcs.gap) || 0;
+    padL = parseFloat(rcs.paddingLeft) || 0;
+    padR = parseFloat(rcs.paddingRight) || 0;
+    padT = parseFloat(rcs.paddingTop) || 0;
+    var rowR = row.getBoundingClientRect();
+    rowLeft = rowR.left; rowRight = rowR.right;
+    var kids = row.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k === slot) continue;
+      if (k.getClientRects && !k.getClientRects().length) continue;    
+      var kr = k.getBoundingClientRect();
+      if (!kr.width && !kr.height) continue;
+      var cy = (kr.top + kr.bottom) / 2;
+      if (cy < firstCy) firstCy = cy;
+      items.push(kr);
+    }
+    
+
+    for (var j = 0; j < items.length; j++) {
+      if (Math.abs((items[j].top + items[j].bottom) / 2 - firstCy) >= 16) continue;
+      count++;
+      used += items[j].width;
+    }
+  } catch (eK) { }
+  
+
+
+
+  var est = rowRight - rowLeft - padL - padR - used - gap * count;
+  var sig = count + ":" + Math.round(used);
+  if (mem.availSig !== sig) { mem.availSig = sig; mem.availPad = 0; }    
+  var avail = est - mem.availPad;
+  try { slot.classList.toggle(ZU_PILLPOS_ALONE_CLS, !count); } catch (eA) { }    
+  var barW = bar.getBoundingClientRect().width;
+  if (mem.compact) mem.compactW = barW; else mem.roomyW = barW;    
+  
+
+  if (!mem.hwm || barW + ZU_PILLPOS_HWM_MARGIN > mem.hwm) {
+    mem.hwm = Math.ceil((barW + ZU_PILLPOS_HWM_MARGIN) / 4) * 4;
+    mem.lowSince = 0;
+  } else if (mem.hwm - barW > ZU_PILLPOS_HWM_DECAY_PX) {
+    if (!mem.lowSince) mem.lowSince = now;
+    else if (now - mem.lowSince >= ZU_PILLPOS_HWM_DECAY_MS) {
+      mem.hwm = Math.ceil((barW + ZU_PILLPOS_HWM_MARGIN) / 4) * 4;
+      mem.lowSince = 0;
+    }
+  } else mem.lowSince = 0;
+  
+
+
+
+
+
+
+  var save = (mem.roomyW > 0 && mem.compactW > 0 && mem.roomyW > mem.compactW) ? mem.roomyW - mem.compactW : 0;
+  
+
+  var stayWrap = mem.mode === "wrap" && (mem.foldLock || (count && avail < barW + ZU_PILLPOS_WRAP_HI &&
+    !(save > 0 && avail >= barW - save + ZU_PILLPOS_WRAP_HI_COMPACT)));
+  if (!stayWrap) {
+    if (mem.mode === "wrap") zuPillPosSetMode(mem, "single");
+    
+
+
+
+    var need = !!(count && avail < barW + 0.5);    
+    if (mem.compact && (!count || (mem.roomyW && avail >= mem.roomyW + ZU_PILLPOS_WRAP_HI))) {
+      zuPillPosSetCompact(bar, mem, false);
+      barW = bar.getBoundingClientRect().width;
+      mem.roomyW = barW;
+      need = !!(count && avail < barW + 0.5);
+    }
+    if (!mem.compact && need) {
+      zuPillPosSetCompact(bar, mem, true);
+      barW = bar.getBoundingClientRect().width;
+      mem.compactW = barW;
+      if (avail < barW + 0.5) {    
+        zuPillPosSetCompact(bar, mem, false);
+        barW = bar.getBoundingClientRect().width;
+        mem.roomyW = barW;
+        zuPillPosSetMode(mem, "wrap");
+      }
+    } else if (mem.compact && need) {    
+      zuPillPosSetCompact(bar, mem, false);
+      barW = bar.getBoundingClientRect().width;
+      mem.roomyW = barW;
+      zuPillPosSetMode(mem, "wrap");
+    }
+    if (mem.mode !== "wrap") {
+      
+
+
+
+      var fit = Math.max(0, Math.floor(Math.min(mem.hwm, avail)));
+      var wpx = fit + "px";
+      if (slot.style.width !== wpx) slot.style.width = wpx;
+      
+
+      var slotR = slot.getBoundingClientRect();
+      if (count && slotR.top - row.getBoundingClientRect().top - padT > 16) {
+        
+
+        zuPillPosSetCompact(bar, mem, false);
+        barW = bar.getBoundingClientRect().width;
+        mem.roomyW = barW;
+        save = (mem.compactW > 0 && barW > mem.compactW) ? barW - mem.compactW : 0;    
+        var tightW = save > 0 ? barW - save : barW;                                    
+        if (fit + 0.5 >= tightW) {    
+          mem.availPad = Math.max(mem.availPad + ZU_PILLPOS_EST_STEP,
+            est - tightW - (save > 0 ? ZU_PILLPOS_WRAP_HI_COMPACT : ZU_PILLPOS_WRAP_HI) + ZU_PILLPOS_EST_STEP);
+        }
+        zuPillPosSetMode(mem, "wrap");
+      }
+    }
+  }
+  if (typeof measure === "function") {
+    try { measure(bar, slot.getBoundingClientRect().width); } catch (eM) { }
+  }
+  return true;
+}
+
+
+
+
+
+function zuPillPosTick(bar, composer, wantAbove, now, measure) {
+  var mem = zuPillPosMem.get(bar);
+  if (!mem || mem.composer !== composer) {
+    if (mem && (mem.slot || mem.wrapRow)) zuPillPosDetach(bar);    
+    mem = { slot: null, row: null, composer: composer, holdUntil: 0, measuredAt: 0,
+      mode: "single", hwm: 0, lowSince: 0, wrapRow: null, wrapPrev: null, wrapPrevPri: "", availSig: null, availPad: 0, compact: false, roomyW: 0, compactW: 0,
+      foldLock: false, okAt: 0, graceUntil: 0, mo: null };
+    zuPillPosMem.set(bar, mem);
+  }
+  if (!wantAbove) {
+    zuPillPosMoDisarm(mem);
+    mem.graceUntil = 0; mem.okAt = 0;
+    if (mem.slot || mem.wrapRow) zuPillPosDetach(bar);
+    return false;
+  }
+  var mounted = !!(mem.slot && mem.slot.isConnected && bar.parentElement === mem.slot);
+  if (mounted) {
+    if (zuPillSplitIsApplied(bar)) {
+      
+
+      if (mem.row && mem.row.lastElementChild !== mem.slot) mem.row.appendChild(mem.slot);
+       
+      if (now - mem.measuredAt >= ZU_PILLPOS_MEASURE_MS) {
+        mem.measuredAt = now;
+        if (typeof measure === "function") { try { measure(bar, 0); } catch (eMs) { } }
+      }
+      return true;
+    }
+    if (now - mem.measuredAt >= ZU_PILLPOS_MEASURE_MS) {
+      mem.measuredAt = now;
+      if (!zuPillPosMeasure(bar, mem, now, measure)) {
+         
+        zuPillPosDetach(bar);
+        mem.okAt = 0; mem.graceUntil = 0;
+        mem.holdUntil = now + ZU_PILLPOS_MEASURE_MS;
+        return false;
+      }
+    }
+     
+    if (mem.row && mem.row.lastElementChild !== mem.slot) mem.row.appendChild(mem.slot);
+    return bar.parentElement === mem.slot;
+  }
+  
+
+   
+  if (now < mem.holdUntil) return false;
+  var row = mem.row && mem.row.isConnected ? mem.row : zuPillPosRowOf(composer);
+  
+
+  if (mem.slot && !mem.slot.isConnected && bar.parentElement === mem.slot && zuPillPosRowUsable(row) && zuPillPosRehome(bar, mem, row, now)) return true;
+  var wasOk = mem.okAt;
+  if (mem.slot || mem.wrapRow) zuPillPosDetach(bar);
+  if (wasOk) { mem.graceUntil = now + ZU_PILLPOS_GRACE_MS; mem.okAt = 0; }    
+  if (!zuPillPosRowUsable(row)) {
+    
+
+    if (mem.graceUntil && now < mem.graceUntil) return zuPillPosHold(bar);
+    mem.graceUntil = 0;
+    mem.holdUntil = now + ZU_PILLPOS_MEASURE_MS;    
+    return false;
+  }
+  return zuPillPosMount(bar, mem, row, now, measure);
+}
+
+ 
+function zuPillPosMount(bar, mem, row, now, measure) {
+  mem.row = row;
+  mem.mode = "single";
+  mem.hwm = 0;
+  mem.lowSince = 0;
+  mem.availSig = null; mem.availPad = 0;
+  mem.roomyW = 0;
+  mem.compactW = 0;
+  mem.slot = zuPillPosAttach(bar, row);
+   
+  if (!mem.slot || !row.getClientRects() || !row.getClientRects().length) {
+    zuPillPosDetach(bar);
+    mem.holdUntil = now + ZU_PILLPOS_HOLD_MS;
+    return false;
+  }
+  mem.okAt = now; mem.graceUntil = 0;
+  zuPillPosWrapOpen(mem, row);
+  zuPillPosMoArm(bar, mem, row);
+  zuPillPosMeasure(bar, mem, now, measure);
+  mem.measuredAt = now;
+  return bar.parentElement === mem.slot;
+}
+
+ 
+function zuPillPosRehome(bar, mem, row, now) {
+  try {
+    zuPillPosWrapRestore(mem);    
+    row.appendChild(mem.slot);
+    mem.row = row;
+    mem.okAt = now; mem.graceUntil = 0;
+    mem.measuredAt = 0;           
+    zuPillPosWrapOpen(mem, row);
+    zuPillPosMoArm(bar, mem, row);
+    return true;
+  } catch (e) { return false; }
+}
+
+
+
+function zuPillPosHold(bar) {
+  try { if (bar.style.visibility !== "hidden") bar.style.visibility = "hidden"; } catch (e) { }
+  return true;
+}
+
+
+
+
+function zuPillPosMoArm(bar, mem, row) {
+  zuPillPosMoDisarm(mem);
+  if (typeof MutationObserver !== "function" || !row || !row.parentElement) return;
+  try {
+    var mo = new MutationObserver(function () {
+      if (mem.mo !== mo || !mem.slot || mem.slot.isConnected || bar.parentElement !== mem.slot) return;
+      var rowNow = zuPillPosRowOf(mem.composer);
+      if (!zuPillPosRowUsable(rowNow)) return;
+      zuPillPosRehome(bar, mem, rowNow, Date.now());
+    });
+    mo.observe(row.parentElement, { childList: true });
+    mem.mo = mo;
+  } catch (e) { mem.mo = null; }
+}
+function zuPillPosMoDisarm(mem) {
+  if (mem && mem.mo) { try { mem.mo.disconnect(); } catch (e) { } mem.mo = null; }
+}
+
+ 
+function zuPillPosTeardown(bar) {
+  var mem = zuPillPosMem.get(bar);
+  if (mem) { zuPillPosMoDisarm(mem); mem.graceUntil = 0; mem.okAt = 0; }
+  if (mem && mem.slot) zuPillPosDetach(bar);
+  else if (mem) zuPillPosWrapRestore(mem);
+  try { if (bar.style.visibility === "hidden") bar.style.visibility = ""; } catch (eV) { }    
+  zuPillPosMem.delete(bar);
+}
+
+ 
+function zuPillPosInfo(bar) {
+  var mem = zuPillPosMem.get(bar);
+  return mem && mem.slot ? { mode: mem.mode, row: mem.row, split: typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar) } : null;
+}
+ 
+function zuPillPosSetFoldLock(bar, on) {
+  var mem = zuPillPosMem.get(bar);
+  if (mem) mem.foldLock = !!on;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+var ZU_PILLPOS_SPLIT_CLS = "zu-pillpos-split";    
+var ZU_PILLPOS_GRP_CLS = "zu-pillpos-grp";        
+var zuPillSplitMem = new WeakMap();    
+
+
+
+
+
+var ZU_PILLSPLIT_CELL_DECAY_PX = 24;       
+var ZU_PILLSPLIT_CELL_DECAY_MS = 300000;   
+
+ 
+function zuPillSplitIsApplied(bar) {
+  var mem = zuPillSplitMem.get(bar);
+  return !!(mem && mem.applied);
+}
+
+ 
+function zuPillSplitOrders(chunks) {
+  var left = 0, i;
+  for (i = 0; i < chunks.length; i++) if (chunks[i].side === "left") left++;
+  var orders = [], li = 0, ri = 0;
+  for (i = 0; i < chunks.length; i++) {
+    if (chunks[i].side === "left") orders.push(-(left - li++));
+    else orders.push(++ri);
+  }
+  return orders;
+}
+
+
+
+
+function zuPillSplitSig(chunks, main) {
+  var sig = "", i;
+  for (i = 0; i < chunks.length; i++) sig += chunks[i].side + ":" + (chunks[i].keys || []).join(",") + "|";
+  try {
+    var cells = main.querySelectorAll(".it"), keys = [];
+    for (i = 0; i < cells.length; i++) keys.push(cells[i].dataset ? (cells[i].dataset.zuKey || "?") : "?");
+    sig += "#" + keys.join(",") + "#" + main.querySelectorAll(".sep").length;
+  } catch (eS) { sig += "#err"; }
+  
+
+  return sig + "@" + (arguments.length > 2 && typeof arguments[2] === "string" ? arguments[2] : "end");
+}
+
+
+
+
+
+
+
+
+
+
+function zuPillSplitGearPlace(gear, chunks, anchor, shellOf) {
+  if (!gear || !chunks || !chunks.length || typeof shellOf !== "function") return false;
+  var i, k, w, last, lastIdx;
+  var firstLive = function (pred) {
+    for (var ci = 0; ci < chunks.length; ci++) if (pred(chunks[ci])) { var s = shellOf(ci); if (s) return s; }
+    return null;
+  };
+  for (i = 0; i < chunks.length; i++) {
+    if (!chunks[i].gear) continue;
+    w = shellOf(i);
+    if (!w) return false;
+    w.appendChild(gear);
+    return true;
+  }
+  if (anchor === "" || anchor === "start") {
+    w = firstLive(anchor === "" ? function (c) { return !c.gear; } : function (c) { return c.side === "right" && !c.gear; });
+    if (!w) return false;
+    w.insertBefore(gear, w.firstChild);    
+    return true;
+  }
+  if (anchor === "end") {
+    for (i = chunks.length - 1; i >= 0; i--) if (!chunks[i].gear) { w = shellOf(i); if (w) break; }
+    if (!w) return false;
+    w.appendChild(gear);
+    return true;
+  }
+  
+
+  var headKey = typeof anchor === "string" && anchor.charAt(0) === "^" ? anchor.slice(1) : "";
+  var anchorKey = headKey || anchor;
+  for (i = 0; i < chunks.length; i++) {
+    var keys = chunks[i].keys || [], pos = keys.indexOf(anchorKey);
+    if (pos < 0) continue;
+    w = shellOf(i);
+    if (!w) {    
+      for (k = i + 1; k < chunks.length && !w; k++) if (!chunks[k].gear) w = shellOf(k);
+      if (!w) return false;
+      w.insertBefore(gear, w.firstChild);
+      return true;
+    }
+    if (headKey) {
+      var refH = null;
+      for (k = 0; k < w.children.length; k++) {
+        var hk = w.children[k].dataset ? w.children[k].dataset.zuKey : "";
+        if (hk && keys.indexOf(hk) >= pos) { refH = w.children[k]; break; }
+      }
+      w.insertBefore(gear, refH);    
+      return true;
+    }
+    var before = keys.slice(0, pos + 1);
+    last = null; lastIdx = -1;
+    for (k = 0; k < w.children.length; k++) {
+      var ck = w.children[k].dataset ? w.children[k].dataset.zuKey : "";
+      if (ck && before.indexOf(ck) >= 0) { last = w.children[k]; lastIdx = k; }
+    }
+    w.insertBefore(gear, last ? (w.children[lastIdx + 1] || null) : w.firstChild);
+    return true;
+  }
+  return false;
+}
+function zuPillSplitApply(bar, main, chunks, sig, gearAfter) {
+  var mem = zuPillSplitMem.get(bar);
+  if (!mem) { mem = { applied: false, sig: "", wraps: [], wrapsByChunk: null, chunks: null, slot: null, gearAfter: "end" }; zuPillSplitMem.set(bar, mem); }
+  try {
+    
+
+
+
+    for (var guard = 0; guard < 4; guard++) {
+      var found = false, kids0 = Array.prototype.slice.call(main.children);
+      for (var g = 0; g < kids0.length; g++) {
+        if (!kids0[g].classList || !kids0[g].classList.contains(ZU_PILLPOS_GRP_CLS)) continue;
+        found = true;
+        var ow = kids0[g];
+        while (ow.firstChild) {
+          var n0 = ow.firstChild;
+          if (n0.classList && (n0.classList.contains("zu-gear") || n0.classList.contains("zu-more"))) { bar.appendChild(n0); continue; }    
+          if (n0.classList && n0.classList.contains("it")) zuPillSplitCellUnpin(n0);    
+          main.insertBefore(n0, ow);
+        }
+        try { ow.remove(); } catch (eO) { }
+      }
+      if (!found) break;
+    }
+    try { var cuts0 = main.querySelectorAll("[data-zu-grp-cut]"); for (var c0 = 0; c0 < cuts0.length; c0++) cuts0[c0].removeAttribute("data-zu-grp-cut"); } catch (eC0) { }
+    var keyChunk = Object.create(null), orders = zuPillSplitOrders(chunks), i;
+    for (i = 0; i < chunks.length; i++) {
+      var keys = chunks[i].keys || [];
+      for (var j = 0; j < keys.length; j++) keyChunk[keys[j]] = i;
+    }
+    var wraps = [];
+    function wrapOf(gi, ref) {
+      if (!wraps[gi]) {
+        var w = document.createElement("span");
+        w.className = ZU_PILLPOS_GRP_CLS;
+        w.style.order = String(orders[gi] || 0);
+        main.insertBefore(w, ref);
+        wraps[gi] = w;
+      }
+      return wraps[gi];
+    }
+    var kids = Array.prototype.slice.call(main.children), prevGi = -1, solid = [];
+    for (var k = 0; k < kids.length; k++) {
+      var el = kids[k];
+      var isSep = !!(el.classList && el.classList.contains("sep"));
+      if (isSep) {
+        
+
+        var nxt = -1;
+        for (var m = k + 1; m < kids.length; m++) {
+          if (kids[m].classList && kids[m].classList.contains("sep")) continue;
+          var nk = kids[m].dataset ? (kids[m].dataset.zuKey || "system") : "system";
+          nxt = keyChunk[nk] !== undefined ? keyChunk[nk] : 0;
+          break;
+        }
+        if (nxt >= 0 && nxt === prevGi) wraps[prevGi].appendChild(el);
+        else el.setAttribute("data-zu-grp-cut", "1");
+        continue;
+      }
+      var key = el.dataset ? (el.dataset.zuKey || "system") : "system";
+      if (!(el.classList && el.classList.contains("it"))) {
+        
+
+        if (el.classList && (el.classList.contains("zu-gear") || el.classList.contains("zu-more")) && el.parentElement !== bar) bar.appendChild(el);
+        continue;
+      }
+      var gi = keyChunk[key] !== undefined ? keyChunk[key] : 0;    
+      var w2 = wrapOf(gi, el);
+      w2.appendChild(el);
+      prevGi = gi;
+    }
+    
+
+
+
+
+    for (i = 0; i < chunks.length; i++) if (chunks[i].gear) wrapOf(i, null);
+    for (i = 0; i < wraps.length; i++) if (wraps[i]) solid.push(wraps[i]);
+    if (!solid.length) return false;    
+    
+
+
+
+    
+
+
+
+    var gear = bar.querySelector(".zu-gear");
+    if (gear) {
+      solid[solid.length - 1].appendChild(gear);    
+      try { gear.style.removeProperty("order"); } catch (eGO) { }
+      
+
+      var gearAnchorRaw = typeof gearAfter === "string" ? gearAfter : "end";
+      zuPillSplitGearPlace(gear, chunks, gearAnchorRaw, function (ci) { return wraps[ci] || null; });
+    }
+    zuPillSplitCellWidth(bar, mem, solid);    
+    
+
+    var slot = bar.parentElement;
+    mem.slot = (slot && slot.classList && slot.classList.contains(ZU_PILLPOS_SLOT_CLS)) ? slot : null;
+    if (mem.slot) mem.slot.style.display = "contents";
+    bar.classList.add(ZU_PILLPOS_SPLIT_CLS);
+    main.style.display = "contents";
+    bar.style.display = "contents";    
+    bar.classList.remove("zu-speed-mid", "zu-speed-tight");    
+    mem.applied = true; mem.sig = sig; mem.wraps = solid; mem.chunks = chunks; mem.gearAfter = gearAnchorRaw;    
+    mem.wrapsByChunk = wraps;    
+    mem.orders = orders;    
+    mem.gearHome = gear && gear.parentElement !== bar ? gear.parentElement : null;    
+    return true;
+  } catch (e) { return false; }
+}
+
+
+
+function zuPillSplitCellUnpin(cell) {
+  try { cell.style.removeProperty("min-width"); cell.style.removeProperty("box-sizing"); } catch (e) { }
+}
+
+
+
+
+
+
+
+
+
+
+
+function zuPillSplitCellWidth(bar, mem, wraps) {
+  if (typeof getComputedStyle !== "function") return;
+  var epoch = "";
+  try { var bcs = getComputedStyle(bar); epoch = bcs.fontSize + "|" + bcs.fontFamily; } catch (e) { return; }
+  if (mem.cellEpoch !== epoch) { mem.cellEpoch = epoch; mem.cellW = Object.create(null); }
+  var map = mem.cellW || (mem.cellW = Object.create(null));
+  var now = Date.now(), i, k;
+  for (i = 0; i < wraps.length; i++) {
+    var w = wraps[i];
+    if (!w) continue;
+    var kids = w.children || [];
+    for (k = 0; k < kids.length; k++) {
+      var cell = kids[k];
+      if (!cell.classList || !cell.classList.contains("it") || cell.classList.contains("zu-speed")) continue;
+      if (cell.getAttribute && cell.getAttribute("data-zu-folded") === "1") continue;
+      if (!cell.getBoundingClientRect) continue;
+      var r = cell.getBoundingClientRect();
+      if (!r || !(r.width > 0)) continue;
+      var cw = Math.round(r.width * 64) / 64;
+      var key = cell.dataset ? (cell.dataset.zuKey || "system") : "system";
+      var rec = map[key];
+      if (!rec || cw > rec.w) { map[key] = { w: cw, lowSince: 0 }; rec = map[key]; }
+      else if (rec.w - cw > ZU_PILLSPLIT_CELL_DECAY_PX) {
+        if (!rec.lowSince) rec.lowSince = now;
+        else if (now - rec.lowSince >= ZU_PILLSPLIT_CELL_DECAY_MS) { rec.w = cw; rec.lowSince = 0; }
+      } else rec.lowSince = 0;
+      if (cell.style) {
+        if (cell.style.boxSizing !== "border-box") cell.style.boxSizing = "border-box";
+        if (cell.style.minWidth !== rec.w + "px") cell.style.minWidth = rec.w + "px";
+      }
+    }
+  }
+}
+
+
+
+function zuPillSplitTeardown(bar, main) {
+  var mem = zuPillSplitMem.get(bar);
+  if (mem && mem.applied) {
+    var wraps = mem.wraps || [];
+    for (var i = 0; i < wraps.length; i++) {
+      var w = wraps[i];
+      if (!w || !w.isConnected) continue;
+      var parent = w.parentElement;
+      if (!parent) continue;
+      while (w.firstChild) {
+        var n = w.firstChild;
+        if (n.classList && (n.classList.contains("zu-gear") || n.classList.contains("zu-more"))) { bar.appendChild(n); continue; }    
+        if (n.classList && n.classList.contains("it")) zuPillSplitCellUnpin(n);    
+        parent.insertBefore(n, w);
+      }
+      try { w.remove(); } catch (eW) { }
+    }
+    try { main.querySelectorAll("[data-zu-grp-cut]").forEach(function (el) { el.removeAttribute("data-zu-grp-cut"); }); } catch (eC) { }
+  }
+  try {
+    var gear = bar.querySelector(".zu-gear");
+    if (gear) {
+      if (gear.parentElement !== bar) {
+        var live = bar.querySelector(".zu-sr-only");
+        if (live) bar.insertBefore(gear, live); else bar.appendChild(gear);
+      }
+      gear.style.removeProperty("order");    
+    }
+    var mbtn = bar.querySelector(".zu-more");    
+    if (mbtn) {
+      var g0 = bar.querySelector(".zu-gear"), live0 = bar.querySelector(".zu-sr-only");
+      if (mbtn.parentElement !== bar || (g0 && g0.parentElement === bar && mbtn.nextElementSibling !== g0)) bar.insertBefore(mbtn, (g0 && g0.parentElement === bar) ? g0 : live0);
+    }
+  } catch (eG) { }
+  try { main.style.removeProperty("display"); } catch (eM) { }
+  try { bar.classList.remove(ZU_PILLPOS_SPLIT_CLS, "zu-speed-mid", "zu-speed-tight"); } catch (eB) { }
+  try { bar.style.removeProperty("display"); } catch (eD) { }
+  if (mem && mem.slot && mem.slot.style) { try { mem.slot.style.removeProperty("display"); } catch (eS) { } }    
+  if (mem) { mem.applied = false; mem.sig = ""; mem.wraps = []; mem.chunks = null; mem.slot = null; mem.gearAfter = "end"; mem.cellW = null; mem.cellEpoch = ""; }
+}
+
+
+
+function zuPillSplitTick(bar, main, order, split) {
+  if (!bar || !main || !main.isConnected) return false;
+  var chunks = zuPillSplitChunks(order, split);
+  var mem = zuPillSplitMem.get(bar);
+  if (!zuPillSplitIsActive(chunks)) {
+    if (mem && mem.applied) zuPillSplitTeardown(bar, main);
+    return false;
+  }
+  var alive = !!(mem && mem.applied && mem.wraps && mem.wraps.length &&
+    mem.wraps[0] && mem.wraps[0].isConnected && mem.wraps[0].parentElement === main);
+  var gearAfter = zuPillSplitNormalize(split).gearAfter;
+  var sig = zuPillSplitSig(chunks, main, gearAfter);
+  if (alive && mem.sig === sig) return zuPillSplitVerify(bar, main, mem);
+  return zuPillSplitApply(bar, main, chunks, sig, gearAfter);
+}
+
+
+
+function zuPillSplitAfterRender(bar, main) {
+  if (!bar || !main) return;
+  var mem = zuPillSplitMem.get(bar);
+  if (mem && mem.applied && mem.chunks && mem.sig) {
+    try { zuPillSplitApply(bar, main, mem.chunks, mem.sig, mem.gearAfter); } catch (eR) { }
+  }
+}
+
+
+
+
+
+function zuPillSplitVerify(bar, main, mem) {
+  var wraps = mem.wraps || [], byChunk = mem.wrapsByChunk || [], orders = mem.orders || [], i, w;
+  for (i = 0; i < wraps.length; i++) if (!wraps[i] || wraps[i].parentElement !== main) return false;
+  for (i = 0; i < byChunk.length; i++) {
+    w = byChunk[i];
+    if (w && w.style && w.style.order !== String(orders[i] || 0)) w.style.order = String(orders[i] || 0);
+  }
+  if (main.style && main.style.display !== "contents") main.style.display = "contents";
+  if (mem.slot && mem.slot.style && mem.slot.style.display !== "contents") mem.slot.style.display = "contents";
+  var gear = bar.querySelector(".zu-gear");
+  if (gear && mem.gearHome) {
+    if (!mem.gearHome.isConnected || (mem.gearHome !== bar && mem.gearHome.parentElement !== main)) return false;
+    if (gear.parentElement !== mem.gearHome) {
+      var placed = !!(mem.chunks && typeof zuPillSplitGearPlace === "function" &&
+        zuPillSplitGearPlace(gear, mem.chunks, mem.gearAfter, function (ci) { return byChunk[ci] && byChunk[ci].parentElement === main ? byChunk[ci] : null; }));
+      if (!placed) (wraps[wraps.length - 1] || bar).appendChild(gear);
+      mem.gearHome = gear.parentElement;
+    }
+  }
+  return true;
+}
+
+
+
+
+
+
+var ZU_NATIVE_CAP_TYPES = ["goal", "todo", "git", "activity"];
+function zuNativeHideNormalize(v) {
+  var out = [], i;
+  if (!v || typeof v !== "object") return out;
+  for (i = 0; i < ZU_NATIVE_CAP_TYPES.length; i++) if (v.indexOf(ZU_NATIVE_CAP_TYPES[i]) >= 0) out.push(ZU_NATIVE_CAP_TYPES[i]);
+  return out;
+}
+var zuNativeHideStyleEl = null, zuNativeHideSig = "\u0000";
+function zuNativeHideApply() {
+  var hide = (typeof state !== "undefined" && state && state.nativeHide) || [];
+  var sig = hide.join("|");
+  if (zuNativeHideStyleEl && zuNativeHideSig === sig) return;
+  try {
+    if (!zuNativeHideStyleEl || !zuNativeHideStyleEl.isConnected) {
+      var existing = document.querySelectorAll("style.zu-native-caps-hide");
+      for (var e2 = 1; e2 < existing.length; e2++) { try { existing[e2].remove(); } catch (eR) { } }    
+      zuNativeHideStyleEl = existing[0] || null;
+      if (!zuNativeHideStyleEl) {
+        zuNativeHideStyleEl = document.createElement("style");
+        zuNativeHideStyleEl.className = "zu-native-caps-hide";
+        (document.body || document.documentElement).appendChild(zuNativeHideStyleEl);
+      }
+    }
+    var rules = [];
+    for (var i = 0; i < hide.length; i++) rules.push('[data-status-capsule="' + String(hide[i]).replace(/"/g, "") + '"]{display:none!important}');
+    zuNativeHideStyleEl.textContent = rules.join("");
+    zuNativeHideSig = sig;
+  } catch (e) { }
+}
   
 
 
@@ -34859,7 +35829,7 @@ var zuPetCompanion = (function () {
 
   var ZU_MASCOT_STYLE =
     "." + ZU_MASCOT_STAGE_CLS + "{position:absolute;left:14px;right:14px;bottom:100%;height:56px;" +
-    "pointer-events:none;overflow:visible;z-index:25;transform:translateZ(0);will-change:transform;-webkit-app-region:no-drag;user-select:none;transition:opacity 120ms ease}" +
+    "pointer-events:none;overflow:visible;z-index:25;-webkit-app-region:no-drag;user-select:none;transition:opacity 120ms ease}" +
     "." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"]{opacity:0;pointer-events:none}" +
     "." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"] .zu-mascot-actor,." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"] .zu-mascot-hab-wrap{pointer-events:none}" +
     ".zu-mascot-hab-wrap{position:absolute;right:2px;bottom:0;width:28px;height:28px;pointer-events:auto;cursor:pointer;-webkit-app-region:no-drag;z-index:12}" +
@@ -34876,6 +35846,7 @@ var zuPetCompanion = (function () {
     ".zu-mascot-canvas{position:absolute;left:0;bottom:0;width:72px;height:56px;image-rendering:pixelated;pointer-events:none}" +
     ".zu-mascot-actor.is-mini .zu-mascot-canvas{width:40px;height:36px}" +
     ".zu-mascot-fx{position:absolute;left:0;bottom:0;width:100%;height:72px;pointer-events:none;image-rendering:pixelated;z-index:10}" +
+    
     
     
     
@@ -35974,11 +36945,16 @@ var zuPetCompanion = (function () {
           minLeft = Math.min(minLeft, Math.max(hr.left, br.left)); maxRight = Math.max(maxRight, Math.min(hr.right, br.right));
         }
       }
-      if (visible && rr.height > 0 && rr.top < floorTop && rr.bottom > floorTop - 56) {
+      
+
+      var pillInRow = !visible && !!(row.querySelector && row.querySelector('.zu-pillpos-slot'));
+      if ((visible || pillInRow) && rr.height > 0 && rr.top < floorTop && rr.bottom > floorTop - 56) {
         lift = Math.max(0, Math.ceil(hr.top - rr.top + 4));
         hidden = rr.top - 4 < 56;
-        targetLeft = Math.floor(minLeft - hr.left - 14);
-        targetRight = Math.ceil(maxRight - hr.left - 14);
+        if (visible) {
+          targetLeft = Math.floor(minLeft - hr.left - 14);
+          targetRight = Math.ceil(maxRight - hr.left - 14);
+        }
       }
     }
     
@@ -38743,11 +39719,6 @@ var zuPetCompanion = (function () {
       if (zuMascotStepPhysics(zuMascotPreviewRec.actors, zuMascotStageW(zuMascotPreviewRec), now, sc)) keep = true;
       active += zuMascotPhysDynamicCount(zuMascotPreviewRec);
     }
-    
-
-    if (keep && typeof window !== "undefined" && window && typeof window.__zuCsMascotTick === "function") {
-      try { window.__zuCsMascotTick({ dragging: zuMascotAnyDragging() === true }); } catch (eCsT) { }
-    }
     zuMascotPhysDiag(keep ? 1 : 0, active);
     if (keep && typeof requestAnimationFrame === "function") {
       zuMascotPhysRaf = requestAnimationFrame(zuMascotPhysTick);
@@ -40051,9 +41022,8 @@ var zuPetCompanion = (function () {
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       var onStorage = function (ev) {
         if (stale() || !ev || !ev.key) return;
-        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled" || ev.key === "zusage3.mascotHabitat") {
+        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled") {
           try {
-            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "0" ? 0 : 1;
             if (ev.key === "zusage3.mascotEnabled" && typeof state === "object" && state) {
               state.mascotEnabled = zuMascotMasterOf() ? 1 : 0;   
             }
@@ -49411,8 +50381,13 @@ function zuMuAnchorKeyDown(e) {
     m.mem = m.memory; m.disk = m.storage;   
     for (i = 0; i < ZU_RC_PATCH_KEYS.length; i++) patches[ZU_RC_PATCH_KEYS[i]] = false;
     for (i = 0; i < ZU_RC_OBS_KEYS.length; i++) obs[ZU_RC_OBS_KEYS[i]] = !ZU_RC_OBS_OFF[ZU_RC_OBS_KEYS[i]];
-    return {
-      schemaVersion: 2, enabled: true, skin: "C", format: "auto",
+      
+
+
+
+
+      return {
+        schemaVersion: 2, enabled: false, skin: "C", format: "auto",
       enabledScopes: ["system", "electron", "plugin"], activeScope: "system", compareScopes: ["system", "electron"],
       metricOrder: order, metricPriority: prio,
       metrics: m, autoCollapse: true, alertPriority: true,
@@ -49495,7 +50470,8 @@ function zuMuAnchorKeyDown(e) {
       
 
 
-      enabled: bool(c.enabled, true),
+
+      enabled: bool(c.enabled, dflt.enabled),
       skin: inList(c.skin, ["A", "B", "C"], "C"),
       enabledScopes: scopes, activeScope: active, compareScopes: pair,
       metricOrder: order, metricPriority: prio, metrics: metrics,
@@ -51217,7 +52193,7 @@ function zuRcSetCfgSafe() {
     try { var c = zuRcCfg(); if (c && typeof c === "object") return c; } catch (eCfg) { zuRcSetFail("cfg"); }
   }
   var base = (typeof normalizeSysmonCfg === "function") ? normalizeSysmonCfg(null) : { metrics: { cpu: 1, mem: 1, disk: 1 }, format: "auto", intervalMs: 5000, diskIntervalMs: 60000, warnColors: 1, projectVol: 1, systemVol: 1, thresholds: { cpuWarn: 80, cpuCrit: 90, memWarn: 85, memCrit: 90, diskFreeWarn: 15, diskFreeCrit: 10 } };
-  base.schemaVersion = 2; base.enabled = true; base.skin = "C";
+  base.schemaVersion = 2; base.enabled = false; base.skin = "C";    
   base.enabledScopes = ["system", "electron", "plugin"]; base.activeScope = "system"; base.compareScopes = ["system", "electron"];
   base.metricOrder = (typeof ZU_RC_METRICS !== "undefined" && ZU_RC_METRICS) ? ZU_RC_METRICS.map(function (m) { return m.id; }) : [];
   base.metricPriority = {}; base.metrics = { cpu: true, memory: true, storage: true, network: true };
@@ -58010,6 +58986,10 @@ function zuRcTopMenuKey(e) {
       
 
       enabled: false,
+      
+
+
+      extraFetch: false,
       labelSource: "phrases", 
       
 
@@ -58088,6 +59068,7 @@ function zuRcTopMenuKey(e) {
       var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
       if (!raw || typeof raw !== "object") return base;
       if (typeof raw.enabled === "boolean") base.enabled = raw.enabled;
+      if (typeof raw.extraFetch === "boolean") base.extraFetch = raw.extraFetch;
       if (raw.labelSource === "phrases" || raw.labelSource === "host") base.labelSource = raw.labelSource;
       if (typeof raw.appendWorkDuration === "boolean") base.appendWorkDuration = raw.appendWorkDuration;
       if (typeof raw.appendLiveSpeed === "boolean") base.appendLiveSpeed = raw.appendLiveSpeed;
@@ -58329,7 +59310,20 @@ function zuRcTopMenuKey(e) {
       if (st.src === "import") return;
       if (st.at && Date.now() - st.at < ZU_ROTATOR_EXTRA_TTL_MS) return;
     }
+    
+
+    if (!zuRotExtraFetchOptedIn()) return;
     zuRotFetchExtraPacks();
+  }
+  function zuRotExtraFetchOptedIn() {
+    try {
+      var raw = JSON.parse(ls(ZU_ROTATOR_LS_KEY, "null"));
+      return !!(raw && typeof raw === "object" && raw.extraFetch === true);
+    } catch (e) { return false; }
+  }
+   
+  function zuRotExtraTtlDays() {
+    return Math.max(1, Math.round(ZU_ROTATOR_EXTRA_TTL_MS / 86400000));
   }
   zuRotBootExtraPacks();
 
@@ -59751,6 +60745,10 @@ function zuRcTopMenuKey(e) {
         var f = JSON.parse(ls(ZU_ROTATOR_EXTRA_FAIL_LS_KEY, "null"));
         if (f && typeof f === "object" && f.msg) msg = String(f.msg).slice(0, 80);
       } catch (e) { }
+      if (!msg && !(typeof rotatorCfg === "object" && rotatorCfg && rotatorCfg.extraFetch === true)) {
+         
+        return L("扩展词包未载入（远程下载缺省关：勾选「自动下载扩展词包」联网获取，或用「导入词包 JSON」离线装载）", "Extra packs not loaded (auto-download is off: tick Auto-download extra packs, or use Import packs JSON)");
+      }
       return msg
         ? L("扩展词包未载入（自动下载失败：" + msg + "；可用「导入词包 JSON」手动装载）", "Extra packs not loaded (download failed: " + msg + "; use Import packs JSON)")
         : L("扩展词包未载入（自动下载失败时可用「导入词包 JSON」）", "Extra packs not loaded (import a JSON file if auto-download failed)");
@@ -59863,6 +60861,8 @@ function zuRcTopMenuKey(e) {
           '<button type="button" class="zu-rot-btn zu-rot-packs-all">' + L("全选词包", "Select all") + '</button>' +
           '<button type="button" class="zu-rot-btn zu-rot-packs-default">' + L("恢复默认词包", "Default packs") + '</button>' +
           '<label><input type="checkbox" class="zu-rot-schedule-enable"> ' + L("按工作时段/深夜自动切换预设", "Auto-switch preset by schedule") + '</label>' +
+           
+          '<label class="zu-rot-tipt" data-tip="' + rotCpEsc(L("clean 分叉缺省关：开启后每次注入时若缓存超过 " + zuRotExtraTtlDays() + " 天，向本分叉仓库的公开归档匿名 GET 词包 JSON（不上传任何数据），勾选时立即取一次；也可用「导入词包 JSON」离线装载", "Off by default in the clean fork: when on, each injection re-checks (" + zuRotExtraTtlDays() + "-day TTL) the fork's public archive JSON by anonymous GET (nothing is uploaded), and ticking it fetches once now; Import packs JSON works offline")) + '"><input type="checkbox" class="zu-rot-extra-fetch"> ' + L("自动下载扩展词包（联网）", "Auto-download extra packs (network)") + '</label>' +
         '</div>' +
         '<div class="zu-rot-pack-grid">' + zuRotPackGridHtml() + '</div>' +
         '<div class="zu-rot-extra-row">' +
@@ -59912,6 +60912,7 @@ function zuRcTopMenuKey(e) {
 
     setVal(".zu-rot-preset", rotatorCfg.activePreset);
     setCb(".zu-rot-schedule-enable", rotatorCfg.scheduleEnabled);
+    setCb(".zu-rot-extra-fetch", rotatorCfg.extraFetch === true);   
 
     panelEl.querySelectorAll(".zu-rot-pack-cb").forEach(function (cb) {
       cb.checked = (rotatorCfg.enabledPacks || []).indexOf(cb.getAttribute("data-pack")) >= 0;
@@ -60075,6 +61076,7 @@ function zuRcTopMenuKey(e) {
     var t = e.target;
     if (!t || !t.classList) return false;
     var cl = t.classList;
+    var rotFetchAfterSave = false;   
     if (cl.contains("zu-rot-extra-file")) {
       
 
@@ -60126,6 +61128,7 @@ function zuRcTopMenuKey(e) {
       zuRotatorSyncPanel(panelEl);
     }
     else if (cl.contains("zu-rot-schedule-enable")) { rotatorCfg.scheduleEnabled = !!t.checked; }
+    else if (cl.contains("zu-rot-extra-fetch")) { rotatorCfg.extraFetch = !!t.checked; rotFetchAfterSave = !!t.checked; }   
     else if (cl.contains("zu-rot-pack-cb")) {
       var pid = t.getAttribute("data-pack");
       var list = (rotatorCfg.enabledPacks || []).slice();
@@ -60159,6 +61162,7 @@ function zuRcTopMenuKey(e) {
       return false;
     }
     saveRotatorConfig();
+    if (rotFetchAfterSave) zuRotFetchExtraPacks();
     updateRotatorStylesheet();
     rotatorMasterTick();
      
@@ -64873,7 +65877,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   
-    var VERSION = "v816";   // v815 old → v816 new（主题包去签名：错误表退役 bad_signature/unknown_key 两码，specs/theme-on-demand.md §10 同步收口）
+    var VERSION = "v822";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）
     
 
 
@@ -64955,55 +65959,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       "border-radius:var(--zu-pill-radius,12px);backdrop-filter:none;-webkit-backdrop-filter:none}" +
       ".zusage-root.zu-pill .zu-main{flex:0 1 auto;justify-content:flex-start;overflow-x:auto}" +
       ".zusage-root.zu-pill .ico{color:var(--zu-ui-c-accent,var(--color-brand,#3b82f6))}" +
-      
-
-
-
-
-      ".zusage-root.zu-cs{position:static;display:flex;width:max-content;max-width:100%;min-width:0;" +
-      "background:none;border:0;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:auto;gap:2px}" +
-      ".zusage-root.zu-cs .zu-main{justify-content:flex-start;flex:1 1 auto;overflow-x:auto;gap:2px}" +
-      ".zusage-root.zu-cs .zu-main>:first-child{margin-left:0}" +
-      ".zusage-root.zu-cs .sep{display:none!important}" +
-      ".zusage-root.zu-cs .it{display:inline-flex;align-items:center;min-width:0;max-width:160px;height:28px;padding:0 8px;border-radius:8px;background:transparent;transition:background .12s}" +
-      ".zusage-root.zu-cs .it:hover,.zusage-root.zu-cs .it:focus-visible{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.08)))}" +
-      ".zusage-root.zu-cs .it .v{overflow:hidden;text-overflow:ellipsis}" +
-       
-      ".zusage-root.zu-cs-icon .it{padding:0 7px;min-width:28px;justify-content:center}" +
-      ".zusage-root.zu-cs-icon .it .v,.zusage-root.zu-cs-icon .it .dim,.zusage-root.zu-cs-icon .it .zu-secondary,.zusage-root.zu-cs-icon .zu-sp-label{display:none}" +
-      ".zusage-root.zu-cs .zu-more{height:28px;min-width:26px}" +
-      ".zusage-root.zu-cs .zu-gear{height:28px}" +
-      
-
-
-      "[data-raxbox-composer-status]{display:inline-flex;align-items:center;min-width:0;max-width:100%;flex:0 99 auto;gap:4px}" +
-      "[data-raxbox-composer-status][data-zu-off='1']{display:none}" +
-      "[data-raxbox-pill-group]{display:inline-flex;align-items:center;min-width:0;max-width:100%;overflow:hidden;gap:4px}" +
-      "[data-raxbox-composer-divider]{display:none;width:1px;height:16px;margin:0 2px;flex:0 0 auto;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));opacity:.7}" +
-      "[data-raxbox-composer-divider][data-zu-on='1']{display:block}" +
-      
-
-
-      "[data-raxbox-composer-row-synth]{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;max-width:100%;width:100%;padding:0 12px 16px}" +
-      
-
-
-
-
-      "[data-raxbox-composer-status][data-zu-kind='row'],[data-raxbox-composer-status][data-zu-kind='row']>[data-raxbox-pill-group]{display:contents}" +
-      
-
-
-
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zusage-root," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zusage-root .zu-main{display:contents}" +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-main>.it," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-more," +
-      "[data-raxbox-composer-status][data-zu-kind='row'] .zu-gear{flex:0 0 auto}" +
-      "[data-raxbox-composer-status][data-zu-kind='row']>[data-raxbox-composer-divider]{display:none!important}" +
-      ".zu-caps-div{display:none;width:1px;height:16px;margin:0 2px;flex:0 0 auto;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));opacity:.7}" +
-      ".zu-caps-div[data-zu-on='1']{display:block}" +
-      "[data-raxbox-composer-status][data-zu-off='1']{display:none!important}" +
       ".zu-main{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;min-width:0;flex:1 1 auto;display:flex;align-items:center;gap:1px;justify-content:space-between}" +
       ".zusage-root .zu-main::-webkit-scrollbar{display:none}" +
       ".zusage-root.zu-tight .zu-main>.it{font-size:min(var(--ui-font-size,14px),max(11px,calc(var(--ui-font-size,14px) - 2px)));padding-left:4px;padding-right:4px;gap:3px}" +
@@ -65035,20 +65990,11 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-settings .zu-layout-list{padding:0 10px 10px;display:flex;flex-direction:column;gap:5px}" +
       ".zu-settings .zu-layout-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;column-gap:10px;align-items:center;min-height:52px;padding:7px 8px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.1)));border-radius:8px;min-width:0}" +
       ".zu-settings .zu-layout-row[draggable='true']{cursor:grab}.zu-settings .zu-layout-row[draggable='true']:active{cursor:grabbing}" +
-       
-      ".zu-settings .zu-layout-head-actions{display:inline-flex;align-items:center;gap:6px}" +
-      ".zu-settings .zu-layout-row.zu-layout-mark{border-style:dashed;min-height:44px;padding:5px 8px;grid-template-columns:10px minmax(0,1fr) auto}" +
-      ".zu-settings .zu-layout-mark .zu-layout-info{grid-column:2;cursor:default}" +
-      ".zu-settings .zu-layout-mark .zu-layout-name b{font-size:calc(var(--ui-font-size,14px) - 1px)}" +
-       
-      ".zu-settings .zu-caps-vis-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}" +
-      ".zu-settings .zu-caps-vis{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));background:transparent;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 3px);cursor:pointer}" +
-      ".zu-settings .zu-caps-vis:hover{border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zu-settings .zu-caps-vis-off{opacity:.45;text-decoration:line-through}" +
-       
-      ".zu-settings .zu-cs-block[data-off='1']{opacity:.45;pointer-events:none}" +
       ".zu-settings .zu-layout-row:hover .zu-layout-grip{color:var(--zu-ui-c-text,var(--color-foreground,#ccc))}" +
       ".zu-settings .zu-layout-row.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.07)))}" +
+      
+
+      ".zu-settings .zu-layout-cutrow.zu-drag-over,.zu-settings .zu-layout-nativerow.zu-drag-over,.zu-settings .zu-layout-gearrow.zu-drag-over{border-color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));border-style:solid;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 8%,transparent)}" +
       ".zu-settings .zu-layout-grip{grid-column:1;grid-row:1;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#888));flex:0 0 10px;user-select:none}.zu-settings .zu-layout-grip svg{display:block;width:10px;height:16px}" +
        
       ".zu-settings .zu-layout-info{grid-column:2;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0;min-height:0;padding:0;margin:0;border-radius:0;cursor:pointer}" +
@@ -65082,8 +66028,8 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-settings .zu-layout-action:hover:not(:disabled){background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.08)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
       ".zu-settings .zu-layout-action:disabled{opacity:.35;cursor:default}" +
       ".zu-settings .zu-layout-action:focus-visible{outline:2px solid var(--zu-ui-c-focus,var(--color-input-border-focused,var(--color-brand,#57c8ff)));outline-offset:2px}" +
-      ".zu-settings .zu-layout-reset,.zu-settings .zu-csdiv-add{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));border-radius:7px;background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.05)));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:pointer}" +
-      ".zu-settings .zu-layout-reset:hover,.zu-settings .zu-csdiv-add:hover{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.09)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}.zu-settings .zu-layout-reset svg,.zu-settings .zu-csdiv-add svg{display:block;width:14px;height:14px}" +
+      ".zu-settings .zu-layout-reset{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));border-radius:7px;background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.05)));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:pointer}" +
+      ".zu-settings .zu-layout-reset:hover{background:var(--zu-ui-c-surface-hover,var(--color-hover,rgba(255,255,255,.09)));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}.zu-settings .zu-layout-reset svg{display:block;width:14px;height:14px}" +
        
       "@container zu-layout (max-width:440px){" +
       ".zu-settings .zu-layout-row{grid-template-rows:auto auto;row-gap:6px;min-height:0;padding:8px}" +
@@ -65093,6 +66039,35 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-settings .zu-layout-prio{grid-column:2;grid-row:2;justify-self:start}" +
       ".zu-settings .zu-layout-actions{grid-column:3/6;grid-row:2;justify-self:end}" +
       "}" +
+      
+
+
+      ".zu-settings .zu-layout-cutrow{display:flex;align-items:center;gap:8px;min-height:30px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 28%,transparent);border-radius:8px;background:color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 5%,transparent)}" +
+      ".zu-settings .zu-layout-cutrow .zu-layout-grip{flex:0 0 10px}" +
+      ".zu-settings .zu-layout-cutline{display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff))}" +
+      ".zu-settings .zu-layout-cutline svg{display:block;width:12px;height:12px;flex:0 0 auto}" +
+      ".zu-settings .zu-layout-cutdash{flex:1 1 auto;min-width:24px;border-top:1px dashed color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 55%,transparent)}" +
+      ".zu-settings .zu-layout-cutlabel{flex:0 0 auto;font-size:calc(var(--ui-font-size,14px) - 3px);white-space:nowrap}" +
+      ".zu-settings .zu-layout-cutrow .zu-layout-actions{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px}" +
+      ".zu-settings .zu-layout-nativerow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:10px;align-items:center;min-height:44px;padding:5px 8px;border:1px dashed color-mix(in srgb,var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14))) 90%,transparent);border-radius:8px}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-grip{grid-column:1;grid-row:1}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-info{grid-column:2;grid-row:1;cursor:grab}" +
+      ".zu-settings .zu-layout-nativerow .zu-layout-actions{grid-column:3;grid-row:1;display:inline-flex;align-items:center;gap:4px}" +
+      ".zu-settings .zu-layout-gearrow{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:10px;align-items:center;min-height:44px;padding:5px 8px;border:1px solid color-mix(in srgb,var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14))) 90%,transparent);border-radius:8px}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-grip{grid-column:1;grid-row:1}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-info{grid-column:2;grid-row:1;cursor:grab}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-fixed{grid-column:3;grid-row:1}" +
+      ".zu-settings .zu-layout-gearrow .zu-layout-actions{grid-column:4;grid-row:1;display:inline-flex;align-items:center;gap:4px}" +
+       
+      ".zu-settings .zu-layout-cutsrc{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:8px;border:1px dashed color-mix(in srgb,var(--zu-ui-c-accent,var(--color-brand,#57c8ff)) 45%,transparent);border-radius:7px;color:var(--zu-ui-c-accent,var(--color-brand,#57c8ff));font:inherit;font-size:calc(var(--ui-font-size,14px) - 2px);cursor:grab}" +
+      ".zu-settings .zu-layout-cutsrc:active{cursor:grabbing}" +
+      ".zu-settings .zu-layout-cutsrc svg{display:block;width:13px;height:13px;flex:0 0 auto}" +
+      ".zu-settings .zu-layout-cutsrc:focus-visible{outline:2px solid var(--zu-ui-c-focus,var(--color-input-border-focused,var(--color-brand,#57c8ff)));outline-offset:2px}" +
+       
+      ".zu-settings .zu-caps-vis-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}" +
+      ".zu-settings .zu-caps-vis{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.14)));background:transparent;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#a1a1a1));font:inherit;font-size:calc(var(--ui-font-size,14px) - 3px);cursor:pointer}" +
+      ".zu-settings .zu-caps-vis:hover{border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26));color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
+      ".zu-settings .zu-caps-vis-off{opacity:.45;text-decoration:line-through}" +
       
 
 
@@ -66339,8 +67314,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-arc-logempty{padding:34px 16px;text-align:center;color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-arc-logfoot{padding:10px 16px;border-top:1px solid var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.1)));font-size:var(--zu-ui-fs-xs,calc(var(--ui-font-size,14px) * .786));color:var(--zu-ui-c-text-subtle,var(--color-foreground-subtle,#8791a3))}" +
       ".zu-settings label.zu-arc-cell .zu-arc-lbl{flex:0 0 auto}" +    
-       
-      ".zu-settings label:has(> .zu-mascot-habitat-enable) em{max-width:100%}" +
       ".zu-settings .zu-settings-detail{max-width:100%}" +    
       
 
@@ -66383,6 +67356,46 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-settings .zu-settings-detail{padding:0 12px 10px}" +
       ".zu-settings .zu-settings-card>.pnote{padding:2px 12px 4px}" +
       ".zu-settings .zu-just-block .pnote{padding:2px 12px 4px}" +   
+      ".zu-settings .zu-pillpos-block .pnote{padding:2px 12px 4px}" +   
+      
+
+
+      ".zu-pillpos-slot{flex:0 1 auto;min-width:max-content;max-width:100%;display:flex;align-items:center;justify-content:flex-start}" +
+      ".zu-pillpos-slot.zu-pillpos-wrap{flex:0 0 100%;min-width:0;justify-content:center}" +
+      ".zu-pillpos-slot.zu-pillpos-alone{justify-content:center}" +   
+      
+
+
+      ".zusage-root.zu-pill.zu-pillpos-compact{padding-left:4px;padding-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main{gap:0}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.it:not(.zu-speed){padding-left:4px;padding-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.it.zu-speed{margin-right:4px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-main>.sep{margin-left:2px;margin-right:2px}" +
+      ".zusage-root.zu-pill.zu-pillpos-compact .zu-gear{padding-left:4px;padding-right:4px}" +
+      ".zu-pillpos-slot:not(:has(>.zusage-root)),.zu-pillpos-slot:has(>.zusage-root[style*=\"display: none\"]){display:none}" +
+      
+
+
+
+
+
+
+      ".zu-pillpos-grp{display:flex;align-items:center;flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;" +
+      "min-height:32px;padding:2px 6px;box-sizing:border-box;" +    
+      "background:var(--zu-pill-bg,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))));" +
+      "border-width:var(--zu-pill-border-width,1px);border-style:var(--zu-pill-border-style,solid);" +
+      "border-color:var(--zu-pill-border-color,var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent))));" +
+      "border-radius:var(--zu-pill-radius,12px)}" +
+      ".zu-pillpos-grp>.it{flex:0 0 auto;justify-content:center}" +    
+      ".zu-pillpos-grp>.it.zu-speed{box-sizing:border-box;width:6.6em;overflow:hidden}" +
+      ".zu-pillpos-grp>.it.zu-speed:not([data-zu-speed-min='1']){padding-right:0}" +
+      ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed{margin-right:7px}" +
+      ".zusage-root.zu-pill .zu-pillpos-grp>.it.zu-speed:last-child{margin-right:0}" +    
+      ".zu-pillpos-grp>.it.zu-speed[data-zu-speed-min='1']{width:2.75em}" +
+      ".zu-pillpos-grp>.sep{width:1px;height:15px;background:var(--zu-ui-c-border,var(--color-border,rgba(255,255,255,.09)));flex:0 0 auto;margin:0 3px}" +    
+      ".zu-main>.sep[data-zu-grp-cut]{display:none}" +    
+       
+      ".zu-pillpos-grp>.it[data-zu-folded='1'],.zu-pillpos-grp>.sep[data-zu-folded='1']{display:none!important}" +
       ".zu-settings .zu-settings-detail .pnote{font-size:calc(var(--ui-font-size,14px) - 2px)}" +
       
 
@@ -67372,31 +68385,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       
 
 
-
-
-      ".zusage-root.zu-caps{position:static;display:flex;width:max-content;max-width:100%;min-width:0;background:none;border:0;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:auto;gap:8px}" +
-      ".zusage-root.zu-caps .zu-main{justify-content:flex-start;flex:0 1 auto;overflow-x:auto;gap:8px}" +
-      ".zusage-root.zu-caps .zu-main>:first-child{margin-left:0}" +
-      ".zusage-root.zu-caps .sep{display:none!important}" +
-      ".zusage-root.zu-caps .zu-main>.it{display:inline-flex;align-items:center;min-width:min-content;max-width:256px;height:32px;padding:0 10px 0 8px;border-radius:9999px;border:0.5px solid var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent)));background:var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e)));background-clip:border-box;box-shadow:var(--shadow-composer-soft,none);gap:6px;font-size:var(--ui-font-size,14px);color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zusage-root.zu-caps .zu-main>.it:hover,.zusage-root.zu-caps .zu-main>.it:focus-visible,.zusage-root.zu-caps .zu-main>.it[aria-expanded='true']{background:color-mix(in srgb,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))) 50%,transparent);border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26))}" +
-      ".zusage-root.zu-caps .zu-main>.it .v{overflow:hidden;text-overflow:ellipsis}" +
-      ".zusage-root.zu-caps .zu-main>.it .dim{font-size:calc(var(--ui-font-size,14px) - 2px);font-variant-numeric:tabular-nums;flex:0 0 auto}" +
-      ".zusage-root.zu-caps .zu-main>.it .ico{width:16px;height:16px}" +
-      
-
-
-      ".zusage-root.zu-caps .zu-main>.it.zu-speed{justify-content:center}" +
-      ".zusage-root.zu-caps .zu-main>.it.zu-speed:not([data-zu-speed-min='1']){padding-left:8px;padding-right:10px}" +
-      ".zusage-root.zu-caps .zu-more,.zusage-root.zu-caps .zu-gear{height:32px;min-width:32px;padding:0 10px 0 8px;border-radius:9999px;border:0.5px solid var(--zu-ui-c-input-border,var(--color-input-border,var(--color-border,transparent)));background:var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e)));box-shadow:var(--shadow-composer-soft,none);gap:6px;font-size:var(--ui-font-size,14px);color:var(--zu-ui-c-text,var(--color-foreground,#fff))}" +
-      ".zusage-root.zu-caps .zu-more:hover,.zusage-root.zu-caps .zu-more[aria-expanded='true'],.zusage-root.zu-caps .zu-gear:hover{background:color-mix(in srgb,var(--zu-ui-c-input,var(--color-input,var(--color-background,#13161e))) 50%,transparent);border-color:var(--zu-ui-c-border-hover,var(--color-border-hover,#ffffff26))}" +
-      
-
-
-      ".zusage-root.zu-caps .zu-gear{padding:0 9px}" +
-      
-
-
       "@media (prefers-reduced-motion:reduce){.exc,.dot,.zu-compact-dlg,.zu-compact-card{animation:none}" +
       ".it,.btn,.ttab,.panel label,.zu-compact-btn{transition:none}.zu-ext-ctx-btn,.zu-ext-ctx-btn + .zu-compact-btn{transition:none}}";
 
@@ -67618,8 +68606,15 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         ["zhipu-intl", "Z.ai (GLM)", "https://api.z.ai/api/coding/paas/v4", "openai-chat-completions"]] }
     ];
 
+    
+
+
+
+
+
+
+
     function barOrderSettingsHtml() {
-      var ico = typeof zuIcon === "function" ? zuIcon : function () { return ""; };   
       
 
       var descs = {
@@ -67642,59 +68637,92 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
           sub: '<circle cx="5" cy="5" r="3"/><circle cx="19" cy="8" r="3"/><circle cx="5" cy="19" r="3"/><path d="M5 8v8m0-4h9a5 5 0 0 0 5-1"/>',
           sysmon: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M9 21h6m-3-4v4"/>'   
         };
-      var result = '<div class="zu-layout-card">' +
-        '<div class="zu-layout-head"><strong>' + L("状态栏项目排序与优先级", "Item order & priority") + '</strong>' +
-        '<span class="zu-layout-head-actions">' +
-        '<button type="button" class="zu-csdiv-add" data-zu-csdiv-add="1" title="' + L("在最后一个格后加一条胶囊分界线（仅并入状态胶囊行时显示；最多 4 条，行内可再移）", "Adds a capsule divider after the last item (shown when merged into the status capsule row; up to 4, movable afterwards)") + '">' + ico("scissors", 12) + ' ' + L("胶囊分界", "Divider") + '</button>' +
-        '<button type="button" class="zu-layout-reset" title="' + L("仅还原显示顺序与优先级，不影响显示开关等其它设置", "Restores item order and priority only; display toggles are not touched") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>' + L("重置", "Reset") + '</button></span></div>' +
-        '<div class="zu-layout-note">' + L("拖拽排序；空间不足时优先折叠低优先级项目，仍可通过「···」查看；也可用 ↑↓ 键盘排序。「ZCode 原生胶囊」行是分界锚：它上面的格排系统胶囊之前、下面的排之后；「✂」行在胶囊之间加一条弱分界线。", "Drag to reorder; when space runs short, lower-priority items fold first and stay reachable under More. Arrow buttons sort with the keyboard too. The \"ZCode native capsules\" row is the boundary anchor: items above it render before the system capsules, items below after. A \"✂\" row adds a weak divider between capsules.") + '</div>' +
-        '<div class="zu-layout-list" role="list">';
+       
       var order = Array.isArray(state.barOrder) ? state.barOrder : Object.keys(ZU_BAR_TITLES);
       var priorities = state.barPriority || {};
+      var seq = zuPillSplitSequence(order, state.pillSplit);
+      var showKeys = state.show || {};
+      function sysmonVisible(key) { return key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus"); }
+      var visible = seq.filter(function (r) { return r.t !== "item" || sysmonVisible(r.key); });
+      
+
+      var sigRows = visible.map(function (r) {
+        return r.t === "item" ? r.key : (r.t === "cut" ? "cut:" + (r.after || "") : r.t === "gear" ? "gear" : "native");
+      }).join("|");
+      var cardSig = JSON.stringify(priorities) + "|" + sigRows;
+      var gripSvg = '<span class="zu-layout-grip" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">' +
+          '<circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/>' +
+          '<circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/>' +
+          '<circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></span>';
+      var shiftSvg = function (dir, label, disabled) {
+        return '<button type="button" class="zu-layout-action" data-zu-shift="' + dir + '" aria-label="' + label + '"' + (disabled ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          (dir < 0 ? '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>' : '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>') + '</svg></button>';
+      };
       
 
 
-      var csNativeAfter = state.csNativeAfter || "__end__";
-      var csDivs = Array.isArray(state.csDivs) ? state.csDivs : [];
-      function zuMarkActions(upAttr, downAttr, delAttr) {
-        return '<span class="zu-layout-actions">' +
-          '<button type="button" class="zu-layout-action" ' + upAttr + ' aria-label="' + L("上移", "Move up") + '">' + ico("up", 12) + '</button>' +
-          '<button type="button" class="zu-layout-action" ' + downAttr + ' aria-label="' + L("下移", "Move down") + '">' + ico("down", 12) + '</button>' +
-          (delAttr ? '<button type="button" class="zu-layout-action" ' + delAttr + ' aria-label="' + L("删除胶囊分界", "Remove divider") + '">' + ico("x", 12) + '</button>' : '') +
-          '</span>';
-      }
-      function nativeMarkHtml() {
-        function visChip(type, label) {
-          var hidden = (state.csNativeHide || []).indexOf(type) >= 0;
-          return '<button type="button" class="zu-caps-vis' + (hidden ? " zu-caps-vis-off" : "") + '" data-zu-caps-vis="' + type + '" aria-pressed="' + (hidden ? "false" : "true") + '" title="' + (hidden ? L("点按显示", "Click to show") : L("点按隐藏", "Click to hide")) + '">' + label + '</button>';
+      var shiftDead = function (si, dir) {
+        var to = si + dir;
+        if (to < 0 || to >= visible.length) return true;
+        if (typeof zuLayoutMoveSeq !== "function") return false;
+        try { return !zuLayoutMoveSeq(visible, si, to); } catch (eSD) { return false; }
+      };
+       
+      var nativeVisHtml = function () {
+        var hide = state.nativeHide || [];
+        function chip(type, zh, en) {
+          var off = hide.indexOf(type) >= 0;
+          return '<button type="button" class="zu-caps-vis' + (off ? ' zu-caps-vis-off' : '') + '" data-zu-native-vis="' + type + '" aria-pressed="' + (off ? 'false' : 'true') + '" title="' + (off ? L('点按显示', 'Click to show') : L('点按隐藏', 'Click to hide')) + '">' + L(zh, en) + '</button>';
         }
-        return '<div class="zu-layout-row zu-layout-mark" role="listitem">' +
-          '<span class="zu-layout-grip" aria-hidden="true">' + ico("scissors", 13) + '</span>' +
-          '<div class="zu-layout-info"><span class="zu-layout-ico" aria-hidden="true">' + ico("capsules", 16) + '</span>' +
-          '<span class="zu-layout-name"><b>' + L("ZCode 原生胶囊", "ZCode native capsules") + '</b><small>' + L("点下面的类型可隐藏 / 显示对应的系统胶囊；上面的格排它之前，下面的格排它之后", "Click a type below to hide / show that system capsule; items above render before it, items below after") + '</small>' +
-          '<span class="zu-caps-vis-row">' +
-          visChip("goal", L("目标", "Goal")) +
-          visChip("todo", L("待办", "Todos")) +
-          visChip("git", L("文件变更", "Changes")) +
-          visChip("activity", L("活动历史", "Activity")) +
-          '</span></span></div>' +
-          '<span></span><span></span>' +
-          zuMarkActions('data-zu-cs-shift="native" data-zu-cs-dir="-1"', 'data-zu-cs-shift="native" data-zu-cs-dir="1"', null) +
-          '</div>';
-      }
-      function divMarkHtml(key) {
-        return '<div class="zu-layout-row zu-layout-mark" role="listitem">' +
-          '<span class="zu-layout-grip" aria-hidden="true">' + ico("scissors", 13) + '</span>' +
-          '<div class="zu-layout-info"><span class="zu-layout-ico" aria-hidden="true">' + ico("dividerLine", 16) + '</span>' +
-          '<span class="zu-layout-name"><b>' + L("胶囊分界", "Capsule divider") + '</b><small>' + L("在这里画一条弱分界线，把前后的胶囊群分开", "Draws a weak divider line separating the capsule groups here") + '</small></span></div>' +
-          '<span></span><span></span>' +
-          zuMarkActions('data-zu-cs-shift="div" data-zu-cs-dir="-1" data-zu-cs-key="' + key + '"', 'data-zu-cs-shift="div" data-zu-cs-dir="1" data-zu-cs-key="' + key + '"', 'data-zu-csdiv-del="' + key + '"') +
-          '</div>';
-      }
-      if (csNativeAfter === "__start__") result += nativeMarkHtml();
-      var nativeRendered = csNativeAfter === "__start__";
-      order.forEach(function (key, i) {
-        if (key === "sysmon" && typeof supportsFeature === "function" && !supportsFeature("systemStatus")) return;
+        return chip('goal', '目标', 'Goal') + chip('todo', '待办', 'Todos') + chip('git', '文件变更', 'Changes') + chip('activity', '活动历史', 'Activity');
+      };
+      var result = '<div class="zu-layout-card" data-zu-sig="' + cardSig.replace(/"/g, "&quot;") + '">' +
+        '<div class="zu-layout-head"><strong>' + L("状态栏项目排序与优先级", "Item order & priority") + '</strong>' +
+        '<span class="zu-layout-cutsrc" draggable="true" data-zu-seq-id="newcut" title="' + L("拖到两行之间，在那里切开胶囊", "Drag between two rows to split a capsule there") + '">' + zuIcon("scissors", 13) + '<span>' + L("胶囊分界", "Capsule boundary") + '</span></span>' +
+        '<button type="button" class="zu-layout-reset" title="' + L("还原显示顺序、优先级与胶囊布局，不影响显示开关等其它设置", "Restores item order, priority and capsule layout; display toggles are not touched") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>' + L("重置", "Reset") + '</button></div>' +
+        '<div class="zu-layout-note">' + L("拖拽排序；把剪刀行拖到两行之间即可把状态条项目拆成多个胶囊；拖动「ZCode 原生胶囊」行决定你的胶囊排在它之前还是之后；空间不足时优先折叠低优先级项目，仍可通过「···」查看；也可用 ↑↓ 键盘排序。", "Drag to reorder. Drag the scissors row between two rows to split the status bar into capsules. Drag the ZCode native capsules row to decide whether your capsules go before or after it. When space runs short, lower-priority items fold first and stay reachable under More. Arrow buttons sort with the keyboard too.") + '</div>' +
+        '<div class="zu-layout-list" role="list">';
+      visible.forEach(function (row, si) {
+        if (row.t === "cut") {
+          result += '<div class="zu-layout-cutrow" role="listitem" draggable="true" data-zu-cut-after="' + (row.after || "") + '" data-zu-seq-id="cut:' + (row.after || "") + '">' +
+            gripSvg +
+            '<span class="zu-layout-cutline">' + zuIcon("scissors", 12) +
+            '<span class="zu-layout-cutdash" aria-hidden="true"></span>' +
+            '<span class="zu-layout-cutlabel">' + L("胶囊分界", "Capsule boundary") + '</span></span>' +
+            '<span class="zu-layout-actions">' +
+            '<button type="button" class="zu-layout-action" data-zu-cut-del="1" aria-label="' + L("删除这条胶囊分界", "Remove this capsule boundary") + '" title="' + L("删除分界（两侧胶囊并回一个）", "Remove the boundary (the two capsules merge back into one)") + '">' + zuIcon("x", 12) + '</button>' +
+            shiftSvg(-1, L("上移胶囊分界", "Move the boundary up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移胶囊分界", "Move the boundary down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        if (row.t === "native") {
+          result += '<div class="zu-layout-nativerow" role="listitem" draggable="true" data-zu-native="1" data-zu-seq-id="native">' +
+            gripSvg +
+            '<div class="zu-layout-info" title="' + L("ZCode 原生状态胶囊：已完成、文件变更、活动历史。拖动这一行，决定你的胶囊排在它们之前还是之后。", "ZCode's native status capsules: Completed, Files changed, Activity history. Drag this row to decide whether your capsules go before or after them.") + '">' +
+            '<span class="zu-layout-ico" aria-hidden="true">' + zuIcon("blocks", 16) + '</span>' +
+            '<span class="zu-layout-name"><b>' + L("ZCode 原生胶囊", "ZCode native capsules") + '</b><small>' + L("已完成 / 文件变更 / 活动历史——拖动本行决定胶囊排它之前还是之后；点下面的类型可隐藏 / 显示对应的系统胶囊", "Completed / Files changed / Activity history — drag this row to place capsules before or after it; click a type below to hide / show that system capsule") + '</small>' +
+            '<span class="zu-caps-vis-row">' + nativeVisHtml() + '</span></span></div>' +
+            '<span class="zu-layout-actions">' +
+            shiftSvg(-1, L("上移原生胶囊行", "Move the native capsules row up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移原生胶囊行", "Move the native capsules row down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        if (row.t === "gear") {
+          result += '<div class="zu-layout-gearrow" role="listitem" draggable="true" data-zu-seq-id="gear">' +
+            gripSvg +
+            '<div class="zu-layout-info" title="' + L("状态条的 ⚙ 设置按钮。拖动这一行，决定它紧跟在哪个胶囊后面。", "The status bar's gear (settings) button. Drag this row to decide which capsule it follows.") + '">' +
+            '<span class="zu-layout-ico" aria-hidden="true">' + zuIcon("settings", 16) + '</span>' +
+            '<span class="zu-layout-name"><b>' + L("设置按钮", "Settings button") + '</b><small>' + L("状态条的 ⚙——拖动本行决定它紧跟哪个胶囊", "The status bar's gear — drag this row to choose the capsule it follows") + '</small></span></div>' +
+            '<span class="zu-layout-fixed" title="' + L("永远显示：⚙ 是设置入口，不参与折叠", "Always shown: the gear is the settings entry and never folds") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>' + L("固定", "Fixed") + '</span>' +
+            '<span class="zu-layout-actions">' +
+            shiftSvg(-1, L("上移设置按钮行", "Move the settings button row up"), shiftDead(si, -1)) +
+            shiftSvg(1, L("下移设置按钮行", "Move the settings button row down"), shiftDead(si, 1)) +
+            '</span></div>';
+          return;
+        }
+        var key = row.key;
         var t = ZU_BAR_TITLES[key] || [key, key];
         var title = L(t[0], t[1]);
         var d = descs[key] || ["", ""];
@@ -67702,11 +68730,8 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         
 
 
-        result += '<div class="zu-layout-row" role="listitem" draggable="true" data-zu-layout-key="' + key + '">' +
-          '<span class="zu-layout-grip" aria-hidden="true"><svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">' +
-          '<circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/>' +
-          '<circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/>' +
-          '<circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg></span>' +
+        result += '<div class="zu-layout-row" role="listitem" draggable="true" data-zu-layout-key="' + key + '" data-zu-seq-id="' + key + '">' +
+          gripSvg +
           (key === "speed"
             ? '<div class="zu-layout-info" title="' + title + L("：", ": ") + L(d[0], d[1]) + '">'
             : '<label class="zu-layout-info" for="zu-show-' + slot + '-' + key + '" title="' + title + L("：", ": ") + L(d[0], d[1]) + '">') +
@@ -67714,7 +68739,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
           '<span class="zu-layout-name"><b>' + title + '</b><small>' + L(d[0], d[1]) + '</small></span></' + (key === "speed" ? "div" : "label") + '>' +
           (key === "speed"
             ? '<span class="zu-layout-fixed" title="' + L("始终显示：有有效速度数据即保留，空间不足时最后折叠", "Always shown: kept whenever a live speed sample exists; folded last when space runs out") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/></svg>' + L("固定", "Fixed") + '</span>'
-            : '<input type="checkbox" id="zu-show-' + slot + '-' + key + '" class="zu-layout-vis" data-k="' + key + '"' + (state.show[key] ? ' checked' : '') + ' aria-label="' + title + '">') +
+            : '<input type="checkbox" id="zu-show-' + slot + '-' + key + '" class="zu-layout-vis" data-k="' + key + '"' + (showKeys[key] ? ' checked' : '') + ' aria-label="' + title + '">') +
           '<span class="zu-layout-prio" role="radiogroup" data-zu-priority="' + key + '" aria-label="' + title + L(" 优先级", " priority") + '">' +
           [["high", L("高", "High")], ["normal", L("普通", "Normal")], ["low", L("低", "Low")]].map(function (opt) {
             return '<label><input type="radio" name="zu-prio-' + slot + '-' + key + '" value="' + opt[0] + '"' +
@@ -67722,15 +68747,11 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
               '><span>' + opt[1] + '</span></label>';
           }).join("") + '</span>' +
           '<span class="zu-layout-actions">' +
-          '<button type="button" class="zu-layout-action" data-zu-shift="-1" aria-label="' +
-          L("上移 ", "Move up ") + title + '"' + (i === 0 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>' +
-          '<button type="button" class="zu-layout-action" data-zu-shift="1" aria-label="' +
-          L("下移 ", "Move down ") + title + '"' + (i === order.length - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></button></span>' +
+          shiftSvg(-1, L("上移 ", "Move up ") + title, shiftDead(si, -1)) +
+          shiftSvg(1, L("下移 ", "Move down ") + title, shiftDead(si, 1)) +
+          '</span>' +
           '</div>';
-        if (key === csNativeAfter) { result += nativeMarkHtml(); nativeRendered = true; }
-        if (csDivs.indexOf(key) >= 0) result += divMarkHtml(key);
       });
-      if (!nativeRendered) result += nativeMarkHtml();   
       return result + '</div></div>';
     }
     
@@ -67814,27 +68835,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         "</div>";
     }
      
-    
-
-    function zuCsRadioHtml(group, val, zh, en) {
-      var cur = group === "layout" ? state.csLayout : group === "divider" ? state.csDivider : state.csPillMode;
-      return '<label><input type="radio" class="zu-cs-choice" name="zu-cs-' + group + '-' + slot + '" data-cs="' + group + '" value="' + val + '"' + (cur === val ? " checked" : "") + '><span>' + L(zh, en) + '</span></label>';
-    }
-    function zuCsPrefsHtml() {
-      return '<div class="zu-cs-block">' +
-      '<div class="zu-theme-title">' + L("输入框药丸布局", "Composer pill layout") + '</div>' +
-      '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("布局模式", "Layout mode") + '">' +
-      zuCsRadioHtml("layout", "auto", "并入状态胶囊行", "Status capsules") +
-      zuCsRadioHtml("layout", "standalone", "保持独立状态行", "Standalone row") + '</div>' +
-      settingRow('<input type="checkbox" class="zu-cs-merge">', L("合并速度状态", "Merge speed capsule"), L("并入状态胶囊行时，把「生成速度」与它后面的一格合在同一枚胶囊里，中间以细线分隔；后面那格被折叠时不合并。仅并入状态胶囊行生效。", "When merged into the status capsule row, \"Generation speed\" shares one capsule with the cell right after it, separated by a hairline; no merge while that cell is folded. Applies to the status-capsule-row form only.")) +
-      '<div class="pnote">' + L("仅药丸样式生效（上方「状态条样式」选「药丸」时可选）。默认「并入状态胶囊行」：整条胶囊以独立胶囊形态并入输入卡顶部的原生状态胶囊行（与目标/待办/git 等系统胶囊肩并肩，插件簇在左、弱分界线隔开），空间不足自动让位、按优先级折叠；宿主没有胶囊行时在输入框上方自建一条同款式胶囊行（观感同并入，宿主行出现即自动并回），找不到输入卡结构时才回退悬浮胶囊。胶囊群分界与显隐在下方「状态栏项目排序与优先级」卡里调。", "Pill style only (selectable when \"Status bar style\" above is set to \"Pill\"). \"Status capsules\" (default): the pill merges as individual capsules into the host's native composer status row (shoulder to shoulder with goal/todos/git system capsules; plugin capsules on the left, weak divider in between), yielding and folding by priority as space runs out; when the host has no status row the plugin renders its own identical row above the input box (same look as merging; it merges back automatically once the host row appears), falling back to the floating pill only when no input card structure can be found. Capsule-group dividers and per-capsule visibility live in the item order card below.") + '</div></div>';
-    }
-     
-    function zuCsBlockSync() {
-      var block = panel.querySelector(".zu-cs-block");
-       
-      if (block && typeof block.setAttribute === "function") block.setAttribute("data-off", state.theme === "pill" ? "0" : "1");
-    }
     function buildPanel() {
       var oldBody = panel.querySelector(".zu-settings-body");
       var scrollTop = oldBody ? oldBody.scrollTop : 0;
@@ -67862,7 +68862,13 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="start"' + (state.barJust === "start" ? " checked" : "") + '><span>' + L("居左对齐", "Align left") + '</span></label>' +
       '<label><input type="radio" class="zu-just-choice" name="zu-just-' + slot + '" value="end"' + (state.barJust === "end" ? " checked" : "") + '><span>' + L("居右对齐", "Align right") + '</span></label></div>' +
       '<div class="pnote">' + L("仅默认样式生效：均分为格铺满整条，居左/居右时格靠一侧聚拢，⚙ 齿轮仍在最右。", "Applies to the Default style only: space between spreads the cells across the bar; left/right packs them to one side — the gear stays at the far right.") + '</div></div>' +
-      zuCsPrefsHtml() +
+       
+      '<div class="zu-pillpos-block"' + (state.theme === "pill" ? '' : ' style="display:none"') + '>' +
+      '<div class="zu-theme-title">' + L("药丸位置", "Pill position") + '</div>' +
+      '<div class="zu-theme-options" role="radiogroup" aria-label="' + L("药丸位置", "Pill position") + '">' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="above"' + (state.pillPos !== "below" ? " checked" : "") + '><span>' + L("并入原生状态胶囊行（默认）", "In the native capsule row (default)") + '</span></label>' +
+      '<label><input type="radio" class="zu-pillpos-choice" name="zu-pillpos-' + slot + '" value="below"' + (state.pillPos === "below" ? " checked" : "") + '><span>' + L("输入框下方", "Below the composer") + '</span></label></div>' +
+      '<div class="pnote">' + L("仅药丸样式生效，缺省就并入：并入＝挂到 ZCode 原生状态胶囊行（目标 / 待办 / 文件变更 / 活动历史）上（可拆多胶囊、经下方排序卡的剪刀分界与原生胶囊行自由排布）；一行放不下时先收紧间距，还放不下才折成两行（胶囊一行、药丸一行），主区恢复后自动回到一行；状态行不可用时自动回到下方，恢复后自动回挂。", "Pill style only, merged by default: merged means the pill sits in ZCode's native status capsule row (Goal / Todos / Changes / Activity) — the items can split into capsules arranged freely via the scissors boundaries and the native capsules row in the order card below; when the line is too narrow the spacing tightens first and only then does it fold onto two lines (capsules on one line, the pill on the next), returning to one line once the main area is back; if the status row is unavailable it falls back to below and re-attaches once it is back.") + '</div></div>' +
       barOrderSettingsHtml() +
       ((typeof supportsFeature !== "function" || supportsFeature("systemStatus")) ? sysmonSettingsHtml() : "") +
       settingRow('<input type="checkbox" data-k="subRate">', L("子代理行内速率", "Sub-agent row rate"), L("在会话流的 Agent 工具行内实时显示各子代理 tok/s（运行期估算，完成后切换为真实平均速率；悬停看明细）。默认开启。", "Shows each sub-agent's live tok/s inside its Agent tool row (running estimate, actual average after completion; hover for details). On by default.")) +
@@ -67884,7 +68890,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       (typeof mobileMode !== "undefined" && mobileMode ? "" :
         settingRow('<input type="checkbox" class="zu-heal-second-jump">', L("更新后自动重启以装载状态栏", "Auto-restart once after updates to load the status bar"), L("ZCode 更新自动重启后，状态栏有时要再启动一次才出现。开启后，插件会等会话静默约 5 分钟后温和地自动重启一次 ZCode 补上（会提前弹通知）。默认关闭；关闭时更新后需手动再启动一次 ZCode。", "Sometimes the status bar needs one more launch after a ZCode update. When enabled, the plugin gently restarts ZCode once after your sessions have been quiet for about five minutes to bring it back (with a notification first). Off by default; when off, start ZCode once more manually after an update.")) +
         '<div class="pnote zu-heal-second-jump-status" role="status" aria-live="polite"></div>') +
-      settingRow('<input type="checkbox" class="zu-cost-enable">', L("预估费用", "Estimated cost"), L("悬停本轮/会话累计/项目累计/今日合计时显示按 models.dev 官方模型价格估算的费用（USD×汇率折 ¥；无汇率时显示 $ 原值；模型匹配不到价格按默认均价估算）。启动后每 12 小时静默同步一次价表与汇率，只下载不上传，可在配置文件关闭。默认开启。", "Shows estimated cost when hovering the stat cells, priced at official models.dev rates (USD × exchange rate as ¥; falls back to $ without a rate; unmatched models use a default average). The price table and FX rate sync silently every 12h after startup — download only, nothing uploaded; can be disabled in the config file. On by default.")) +
+      settingRow('<input type="checkbox" class="zu-cost-enable">', L("预估费用", "Estimated cost"), L("悬停本轮/会话累计/项目累计/今日合计时显示按 models.dev 官方模型价格估算的费用（USD×汇率折 ¥；无汇率时显示 $ 原值；模型匹配不到价格按默认均价估算）。clean 分叉联网同步缺省关：离线用内置价表，config pricing.fetch:true 才开启每 12 小时静默同步（只下载不上传）。费用显示本身默认开启。", "Shows estimated cost when hovering the stat cells, priced at official models.dev rates (USD × exchange rate as ¥; falls back to $ without a rate; unmatched models use a default average). In the clean fork the network sync is off by default: it uses the built-in price table offline; set pricing.fetch:true in the config to enable the silent 12h sync (download only, nothing uploaded). The cost display itself is on by default.")) +
       
 
       settingRow('<input type="checkbox" class="zu-tip-click">', L("点击激活悬浮窗口", "Click to open popups"), L("开启后状态条统计卡与子代理面板改为点击才打开（再点同一格、按 Escape、点击空白处或移出条面收起）；关闭时按下方「悬停显示延迟」悬停显示。键盘 Tab 聚焦两种模式下都即时打开。默认关闭。", "On: bar stat cards and the sub-agent panel open on click only (click the same cell again, press Escape, click blank space or move off the bar to close); off: they show on hover after the delay set below. Keyboard Tab focus opens immediately in both modes. Off by default.")) +
@@ -67892,7 +68898,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       
 
       (zuFeatOn("autoCompactThreshold") ?
-      settingRow('<input type="checkbox" class="zu-ac-enable">', L("自动压缩上下文阈值注入", "Auto-compact context threshold injection"), L("给客户端引擎打补丁，把「到达阈值自动压缩上下文」的触发点改为可配置（引擎内置约在窗口 83% 处）。默认开启；补丁按引擎版本白名单注入，不支持的版本自动跳过并提示，关闭开关即还原引擎。开关对新会话生效；下方数值改完即生效（留空=跟随引擎默认）。只影响桌面客户端内置引擎，终端 CLI 不受影响。", "Patches the client engine so the auto-compact trigger point becomes configurable (the built-in engine fires around 83% of the window). On by default; patching is allow-listed per engine build, unsupported builds are skipped with a notice, and turning the switch off restores the engine. New sessions pick up the patch; the value below applies immediately (leave empty to follow the engine default). Only the desktop client's built-in engine is affected; the terminal CLI is not.")) +
+      settingRow('<input type="checkbox" class="zu-ac-enable">', L("自动压缩上下文阈值注入", "Auto-compact context threshold injection"), L("给客户端引擎打补丁，把「到达阈值自动压缩上下文」的触发点改为可配置（引擎内置约在窗口 83% 处）。clean 分叉默认关闭：勾选本开关或 config auto_compact_patch:true 才打补丁；补丁按引擎版本白名单注入，不支持的版本自动跳过并提示，关闭开关即还原引擎。开关对新会话生效；下方数值改完即生效（留空=跟随引擎默认）。只影响桌面客户端内置引擎，终端 CLI 不受影响。", "Patches the client engine so the auto-compact trigger point becomes configurable (the built-in engine fires around 83% of the window). Off by default in the clean fork: enable via this switch or config auto_compact_patch:true; patching is allow-listed per engine build, unsupported builds are skipped with a notice, and turning the switch off restores the engine. New sessions pick up the patch; the value below applies immediately (leave empty to follow the engine default). Only the desktop client's built-in engine is affected; the terminal CLI is not.")) +
       settingRow('<span class="zu-ac-pair"><select class="zu-ac-mode" aria-label="' + L("阈值模式", "Threshold mode") + '"><option value="percent">' + L("百分比（%）", "Percent (%)") + '</option><option value="tokens">' + L("Token 数", "Tokens") + '</option></select><input type="text" class="zu-ac-value" inputmode="numeric" aria-label="' + L("压缩上下文阈值数值", "Context compaction threshold value") + '" placeholder="' + L("留空=跟随引擎默认", "Empty = engine default") + '"></span>', L("压缩上下文阈值", "Context compaction threshold"), L("百分比取 30-99（占总窗口）；Token 数取 ≥100k，支持 k/M 后缀（如 300k=300,000 token，窗口更小的模型不会提前压缩）；留空=跟随引擎默认。任何形式都会被钳到不早于有效窗口的 1%，避免连环压缩。切换模式按当前会话窗口自动换算（未知按 100 万）。", "Percent: 30-99 of the full window. Tokens: at least 100k, k/M suffix allowed (e.g. 300k = 300,000 tokens; models with smaller windows won't compact early). Empty = engine default. Any form is clamped to no earlier than 1% of the effective window to prevent compaction loops. Switching modes converts the value using the current session window (1,000,000 if unknown).")) +
       '<div class="zu-ac-status" role="status"></div>' : "") +
        
@@ -67966,6 +68972,10 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       '<button type="button" class="zu-mascot-preset-btn" data-mpreset="off" aria-pressed="true">' + L("全员休息", "All Off") + '</button>' +
       '</div></div></div>' +
       '<div class="zu-pet3-pane" data-pane="preview" id="zu-pet3-pane-preview" hidden>' +
+      '</div>' +
+      
+
+
       '<div class="zu-settings-card">' +
       '<div class="zu-layout-head"><strong>' + L("动画预览", "Animation preview") + '</strong></div>' +
       '<div class="pnote">' + L("点击姿态按钮预览当前配置的状态动画；可轻戳左右、4 连击挠痒痒（6 连击生气）、拖拽叠 5 层塔（≥3 层触发 Gemini 猫彩虹极光；4 连击 GLM 小智代码星光）。专属按钮只展示对应宠物效果。", "Click a pose to preview it; poke left/right, 4-click to tickle (6-click angry), drag to stack up to 5 tiers (3+ triggers the Gemini aura; 4 clicks give GLM its code sparkles). Exclusive buttons show that pet only.") + '</div>' +
@@ -68030,7 +69040,8 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       '</div></div></div>' +
       '<div class="zu-pet3-pane zu-pet3-paneset" data-pane="settings" id="zu-pet3-pane-settings" hidden>' +
       (typeof zuPetCenterSettingsHtml === "function" ? zuPetCenterSettingsHtml() : "") +
-      '</div></div></section>' +
+       
+      '</div></section>' +
       '<section class="zu-settings-section" data-sec="enhance-provider"' + secHiddenAttr("enhance-provider") + '><div class="cap">' + L("提示词增强", "Prompt enhancement") + '</div>' +
       '<div class="zu-settings-card">' +
       settingRow('<input type="checkbox" class="zu-enhance-toggle">', L("增强提示词按钮", "Prompt enhance button"), typeof mobileMode !== "undefined" && mobileMode
@@ -68038,7 +69049,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         : L("默认开启。关闭后隐藏输入框工具栏的增强按钮，并禁用新测试。", "On by default. Turning it off hides the composer button and prevents new tests.")) +
       settingRow('<input type="checkbox" class="zu-suggest-enable">', L("建议下一条提示词", "Suggest next prompt"), typeof mobileMode !== "undefined" && mobileMode
         ? L("请在桌面端修改此开关。", "Change this switch on the desktop.")
-        : L("AI 回复完成且输入框为空时，自动在输入框内以幽灵文本预测下一条提示词（按 Tab 填入，Esc 隐藏）。复用下方增强模型配置。打开即授权把当前会话最近几轮正文发给增强供应商（与手动点增强按钮不同），关闭即撤销。", "When the AI finishes replying and the input box is empty, predicts your next prompt as ghost text inside the composer (Tab to accept, Esc to dismiss). Reuses the enhance model settings below. Turning it on authorizes sending the last few turns of this conversation to the enhance provider (different from clicking the enhance button); turning it off revokes that.")) +
+        : L("AI 回复完成且输入框为空时，自动在输入框内以幽灵文本预测下一条提示词（按 Tab 填入，Esc 隐藏）。复用下方增强模型配置。clean 分叉默认关闭：开启后每次回答完成都会把当前会话最近几轮正文发给增强供应商（与手动点增强按钮不同；联网、消耗额度），勾选本开关才启用并授权，关闭即撤销。", "When the AI finishes replying and the input box is empty, predicts your next prompt as ghost text inside the composer (Tab to accept, Esc to dismiss). Reuses the enhance model settings below. Off by default in the clean fork: when on, every finished answer sends the last few turns of this conversation to the enhance provider (different from clicking the enhance button; uses the network and quota); tick this switch to enable and authorize, and turn it off to revoke.")) +
       '</div>' +
       
 
@@ -68152,7 +69163,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       (zuSectionVisible("market") && typeof zuMktSettingsHtml === "function" ? zuMktSettingsHtml() : "") +
       '</section>' +
       '<section class="zu-settings-section" data-sec="update"' + secHiddenAttr("update") + '><div class="cap">' + L("插件更新", "Plugin updates") + '</div><div class="zu-settings-card">' +
-      settingRow('<input type="checkbox" class="zu-auto-update">', L("自动更新", "Automatic updates"), L("每 1 小时检查并安装新版，默认开启", "Check and install every hour; on by default")) +
+      settingRow('<input type="checkbox" class="zu-auto-update">', L("自动更新", "Automatic updates"), L("每 1 小时检查并安装新版，clean 分叉默认关闭（勾选后生效）", "Check and install every hour; off by default in the clean fork")) +
       settingRow('<input type="checkbox" class="zu-restart-notice">', L("更新后在状态条显示红点提醒", "Show a status bar badge after updates"), L("插件的更新包含需重启 ZCode 的文件时，状态条 ⚙ 与左侧「插件更新」项显示红点，点进「插件更新」分区后消失；关闭后不再显示。更新成功且无需重启（已自动热重载）不显示红点。", "When an update includes files that need a ZCode restart, the status bar gear and the Plugin updates entry show a red dot until you open that section; turn off to hide. No dot when an update finished without a restart (hot-reloaded automatically).")) +
       '<div class="pnote">' + L("更新器变更需完全退出并重开 ZCode 后生效；客户端关闭期间不检查。", "Updater changes take effect after fully quitting and reopening ZCode; no checks run while the app is closed.") + '</div>' +
       '<div class="zu-settings-detail"><div class="zu-upd-banner" hidden></div><div class="zu-update-actions"><button type="button" data-update="check">' + L("检查更新", "Check for updates") + '</button><button type="button" data-update="update">' + L("立即更新", "Update now") + '</button><button type="button" data-update="relaunch">' + L("重启 ZCode", "Restart ZCode") + '</button></div>' +
@@ -68189,7 +69200,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         settingRow('<input type="checkbox" class="zu-mobile-relay">', L("推送状态栏数据到远控页", "Push status bar data to Remote Control"), L("默认关闭。仅控制插件统计推送，不影响宿主远控；安装下方脚本后仍需在此开启。", "Off by default. Controls only the plugin's statistics push; the host's remote control is unaffected. Installing the script below does not enable this switch.")) +
         '<div class="pnote zu-mobile-relay-status" role="status" aria-live="polite"></div>' : "") +
       (zuFeatOn("mobileScriptLink") ?
-        '<label><span>' + L("正式版脚本链接", "Regular userscript URL") + '</span><input type="url" class="zu-src-field zu-mobile-script" readonly aria-label="' + L("正式版脚本链接", "Regular userscript URL") + '" value="https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js"></label><div class="pnote">' + L("选择并复制链接，在打开远控页的浏览器中通过脚本管理器安装；此处仅提供链接，不会自动安装或打开外链。", "Select and copy the URL, then install it with a userscript manager in the browser that opens Remote Control. This field only provides the URL; it does not install the script or open an external page.") + '</div>' : "") +
+        '<label><span>' + L("正式版脚本链接", "Regular userscript URL") + '</span><input type="url" class="zu-src-field zu-mobile-script" readonly aria-label="' + L("正式版脚本链接", "Regular userscript URL") + '" value="https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/zusage-mobile.user.js"></label><div class="pnote">' + L("选择并复制链接，在打开远控页的浏览器中通过脚本管理器安装；此处仅提供链接，不会自动安装或打开外链。", "Select and copy the URL, then install it with a userscript manager in the browser that opens Remote Control. This field only provides the URL; it does not install the script or open an external page.") + '</div>' : "") +
       '</div></section>' +
       '<section class="zu-settings-section" data-sec="about"' + secOpen("about") + '><div class="cap">' + L("关于数据", "About the data") + '</div><div class="pnote">' +
       L("数据库统计：只读本地用量库（默认 ~/.zcode/cli/db/db.sqlite，跟随宿主 dataBaseDir 迁移），请求完成后入库；总 token 为输入加输出，缓存已含在输入中，思考已含在输出中。", "Database statistics: read-only from the local usage database (default ~/.zcode/cli/db/db.sqlite; follows the host dataBaseDir migration), written after requests complete. Total tokens = input + output; cache is included in input and thinking in output.") + '</div><div class="pnote">' +
@@ -68226,14 +69237,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       panel.querySelectorAll('.zu-just-choice').forEach(function (r) {
         r.checked = state.barJust === r.value;
       });
-      panel.querySelectorAll('.zu-cs-choice').forEach(function (r) {   
-        if (typeof r.getAttribute !== "function") return;
-        var g = r.getAttribute("data-cs");
-        r.checked = (g === "layout" ? state.csLayout : g === "divider" ? state.csDivider : state.csPillMode) === r.value;
-      });
-      var csMergeBox = panel.querySelector(".zu-cs-merge");   
-      if (csMergeBox) csMergeBox.checked = !!state.csMergeSpeed;
-      zuCsBlockSync();   
       
 
       panel.querySelectorAll("input[type=checkbox][data-k]").forEach(function (cb) {
@@ -68931,38 +69934,9 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         }
         return;
       }
-      if (e && (e.key === LS.csLayout || e.key === LS.csDivider || e.key === LS.csPillMode || e.key === LS.csMergeSpeed ||
-                e.key === LS.csNativeAfter || e.key === LS.csDivs || e.key === LS.csNativeHide)) {
-        
-
-        var csChanged = false;
-        try { var c1 = zuCsLayoutNormalize(ls(LS.csLayout, "")); if (c1 !== state.csLayout) { state.csLayout = c1; csChanged = true; } } catch (eC1) { }
-        try { var c2 = zuCsDividerNormalize(ls(LS.csDivider, "")); if (c2 !== state.csDivider) { state.csDivider = c2; csChanged = true; } } catch (eC2) { }
-        try { var c3 = zuCsPillModeNormalize(ls(LS.csPillMode, "")); if (c3 !== state.csPillMode) { state.csPillMode = c3; csChanged = true; } } catch (eC3) { }
-        try { var c4 = ls(LS.csMergeSpeed, "") === "1" ? 1 : 0; if (c4 !== state.csMergeSpeed) { state.csMergeSpeed = c4; csChanged = true; } } catch (eC4) { }
-        try { var c5 = zuCsNativeAfterNormalize(ls(LS.csNativeAfter, ""), state.barOrder); if (c5 !== state.csNativeAfter) { state.csNativeAfter = c5; csChanged = true; } } catch (eC5) { }
-        try {
-          var c6 = zuCsDivsNormalize(JSON.parse(ls(LS.csDivs, "[]")), state.barOrder);
-          if (JSON.stringify(c6) !== JSON.stringify(state.csDivs)) { state.csDivs = c6; csChanged = true; }
-        } catch (eC6) { }
-        try {
-          var c7 = zuCsNativeHideNormalize(JSON.parse(ls(LS.csNativeHide, "[]")));
-          if (JSON.stringify(c7) !== JSON.stringify(state.csNativeHide)) { state.csNativeHide = c7; csChanged = true; }
-        } catch (eC7) { }
-        if (csChanged) {
-           
-          if (typeof csNativeHideApply === "function") csNativeHideApply();   
-          if (typeof csRelayout === "function") csRelayout();          
-          if (typeof applyBarTheme === "function") applyBarTheme();       
-          if (panel.classList.contains("open")) syncPanel();
-        }
-        return;
-      }
       if (!e || e.key !== LS.updSeen) return;
       instances.forEach(function (inst) { try { inst.syncUpdate(); } catch (e) { } });
-    });
-
-     
+    });     
     function fmt(n, count) {
       if (typeof mobileMode !== "undefined" && mobileMode && (typeof n !== "number" || !isFinite(n))) return "—";
       n = n || 0;
@@ -74737,10 +75711,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
 
     function zuBarKeepAttr(n) {
-      
-
-      if (n === "data-zu-folded" || n === "data-zu-endlead" || n === "data-zu-speed-min") return true;
-      return n === "style" && typeof csMode !== "undefined" && csMode;
+      return n === "data-zu-folded" || n === "data-zu-endlead" || n === "data-zu-speed-min";
     }
     function render(d) {
       if (typeof zuHbReg === "function") zuHbReg();   
@@ -74906,11 +75877,19 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         lastHtml = h.s;
         
 
+        var splitNow = typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar);
+        var gearKeep = splitNow ? bar.querySelector(".zu-gear") : null;
+        if (gearKeep) { try { gearKeep.remove(); } catch (eGK) { } }
+        
+
+
+        
+
 
 
 
         var barMorphed = false;
-        if (typeof zuDomMorph === "function") { try { barMorphed = zuDomMorph(main, h.s, zuBarKeepAttr); } catch (e) { barMorphed = false; } }
+        if (!splitNow && typeof zuDomMorph === "function") { try { barMorphed = zuDomMorph(main, h.s, zuBarKeepAttr); } catch (e) { barMorphed = false; } }
         if (!barMorphed) main.innerHTML = h.s;
         foldDirty = true;
         
@@ -74918,7 +75897,6 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
 
         barRebuildSeq = (typeof barRebuildSeq === "number" ? barRebuildSeq : 0) + 1;
-        if (typeof csMode !== "undefined" && csMode && typeof csSyncWidth === "function") csSyncWidth();   
         if (typeof cardMode !== "undefined" && cardMode) {
           trackOvPending = true;
           
@@ -74926,6 +75904,28 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
           if (typeof curDisplay !== "undefined" && curDisplay === "none") trackDirty = true;
         } else trackDirty = true;
+        
+
+        if (typeof zuPillSplitAfterRender === "function") { try { zuPillSplitAfterRender(bar, main); } catch (eSplit) { } }
+        if (gearKeep) {
+          
+
+
+          var grpsKeep = main.querySelectorAll(".zu-pillpos-grp");
+          try {
+            var gearMemK = zuPillSplitMem.get(bar);
+            var gearAnchorK = (typeof zuPillSplitNormalize === "function" && typeof state !== "undefined" && state.pillSplit) ? zuPillSplitNormalize(state.pillSplit).gearAfter : "end";
+            var placedGearK = !!(gearMemK && gearMemK.chunks && typeof zuPillSplitGearPlace === "function" &&
+              zuPillSplitGearPlace(gearKeep, gearMemK.chunks, gearAnchorK, function (ci) {
+                var sK = gearMemK.wrapsByChunk ? gearMemK.wrapsByChunk[ci] : null;
+                return sK && sK.parentElement === main ? sK : null;    
+              }));
+            if (!placedGearK) { var gT3 = grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar; gT3.appendChild(gearKeep); }
+          } catch (eGA) { try { (grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar).appendChild(gearKeep); } catch (eGK2) { } }
+        }
+        
+
+        if (typeof zuPillRowFoldAfterRender === "function") { try { zuPillRowFoldAfterRender(); } catch (eRf) { } }
       }
       var els = main.querySelectorAll(".it");
       for (var i = 0; i < els.length; i++) els[i].__tip = h.tips[i] || null;
@@ -76632,7 +77632,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         var suggestPending = state.suggestPending;
         
 
-        suggestToggle.checked = enabled && (suggestPending ? suggestPending.enabled : (state.suggestEnabled !== false && suggestConsentNow()));
+        suggestToggle.checked = enabled && (suggestPending ? suggestPending.enabled : (state.suggestEnabled === true && suggestConsentNow()));   
         suggestToggle.disabled = !enabled || !!suggestPending;
       }
       var run = panel.querySelector(".zu-ep-test-run");
@@ -76851,8 +77851,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (u && u.restartRequired && relaunchDead) text += "\n" + L("主进程或关闭热更新的文件已更新，需重启 ZCode", "Restart ZCode to load main-process updates or files with hot reload disabled");
       if (relaunchDead) text += "\n" + L("「重启 ZCode」需要新版主进程支持：当前主进程是旧版本，请完全退出 ZCode 后重新打开。", "Restarting ZCode needs a newer main process: the running main process is outdated — quit ZCode completely and reopen it.");
       if (u && u.skipped && u.skipped.length) text += "\n" + L("保留本地热修（未覆盖）：", "Local edits preserved (not overwritten): ") + u.skipped.join(", ");
-       
-      if (u && u.phase === "error" && /渠道清单回退/.test(u.error || "")) text += "\n" + L("GitHub API 不可达且清单回退失败；可改用国内 GitCode 镜像渠道：安装或更新 zcode 插件 https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode", "GitHub API is unreachable and the catalog fallback failed; switch to the GitCode mirror: install or update the zcode plugin https://gitcode.com/tanranran/zcode-token-usage-statusbar.git#plugin-releases-gitcode");
+      
+
+      if (u && u.phase === "error" && /渠道清单回退/.test(u.error || "")) text += "\n" + L("GitHub API 不可达且清单回退失败；请稍后重试，或安装/更新 zcode 插件 https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases", "GitHub API is unreachable and the catalog fallback failed; retry later, or install or update the zcode plugin from https://github.com/neoblackxt/zcode-token-usage-statusbar#plugin-releases");
       if (relaunchSent) text += "\n" + L("已发出重启请求：ZCode 正在退出全部窗口并自动重新打开；等待会话与扩展子进程退出通常需要几秒到几十秒，请稍候。", "Restart request sent: ZCode is closing all windows and will reopen automatically; waiting for session and extension child processes to exit can take a few seconds to tens of seconds.");
       
 
@@ -79849,14 +80850,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       panel.querySelectorAll('.zu-just-choice').forEach(function (r) {
         r.checked = state.barJust === r.value;
       });
-      panel.querySelectorAll('.zu-cs-choice').forEach(function (r) {   
-        if (typeof r.getAttribute !== "function") return;
-        var g = r.getAttribute("data-cs");
-        r.checked = (g === "layout" ? state.csLayout : g === "divider" ? state.csDivider : state.csPillMode) === r.value;
-      });
-      var csMergeBox2 = panel.querySelector(".zu-cs-merge");   
-      if (csMergeBox2) csMergeBox2.checked = !!state.csMergeSpeed;
-      if (typeof zuCsBlockSync === "function") zuCsBlockSync();   
       panel.querySelectorAll('.zu-density-choice').forEach(function (r) {
         r.checked = state.density === r.value;
       });
@@ -79877,7 +80870,17 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var expectedOrder = (state.barOrder || []).filter(function (key) {
         return key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus");
       });
-      if (domOrder.length && domOrder.join("|") !== expectedOrder.join("|")) refreshLayoutEditor(null, null);
+       
+      var domSeq = domOrder.length && (function () {
+        var card = panel.querySelector(".zu-layout-card:not(.zu-syscfg)");
+        return card ? Array.prototype.map.call(card.querySelectorAll("[data-zu-seq-id]"), function (el) {
+          return el.getAttribute("data-zu-seq-id");
+        }).join("|") : "";
+      })();
+      if (domSeq) {
+        var wantSeq = zuLayoutSeqFromState().map(function (r) { return zuLayoutSeqIdOf(r); }).join("|");
+        if (domSeq !== wantSeq) refreshLayoutEditor(null, null);
+      } else if (domOrder.length && domOrder.join("|") !== expectedOrder.join("|")) refreshLayoutEditor(null, null);
       
 
       var sysCfgL = (state.sysmonCfg && state.sysmonCfg.thresholds) ? state.sysmonCfg : normalizeSysmonCfg(null);
@@ -79968,8 +80971,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       panel.querySelectorAll(".zu-mascot-preset-btn").forEach(function (btn) {
         btn.setAttribute("aria-pressed", btn.getAttribute("data-mpreset") === mPreset ? "true" : "false");
       });
-      var mascotHabBox = panel.querySelector(".zu-mascot-habitat-enable");
-      if (mascotHabBox) mascotHabBox.checked = state.mascotHabitat !== 0;
       if (typeof zuPetLibSyncPanel === "function") { try { zuPetLibSyncPanel(panel); } catch (e) { } }   
       if (typeof zuPetCenter !== "undefined" && zuPetCenter) { try { zuPetCenter.sync(panel); } catch (ePcSync) { } }   
       var cptBox = panel.querySelector(".zu-cpt-btn");
@@ -80028,8 +81029,21 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
     
 
-    var zuDragKey = "", zuDragOverRow = null;
-    function refreshLayoutEditor(focusKey, focusSelector) {
+    var zuDragId = "", zuDragOverRow = null;
+    
+
+
+
+    function zuLayoutSeqIdOf(row) {
+      return row.t === "item" ? row.key : (row.t === "cut" ? "cut:" + (row.after || "") : row.t === "gear" ? "gear" : "native");
+    }
+    function zuLayoutSeqFromState() {
+      var seq = zuPillSplitSequence(state.barOrder, state.pillSplit);
+      return seq.filter(function (r) {
+        return r.t !== "item" || r.key !== "sysmon" || typeof supportsFeature !== "function" || supportsFeature("systemStatus");
+      });
+    }
+    function refreshLayoutEditor(focusId, focusSelector) {
       var oldCard = panel.querySelector(".zu-layout-card:not(.zu-syscfg)");   
       if (!oldCard) return;
       var container = document.createElement("div");
@@ -80037,9 +81051,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var updated = container.firstElementChild;
       if (!updated || !updated.classList || !updated.classList.contains("zu-layout-card")) return;
       oldCard.replaceWith(updated);
-      if (focusKey && focusSelector) {
-        var row = panel.querySelector('.zu-layout-row[data-zu-layout-key="' + focusKey + '"]');
-        var focus = row && row.querySelector(focusSelector);
+      if (focusId) {
+        var row = panel.querySelector('[data-zu-seq-id="' + focusId + '"]');
+        var focus = row && row.querySelector(focusSelector || ".zu-layout-action:not(:disabled)");
         if (focus && focus.disabled) {   
           focus = row.querySelector(".zu-layout-action:not(:disabled)") ||
                   row.querySelector(".zu-layout-prio input:not(:disabled)");
@@ -80059,22 +81073,74 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       refreshLayoutEditor(focusKey, focusSelector);
       if (focusKey && focusSelector) announceLayout(focusKey);   
       foldDirty = true;   
-      if (typeof csMode !== "undefined" && csMode && typeof csSyncWidth === "function") csSyncWidth();   
+      renderAll(false);
+    }
+     
+    
+
+
+
+
+    function zuLayoutMoveSeq(seq, from, to) {
+      if (from < 0 || to < 0 || from === to || to >= seq.length) return null;
+      var solved0 = zuPillSplitFromSequence(seq);
+      var same = function (s) { return JSON.stringify(s.split) === JSON.stringify(solved0.split) && s.order.join(",") === solved0.order.join(","); };
+      var adjacent = Math.abs(to - from) === 1;
+      var land = adjacent ? to : (from < to ? to - 1 : to);
+      var out = seq.slice(), row = out[from];
+      if (adjacent) { out[from] = out[to]; out[to] = row; }
+      else { out.splice(from, 1); out.splice(land, 0, row); }
+      if (!adjacent || !same(zuPillSplitFromSequence(out))) return { seq: out, to: land };
+      var to2 = to + (to > from ? 1 : -1);
+      if (to2 < 0 || to2 >= seq.length) return null;
+      out = seq.slice();
+      out[from] = seq[to]; out[to] = seq[to2]; out[to2] = row;
+      return same(zuPillSplitFromSequence(out)) ? null : { seq: out, to: to2 };
+    }
+    
+
+
+
+
+    function zuLayoutDeleteCut(seq, at) {
+      if (!seq || at < 0 || at >= seq.length || seq[at].t !== "cut") return null;
+      var cur = zuPillSplitFromSequence(seq), out = seq.slice();
+      out.splice(at, 1);
+      var solved = zuPillSplitFromSequence(out);
+      if (JSON.stringify(solved.split) === JSON.stringify(cur.split) && solved.order.join(",") === cur.order.join(",")) return null;
+      return out;
+    }
+    function applyLayoutSequence(seq, focusIdx) {
+      var solved = zuPillSplitFromSequence(seq);
+      state.barOrder = zuBarOrderNormalize(solved.order);
+      state.pillSplit = solved.split;
+      persistBarOrder();
+      persistPillSplit();
+      var fid = focusIdx >= 0 && seq[focusIdx] ? zuLayoutSeqIdOf(seq[focusIdx]) : null;
+      refreshLayoutEditor(fid, null);
+      if (fid && ariaLiveState) {
+        var moved = seq[focusIdx];
+        ariaLiveState.textContent = moved.t === "item" ? (function () {
+          var t = ZU_BAR_TITLES[moved.key] || [moved.key, moved.key];
+          return L(t[0], t[1]) + L(" 已移动", " moved");
+        })() : moved.t === "cut" ? L("胶囊分界已移动", "Capsule boundary moved") : moved.t === "gear" ? L("设置按钮已移动", "Settings button moved") : L("原生胶囊行已移动", "Native capsules row moved");
+      }
+      foldDirty = true;
       renderAll(false);
     }
     panel.addEventListener("dragstart", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow,.zu-layout-cutsrc");
       if (!row || (e.target.closest && e.target.closest("input,select,button"))) { e.preventDefault(); return; }
-      zuDragKey = row.dataset.zuLayoutKey;
-      if (!zuDragKey || state.barOrder.indexOf(zuDragKey) < 0) { e.preventDefault(); return; }
+      zuDragId = row.getAttribute("data-zu-seq-id") || "";
+      if (!zuDragId) { e.preventDefault(); return; }
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", zuDragKey);
+        e.dataTransfer.setData("text/plain", zuDragId);
       }
     });
     panel.addEventListener("dragover", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
-      if (!zuDragKey) return;
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
+      if (!zuDragId) return;
       if (!row) {   
         if (zuDragOverRow) { zuDragOverRow.classList.remove("zu-drag-over"); zuDragOverRow = null; }
         return;
@@ -80088,27 +81154,40 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       }
     });
     panel.addEventListener("dragleave", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
       if (row && (!e.relatedTarget || !row.contains(e.relatedTarget))) {
         if (zuDragOverRow === row) zuDragOverRow = null;
         row.classList.remove("zu-drag-over");
       }
     });
     panel.addEventListener("drop", function (e) {
-      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row");
-      if (!row || !zuDragKey) return;
+      var row = e.target && e.target.closest && e.target.closest(".zu-layout-row,.zu-layout-cutrow,.zu-layout-nativerow,.zu-layout-gearrow");
+      if (!row || !zuDragId) return;
       e.preventDefault();
-      var target = row.dataset.zuLayoutKey, from = state.barOrder.indexOf(zuDragKey), to = state.barOrder.indexOf(target);
-      var moving = zuDragKey;
-      zuDragKey = "";
+      var seq = zuLayoutSeqFromState(), from = -1, to = -1, k;
+      for (k = 0; k < seq.length; k++) {
+        var id = zuLayoutSeqIdOf(seq[k]);
+        if (id === zuDragId) from = k;
+        if (id === row.getAttribute("data-zu-seq-id")) to = k;
+      }
+      var dragging = zuDragId;
+      try { window.__dropLog = window.__dropLog || []; window.__dropLog.push({ dragging: dragging, from: from, to: to, seq: seq.map(function (r) { return zuLayoutSeqIdOf(r); }).join("|") }); } catch (eDL) { }
+      zuDragId = "";
+      if (dragging === "newcut") {    
+        
+
+        if (to < 0) return;
+        seq.splice(to + 1, 0, { t: "cut" });
+        applyLayoutSequence(seq, to + 1);
+        return;
+      }
       if (from < 0 || to < 0 || from === to) return;
-      var order = state.barOrder.slice();
-      order.splice(from, 1);
-      order.splice(to, 0, moving);
-      applyLayoutOrder(order, moving, null);   
+       
+      var dropMv = zuLayoutMoveSeq(seq, from, to);
+      if (dropMv) applyLayoutSequence(dropMv.seq, dropMv.to);   
     });
     panel.addEventListener("dragend", function () {
-      zuDragKey = "";
+      zuDragId = "";
       if (zuDragOverRow) { zuDragOverRow.classList.remove("zu-drag-over"); zuDragOverRow = null; }
       panel.querySelectorAll(".zu-drag-over").forEach(function (el) { el.classList.remove("zu-drag-over"); });
     });
@@ -80248,75 +81327,51 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         proceed();
       }
 
+      
+
+      var capVis = e.target.closest && e.target.closest("[data-zu-native-vis]");
+      if (capVis) {
+        var capType = capVis.getAttribute("data-zu-native-vis") || "", hideNext = (state.nativeHide || []).slice();
+        var capAt = hideNext.indexOf(capType);
+        if (capAt >= 0) hideNext.splice(capAt, 1); else hideNext.push(capType);
+        setNativeHide(hideNext);
+        panel.querySelectorAll("[data-zu-native-vis]").forEach(function (btn) {
+          var off = (state.nativeHide || []).indexOf(btn.getAttribute("data-zu-native-vis")) >= 0;
+          btn.classList.toggle("zu-caps-vis-off", off);
+          btn.setAttribute("aria-pressed", off ? "false" : "true");
+          btn.title = off ? L("点按显示", "Click to show") : L("点按隐藏", "Click to hide");
+        });
+        return;
+      }
       var reset = e.target.closest && e.target.closest(".zu-layout-reset");
       if (reset) {
         state.barPriority = zuBarPriorityNormalize(null);
         persistBarPriority();
+        setPillSplit(null);   
         applyLayoutOrder(ZU_BAR_KEYS.slice(), null, null);
         var newReset = panel.querySelector(".zu-layout-reset");
         if (newReset && newReset.focus) newReset.focus();   
         return;
       }
+       
       var shift = e.target.closest && e.target.closest("[data-zu-shift]");
       if (shift) {
-        var row = shift.closest(".zu-layout-row"), key = row && row.dataset.zuLayoutKey;
-        var from = state.barOrder.indexOf(key), to = from + Number(shift.dataset.zuShift);
-        if (from >= 0 && to >= 0 && to < state.barOrder.length) {
-          var next = state.barOrder.slice();
-          next.splice(from, 1); next.splice(to, 0, key);
-          applyLayoutOrder(next, key, '[data-zu-shift="' + shift.dataset.zuShift + '"]');
-        }
+        var row = shift.closest && shift.closest("[data-zu-seq-id]");
+        var seqId = row && row.getAttribute("data-zu-seq-id");
+        var seq = zuLayoutSeqFromState(), from = -1, k;
+        for (k = 0; k < seq.length; k++) if (zuLayoutSeqIdOf(seq[k]) === seqId) { from = k; break; }
+        var shiftMv = from >= 0 ? zuLayoutMoveSeq(seq, from, from + Number(shift.dataset.zuShift)) : null;
+        if (shiftMv) applyLayoutSequence(shiftMv.seq, shiftMv.to);
         return;
       }
-      
-
-      var capsVis = e.target.closest && e.target.closest("[data-zu-caps-vis]");
-      if (capsVis) {
-        var cvType = capsVis.getAttribute("data-zu-caps-vis");
-        if (cvType) {
-          setCsNativeHide(state.csNativeHide.indexOf(cvType) >= 0
-            ? state.csNativeHide.filter(function (x) { return x !== cvType; })
-            : state.csNativeHide.concat(cvType));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      if (e.target.closest && e.target.closest("[data-zu-csdiv-add]")) {
-        var csLast = state.barOrder[state.barOrder.length - 1];
-        if (csLast && state.csDivs.indexOf(csLast) < 0 && state.csDivs.length < 4) {
-          setCsDivs(state.csDivs.concat(csLast));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      var csDel = e.target.closest && e.target.closest("[data-zu-csdiv-del]");
-      if (csDel) {
-        var csDelKey = csDel.getAttribute("data-zu-csdiv-del");
-        if (state.csDivs.indexOf(csDelKey) >= 0) {
-          setCsDivs(state.csDivs.filter(function (x) { return x !== csDelKey; }));
-          refreshLayoutEditor(null, null);
-        }
-        return;
-      }
-      var csShiftBtn = e.target.closest && e.target.closest("[data-zu-cs-shift]");
-      if (csShiftBtn) {
-        var csKind = csShiftBtn.getAttribute("data-zu-cs-shift");
-        var csDir = Number(csShiftBtn.getAttribute("data-zu-cs-dir")) || 0;
-        var ord = state.barOrder;
-        if (csKind === "native") {
-          var np = state.csNativeAfter === "__start__" ? -1 : state.csNativeAfter === "__end__" ? ord.length : ord.indexOf(state.csNativeAfter);
-          var nn = Math.max(-1, Math.min(ord.length, np + csDir));
-          setCsNativeAfter(nn < 0 ? "__start__" : nn >= ord.length ? "__end__" : ord[nn]);
-          refreshLayoutEditor(null, null);
-        } else {
-          var dKey = csShiftBtn.getAttribute("data-zu-cs-key");
-          var dp = ord.indexOf(dKey), dn = Math.max(0, Math.min(ord.length - 1, dp + csDir));
-          var dNext = ord[dn];
-          if (dNext && dNext !== dKey && state.csDivs.indexOf(dNext) < 0) {
-            setCsDivs(state.csDivs.map(function (x) { return x === dKey ? dNext : x; }));
-            refreshLayoutEditor(null, null);
-          }
-        }
+       
+      var cutDel = e.target.closest && e.target.closest("[data-zu-cut-del]");
+      if (cutDel) {
+        var cutRow = cutDel.closest && cutDel.closest("[data-zu-seq-id]");
+        var seqDel = zuLayoutSeqFromState(), delAt = -1, dk;
+        for (dk = 0; dk < seqDel.length; dk++) if (zuLayoutSeqIdOf(seqDel[dk]) === (cutRow && cutRow.getAttribute("data-zu-seq-id"))) { delAt = dk; break; }
+        var delSeq = delAt >= 0 ? zuLayoutDeleteCut(seqDel, delAt) : null;    
+        if (delSeq) applyLayoutSequence(delSeq, -1);
         return;
       }
       if (typeof zuRotatorPanelClick === "function" && zuRotatorPanelClick(e, panel)) return;
@@ -80334,8 +81389,8 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       }
       if (e.target.closest && e.target.closest(".zu-mascot-guide")) {
         var guideUrl = state.lang === "en"
-          ? "https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.en.md#how-do-i-interact-with-the-pets"
-          : "https://github.com/ByteRax/zcode-token-usage-statusbar/blob/main/README.md#怎么和宠物互动";
+          ? "https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.en.md#how-do-i-interact-with-the-pets"
+          : "https://github.com/neoblackxt/zcode-token-usage-statusbar/blob/clean/README.md#怎么和宠物互动";
         var zg = window.zcode;
         if (zg && typeof zg.openExternal === "function") zg.openExternal(guideUrl);
         else window.open(guideUrl, "_blank", "noopener");
@@ -80443,7 +81498,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (e.target.closest && e.target.closest(".zu-settings-feedback")) {
         
 
-        var issuesUrl = "https://github.com/ByteRax/zcode-token-usage-statusbar/issues";
+        var issuesUrl = "https://github.com/neoblackxt/zcode-token-usage-statusbar/issues";
         openHelpUrl(issuesUrl);
         return;
       }
@@ -80735,11 +81790,13 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     
 
 
-    gear.addEventListener("mouseenter", onGearUpdEnter);
-    gear.addEventListener("focus", onGearUpdEnter);
-    gear.addEventListener("mouseleave", onGearUpdLeave);
-    gear.addEventListener("blur", onGearUpdLeave);
-    gear.addEventListener("keydown", function (e) { if (e.key === "Escape" && typeof hideUpdNoteTip === "function") hideUpdNoteTip(); });
+    
+
+
+    bar.__zuGearOpenSettings = function () { openSettings({ toggle: true, focusOrigin: document.activeElement }); };
+    bar.__zuGearUpdEnter = onGearUpdEnter;
+    bar.__zuGearUpdLeave = onGearUpdLeave;
+    bar.__zuGearHideUpdNote = function () { if (typeof hideUpdNoteTip === "function") hideUpdNoteTip(); };
     
 
 
@@ -80943,7 +82000,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         if (t2.checked && (t2.value === "default" || t2.value === "pill" || t2.value === "compact")) {
           if (ls(LS.autoCompact, "")) lsSet(LS.autoCompact, "");   
           setBarTheme(t2.value);
-          if (typeof zuCsBlockSync === "function") zuCsBlockSync();   
         }
         return;
       }
@@ -80951,12 +82007,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         if (t2.checked) setBarJust(t2.value);   
         return;
       }
-      if (t2.classList.contains("zu-cs-choice")) {   
-        if (t2.checked) setCsPref(String(t2.getAttribute("data-cs") || ""), t2.value);
-        return;
-      }
-      if (t2.classList && t2.classList.contains("zu-cs-merge")) {   
-        setCsPref("mergeSpeed", t2.checked ? "1" : "0");
+       
+      if (t2.classList.contains("zu-pillpos-choice")) {
+        if (t2.checked) setPillPos(t2.value);
         return;
       }
       if (t2.classList.contains("zu-density-choice")) {
@@ -81442,12 +82495,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         state.smoothCaret = t2.checked ? 1 : 0;
         persist();
         if (typeof zuCaretSyncEnabled === "function") zuCaretSyncEnabled();
-        return;
-      }
-      if (t2.classList.contains("zu-mascot-habitat-enable")) {
-        state.mascotHabitat = t2.checked ? 1 : 0;
-        persist();
-        if (typeof zuMascotSyncEnabled === "function") zuMascotSyncEnabled();
         return;
       }
       if (t2.classList.contains("zu-cpt-btn")) {
@@ -82315,7 +83362,11 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         if (!tl || (!scope && !(composer && tl.contains(composer)))) return;
         clipTarget = tl;
       }
-      var cut = Math.max(0, Math.round(tl.getBoundingClientRect().bottom - cutY));
+      var tr = tl.getBoundingClientRect();
+      var cut = Math.max(0, Math.round(tr.bottom - cutY));
+      
+
+      if (cut >= tr.height - 1) { clearPillClip(); return; }
       var want = cut > 0 ? "inset(0px 0px " + cut + "px 0px)" : "";
       if (want !== lastClipCut || (want && tl.style.clipPath !== want)) {
         tl.style.clipPath = want;
@@ -86909,13 +87960,8 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         cardHost = host;
         if (!bar.classList.contains("zu-in")) {
           bar.classList.add("zu-in");
-          
-
-          bar.classList.remove("zu-cs", "zu-cs-icon", "zu-caps");
+           
           bar.style.position = ""; bar.style.zIndex = "";
-          
-
-          if (bar.style.display === "contents") { bar.style.display = ""; curDisplay = "flex"; }
           bar.style.left = ""; bar.style.top = ""; bar.style.minWidth = ""; bar.style.maxWidth = "";
           lastPos = [-1, -1];
         }
@@ -86926,476 +87972,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       cardHost = null;
       if (!bar.classList.contains("zu-in") && bar.parentElement === document.body) return;
       bar.classList.remove("zu-in");
-      bar.classList.remove("zu-cs", "zu-cs-icon", "zu-caps");   
-      
-
-
-      if (bar.style.display === "contents") { bar.style.display = ""; curDisplay = "flex"; }
       bar.style.position = "fixed"; bar.style.zIndex = "50";
       document.body.appendChild(bar);
       lastPos = [-1, -1];
-    }
-
-    
-
-
-
-
-
-    var csBox = null, csGroup = null, csDivider = null;
-    var csRow = null, csMode = false, csFailAt = 0, csLastRoot = null, csRowOkAt = 0, csTryAt = 0;   
-    var csSynth = null;   
-    var csDivEls = {}, csFoldAt = 0, csMergePrevL = null;   
-    var ZU_CS_MIN_W = 96;   
-    function csWanted() {   
-      return state.theme === "pill" && (state.csLayout === "auto" || state.csLayout === "native") &&
-        !(typeof mobileMode !== "undefined" && mobileMode);
-    }
-    function csEnsureBox() {   
-      if (csBox && csBox.isConnected) return true;
-      if (!csBox) {
-        try {
-          csBox = document.createElement("div");
-          csBox.setAttribute("data-raxbox-composer-status", "true");
-          csGroup = document.createElement("div");
-          csGroup.setAttribute("data-raxbox-pill-group", "true");
-          csDivider = document.createElement("span");
-          csDivider.setAttribute("data-raxbox-composer-divider", "true");
-          csDivider.setAttribute("aria-hidden", "true");
-          csBox.appendChild(csGroup);
-          csBox.appendChild(csDivider);
-        } catch (e) { csBox = csGroup = csDivider = null; return false; }
-      }
-      return true;
-    }
-    function csSyncDivider() {   
-      if (!csDivider) return;
-      var shown = zuCsDividerVisible(state.csDivider, csMode && curDisplay === "flex",
-        shrink === 0 && !foldedKeys);
-      var want = shown ? "1" : "0";
-      if (csDivider.getAttribute("data-zu-on") !== want) csDivider.setAttribute("data-zu-on", want);
-    }
-    
-
-
-
-    var csRowMo = null;
-    function csRowMoArm() {
-      if (csRowMo) { try { csRowMo.disconnect(); } catch (eMoD) { } csRowMo = null; }
-      var host = csRow && csRow.parentElement ? csRow.parentElement : null;
-      if (!host || !csBox) return;
-      try {
-        csRowMo = new MutationObserver(function () {
-          if (!csMode) return;
-          var rootNow = (csLastRoot && csLastRoot.isConnected) ? csLastRoot : null;
-          if (!rootNow) return;
-          var rowNow = rootNow.querySelector('[data-testid="composer-status-row"]');
-          if (rowNow && zuCsHidden(rowNow)) rowNow = null;   
-          if (rowNow && rowNow !== csRow) { csRow = rowNow; csSynthRemove(); csRowMoArm(); }   
-          if (!csRow || !csRow.isConnected) return;
-          if (csBox.parentElement !== csRow) {
-            if (bar.parentElement !== csGroup) csGroup.appendChild(bar);
-            csRow.insertBefore(csBox, csRow.firstElementChild);
-          }
-        });
-        csRowMo.observe(host, { childList: true });
-      } catch (eMo) { csRowMo = null; }
-    }
-    
-
-    function csMergeApply() {
-      var on = !!(state.csMergeSpeed && csBox && csBox.getAttribute("data-zu-kind") === "row");
-      var speed = main.querySelector('.zu-main > .it[data-zu-key="speed"]');
-      var next = null;
-      if (on && speed) {
-        var sib = speed.nextElementSibling;
-        while (sib) {
-          if (sib.classList && sib.classList.contains("zu-caps-div")) break;   
-          if (sib.classList && sib.classList.contains("it")) {
-            
-
-            if (sib.getAttribute("data-zu-folded") !== "1" && speed.__zuCsSide === sib.__zuCsSide) next = sib;
-            break;
-          }
-          sib = sib.nextElementSibling;
-        }
-      }
-      function stamp(el, on2, right) {
-        if (!el) return;
-        var key = right ? "r" : "l";
-        
-
-
-
-        var sentinel = right ? el.style.borderTopRightRadius : el.style.borderTopLeftRadius;
-        if (on2 ? (el.__zuCsMerge === key && !!sentinel) : (!el.__zuCsMerge && !sentinel)) return;   
-        if (on2) {
-          el.__zuCsMerge = key;
-          if (right) {
-            el.style.borderTopRightRadius = "0"; el.style.borderBottomRightRadius = "0";
-            el.style.paddingRight = "6px"; el.style.marginRight = "-8px";   
-          } else {
-            el.style.borderTopLeftRadius = "0"; el.style.borderBottomLeftRadius = "0";
-            el.style.paddingLeft = "6px";
-          }
-          el.style.justifyContent = "center";   
-        } else {
-          el.__zuCsMerge = "";
-          el.style.removeProperty("border-top-right-radius"); el.style.removeProperty("border-bottom-right-radius");
-          el.style.removeProperty("padding-right"); el.style.removeProperty("margin-right");
-          el.style.removeProperty("border-top-left-radius"); el.style.removeProperty("border-bottom-left-radius");
-          el.style.removeProperty("padding-left");
-          el.style.removeProperty("justify-content");
-        }
-      }
-      stamp(speed, !!(on && next), true);
-      stamp(next, !!(on && next), false);
-      if (csMergePrevL && csMergePrevL !== next) stamp(csMergePrevL, false, false);   
-      csMergePrevL = (on && next) ? next : null;
-    }
-    
-
-    var csNativeStyleEl = null, csNativeStyleSig = "\u0000";
-    function csNativeHideApply() {
-      var hide = state.csNativeHide || [];
-      var sig = hide.join("|");
-      if (csNativeStyleEl && csNativeStyleSig === sig) return;
-      try {
-        if (!csNativeStyleEl || !csNativeStyleEl.isConnected) {
-           
-          var existing = document.querySelectorAll("style.zu-native-caps-hide");
-          for (var e2 = 1; e2 < existing.length; e2++) { try { existing[e2].remove(); } catch (eRm) { } }
-          csNativeStyleEl = existing[0] || null;
-          if (!csNativeStyleEl) {
-            csNativeStyleEl = document.createElement("style");
-            csNativeStyleEl.className = "zu-native-caps-hide";
-            (document.body || document.documentElement).appendChild(csNativeStyleEl);
-          }
-        }
-        var rules = [];
-        for (var i = 0; i < hide.length; i++) {
-          rules.push('[data-status-capsule="' + String(hide[i]).replace(/"/g, "") + '"]{display:none!important}');
-        }
-        csNativeStyleEl.textContent = rules.join("");
-        csNativeStyleSig = sig;
-      } catch (e) { FATAL.csNativeHideErr = String((e && e.stack) || e); }
-    }
-    function csApplyRowLayout() {   
-      var order = state.barOrder || ZU_BAR_KEYS;
-      var cells = main.querySelectorAll(":scope > .it");
-      for (var i = 0; i < cells.length; i++) {
-        var side = zuCsSideOf(cells[i].dataset.zuKey || "system", state.csNativeAfter, order);
-        
-
-
-
-
-        var wantOrd = side === -1 ? "-1" : "1";
-        if (cells[i].__zuCsSide !== side || cells[i].style.order !== wantOrd) { cells[i].style.order = wantOrd; cells[i].__zuCsSide = side; }
-      }
-      var tailSide = zuCsSideOf(order[order.length - 1] || "system", state.csNativeAfter, order);
-      var tailEls = [moreButton, gear];
-      for (var t = 0; t < tailEls.length; t++) {
-        if (tailEls[t] && (tailEls[t].__zuCsSide !== tailSide || tailEls[t].style.order !== (tailSide === -1 ? "-1" : "1"))) { tailEls[t].style.order = tailSide === -1 ? "-1" : "1"; tailEls[t].__zuCsSide = tailSide; }
-      }
-      var want = {}, d, k;
-      for (d = 0; d < state.csDivs.length; d++) want[state.csDivs[d]] = true;
-      for (k in csDivEls) {
-        if (!want[k] || !main.querySelector('.it[data-zu-key="' + k + '"]')) {
-          try { csDivEls[k].remove(); } catch (eDiv) { }
-          delete csDivEls[k];
-        }
-      }
-      for (k in want) {
-        var anchor = main.querySelector('.it[data-zu-key="' + k + '"]');
-        if (!anchor) continue;
-        var el = csDivEls[k];
-        if (!el) {
-          el = document.createElement("span");
-          el.className = "zu-caps-div";
-          el.setAttribute("data-zu-on", "1");
-          el.setAttribute("aria-hidden", "true");
-          csDivEls[k] = el;
-        }
-        var dSide = zuCsSideOf(k, state.csNativeAfter, order);
-        if (el.__zuCsSide !== dSide || el.style.order !== (dSide === -1 ? "-1" : "1")) { el.style.order = dSide === -1 ? "-1" : "1"; el.__zuCsSide = dSide; }   
-        if (el.parentElement !== main || el.previousElementSibling !== anchor) main.insertBefore(el, anchor.nextSibling);
-      }
-      csMergeApply();
-      csMascotLift();
-    }
-    
-
-
-
-    var csLiftAt = 0;
-    function csMascotLift(evt) {
-      try {
-        if (!csMode || !csRow) return;
-        if (evt && evt.dragging) return;
-        var nowT = Date.now();
-        if (csLiftAt && nowT - csLiftAt < 120) return;   
-        csLiftAt = nowT;
-        var stg = null, all = document.querySelectorAll(".zu-mascot-stage");
-        for (var si = 0; si < all.length; si++) {
-          if (getComputedStyle(all[si]).position !== "fixed") { stg = all[si]; break; }   
-        }
-        if (!stg) return;
-        var actor = stg.querySelector(".zu-mascot-actor");
-        if (!actor) { if (stg.style.marginBottom) stg.style.marginBottom = ""; return; }
-        var rr = csRow.getBoundingClientRect();
-        if (rr.height <= 0) { if (stg.style.marginBottom) stg.style.marginBottom = ""; return; }   
-        var ar = actor.getBoundingClientRect();
-        var cur = parseFloat(stg.style.marginBottom) || 0;
-        var unliftedBottom = ar.bottom + cur;   
-        var lift = Math.max(0, Math.round(unliftedBottom - rr.top + 2));
-        if ((parseFloat(stg.style.marginBottom) || 0) !== lift) stg.style.marginBottom = lift + "px";
-      } catch (eLift) { }
-    }
-    if (typeof window !== "undefined" && window) window.__zuCsMascotTick = csMascotLift;   
-    function csFoldRow() {   
-      var now = Date.now();
-      if (state.csPillMode === "full" || curDisplay !== "flex") return;
-      if (now - csFoldAt < 250) return;
-      csFoldAt = now;
-      var cells = Array.prototype.slice.call(main.querySelectorAll(":scope > .it"));
-      function vis(el) { return el.getAttribute("data-zu-folded") !== "1"; }
-      function ov() { return csRow.scrollWidth - csRow.clientWidth; }
-      var guard = 0;
-      while (ov() > 1 && guard++ <= cells.length) {
-        var cands = zuBarFoldOrder(cells.filter(vis).map(function (c) { return c.dataset.zuKey || "system"; }), state.barPriority);
-        var foldedOne = false;
-        for (var ci = 0; ci < cands.length; ci++) {
-          var el = main.querySelector('.it[data-zu-key="' + cands[ci].key + '"]');
-          if (el && vis(el)) { el.setAttribute("data-zu-folded", "1"); foldedOne = true; break; }
-        }
-        if (!foldedOne) break;
-      }
-      if (ov() <= 1) {
-        
-
-
-        var backs = zuBarFoldOrder(cells.filter(function (c) { return !vis(c); }).map(function (c) { return c.dataset.zuKey || "system"; }), state.barPriority);
-        for (var bi = backs.length - 1; bi >= 0; bi--) {
-          var el2 = main.querySelector('.it[data-zu-key="' + backs[bi].key + '"]');
-          if (!el2 || vis(el2)) continue;
-          el2.setAttribute("data-zu-folded", "0");   
-          if (ov() > 1) { el2.setAttribute("data-zu-folded", "1"); break; }
-        }
-      }
-      var n = cells.filter(function (c) { return !vis(c); }).length;
-      if (moreButton.dataset.zuVisible !== (n ? "1" : "0")) moreButton.dataset.zuVisible = n ? "1" : "0";
-      var cnt = moreButton.querySelector(".zu-more-count");
-      var wantCnt = n ? String(n) : "";
-      if (cnt && cnt.textContent !== wantCnt) cnt.textContent = wantCnt;
-      if (n) moreButton.setAttribute("aria-label", L("查看更多状态，已折叠 ", "More status items (") + n + (state.lang === "en" ? ")" : ""));
-      if (n && morePanel.classList.contains("open")) moreEntriesRefresh();
-      if (!n) closeMore(false);
-      csMergeApply();   
-    }
-    function csSyncWidth() {   
-      if (!csMode || !csBox || !csBox.isConnected || curDisplay !== "flex") { csSyncDivider(); return; }
-      if (csBox.getAttribute("data-zu-kind") === "row") {
-        
-
-        if (csBox.getAttribute("data-zu-off") === "1") csBox.removeAttribute("data-zu-off");
-        if (csBox.style.maxWidth) csBox.style.maxWidth = "";
-        csApplyRowLayout();
-        csFoldRow();
-        csSyncDivider();   
-        return;
-      }
-      var root = csRow && csRow.parentElement ? csRow.parentElement : null;   
-      if (!root) { csSyncDivider(); return; }
-      var room = 0;
-      try {
-        var leadContent = zuCsPick(root, "[data-composer-leading-content]");
-        
-
-        var trailing = csRow;
-        room = zuCsRoom({
-          rootW: root.clientWidth || 0,
-          leadContentW: leadContent ? leadContent.getBoundingClientRect().width : 0,
-          trailW: trailing ? trailing.getBoundingClientRect().width : 0,
-          boxW: csBox.offsetWidth || 0,
-          gap: (parseFloat(getComputedStyle(root).columnGap) || 12),
-          safe: 8
-        });
-      } catch (e) { }
-      if (room >= ZU_CS_MIN_W) {
-        var cap = room + "px";
-        if (csBox.style.maxWidth !== cap) csBox.style.maxWidth = cap;   
-        if (csBox.getAttribute("data-zu-off") === "1") csBox.removeAttribute("data-zu-off");
-      } else if (csBox.getAttribute("data-zu-off") !== "1") {
-        csBox.style.maxWidth = "";
-        csBox.setAttribute("data-zu-off", "1");   
-      }
-      csSyncDivider();
-    }
-    
-
-
-    function csLooseClean() {
-      try { main.querySelectorAll(".zu-caps-div").forEach(function (d) { d.remove(); }); } catch (eDiv) { }
-      csDivEls = {};
-      try {
-        var csCells = main.querySelectorAll(".zu-main > .it");
-        for (var cc = 0; cc < csCells.length; cc++) {
-          var csCell = csCells[cc];
-          csCell.style.removeProperty("order");
-          csCell.style.removeProperty("justify-content");
-          csCell.style.removeProperty("border-top-right-radius"); csCell.style.removeProperty("border-bottom-right-radius");
-          csCell.style.removeProperty("border-top-left-radius"); csCell.style.removeProperty("border-bottom-left-radius");
-          csCell.style.removeProperty("padding-left"); csCell.style.removeProperty("padding-right");
-          csCell.style.removeProperty("margin-left"); csCell.style.removeProperty("margin-right");
-          delete csCell.__zuCsSide; delete csCell.__zuCsMerge;
-        }
-        moreButton.style.removeProperty("order"); gear.style.removeProperty("order");
-        moreButton.__zuCsSide = undefined; gear.__zuCsSide = undefined;
-      } catch (eStrip) { }
-      bar.classList.remove("zu-cs", "zu-cs-icon", "zu-caps");
-      if (bar.style.display === "contents") bar.style.display = "";   
-    }
-    function csDetach() {   
-      csMode = false; csRow = null;
-      csTryAt = 0;   
-      if (csRowMo) { try { csRowMo.disconnect(); } catch (eMoD) { } csRowMo = null; }   
-      try {   
-        var stgAll = document.querySelectorAll(".zu-mascot-stage");
-        for (var si2 = 0; si2 < stgAll.length; si2++) {
-          if (getComputedStyle(stgAll[si2]).position !== "fixed") { if (stgAll[si2].style.marginBottom) stgAll[si2].style.marginBottom = ""; break; }
-        }
-      } catch (eStg) { }
-      if (csBox) { try { csBox.remove(); } catch (e) { } }
-      csSynthRemove();   
-      csLooseClean();   
-      bar.style.display = "";   
-      bar.style.position = ""; bar.style.zIndex = ""; bar.style.left = ""; bar.style.top = "";
-      bar.style.minWidth = ""; bar.style.maxWidth = ""; bar.style.visibility = "";
-      lastPos = [-1, -1];
-    }
-    
-
-
-
-    function csSynthRemove() {
-      if (!csSynth) return;
-      try { csSynth.remove(); } catch (eSx) { }
-      csSynth = null;
-    }
-    function csSynthAnchor(csRoot) {
-      try {
-        if (!csRoot || !csRoot.getAttribute || csRoot.getAttribute("data-testid") !== "v4-composer") return null;
-        var surface = zuCsFindRowSlot(csRoot);
-        if (!surface) return null;
-        if (!csSynth || !csSynth.isConnected) {   
-          csSynthRemove();
-          csSynth = document.createElement("div");
-          csSynth.setAttribute("data-raxbox-composer-row-synth", "1");
-        }
-        if (csSynth.nextElementSibling !== surface) surface.parentElement.insertBefore(csSynth, surface);   
-        return { trailing: null, parent: csSynth, before: null, synth: true };
-      } catch (eSynth) { return null; }
-    }
-    function csMount() {   
-      if (!csWanted() || !cardCache || !csEnsureBox()) return false;
-      
-
-
-
-      var kind = state.csLayout === "native" ? "toolbar" : "row";
-      var a;
-      if (kind === "row") {
-        var csRoot = null;
-        try { csRoot = composer && composer.closest && composer.closest('[data-testid="v4-composer"]'); } catch (eRoot) { }
-        if (!csRoot || !csRoot.isConnected) csRoot = (csLastRoot && csLastRoot.isConnected) ? csLastRoot : cardCache;
-        if (csRoot && csRoot.isConnected) csLastRoot = csRoot;
-        a = zuCsFindRowAnchor(csRoot);
-        if (!a) a = csSynthAnchor(csRoot);   
-      } else {
-        a = zuCsFindAnchor(cardCache);
-      }
-      if (!a || !a.parent) {
-        if (Date.now() - csFailAt > 30000) {
-          csFailAt = Date.now();
-          FATAL.csMountFail = { at: csFailAt, version: VERSION, kind: kind,
-            card: !!(cardCache && cardCache.isConnected),
-            composer: !!(composer && composer.isConnected),
-            root: !!(csLastRoot && csLastRoot.isConnected),
-            rowInRoot: !!(csLastRoot && csLastRoot.isConnected && csLastRoot.querySelector('[data-testid="composer-status-row"]')),
-            synth: !!(csSynth && csSynth.isConnected),   
-            box: !!(csBox && csBox.isConnected),
-            barConn: !!bar.isConnected };   
-        }
-        return false;
-      }
-      try {
-        if (!a.synth) csSynthRemove();   
-        if (csBox.getAttribute("data-zu-kind") !== kind) { csLooseClean(); csBox.setAttribute("data-zu-kind", kind); }   
-        if (csBox.parentElement !== a.parent || csBox.nextElementSibling !== a.before) a.parent.insertBefore(csBox, a.before);   
-        if (bar.parentElement !== csGroup) csGroup.appendChild(bar);
-        bar.classList.remove("zu-in");
-        bar.classList.remove("zu-pill");   
-        if (pillSurface) clearPillSurface();   
-        bar.classList.toggle("zu-cs", kind === "toolbar");   
-        bar.classList.toggle("zu-caps", kind === "row");     
-        bar.classList.toggle("zu-cs-icon", state.csPillMode === "icon");   
-        bar.style.display = kind === "row" ? "contents" : "";   
-        bar.style.position = ""; bar.style.zIndex = ""; bar.style.left = ""; bar.style.top = "";
-        bar.style.minWidth = ""; bar.style.maxWidth = ""; bar.style.visibility = "";
-        csRow = a.parent; csMode = true; lastPos = [-1, -1];
-        csRowOkAt = Date.now();   
-        if (kind === "row") csRowMoArm();
-        else if (csRowMo) { try { csRowMo.disconnect(); } catch (eMoK) { } csRowMo = null; }   
-        csSyncWidth();   
-        return true;
-      } catch (e) {
-        if (Date.now() - csFailAt > 30000) { csFailAt = Date.now(); FATAL.csMountErr = String((e && e.stack) || e); }
-        return false;
-      }
-    }
-    function csTrackReconcile() {   
-      if (!csWanted()) { if (csMode) csDetach(); return; }
-      if (csMode) {
-        if (csBox && csBox.isConnected && bar.isConnected && bar.parentElement === csGroup &&
-            csRow && csRow.isConnected && csBox.parentElement === csRow) {
-          if (csRow !== csSynth) return;   
-          
-
-
-
-
-
-          if (csTryAt && Date.now() - csTryAt < 250) return;
-          csMount();   
-          csTryAt = Date.now();
-          return;
-        }
-        csMode = false;   
-        csTryAt = 0;   
-      }
-      if (!cardCache) return;
-      
-
-      if (csTryAt && Date.now() - csTryAt < 250) return;
-      if (csMount()) { csTryAt = 0; releasePads(); cardMode = false; return; }
-      csTryAt = Date.now();
-      
-
-      if (!bar.isConnected) {
-        if (Date.now() - csRowOkAt > 1200) {
-          
-
-          csLooseClean();
-          csSynthRemove();   
-          if (state.theme === "pill") {
-            bar.classList.toggle("zu-pill", true);   
-            bar.style.minWidth = "";
-            cardMode = false; mountBelowCard(); bindPillSurface(); ensureCardPad();
-          }
-          else { cardMode = mountInCard(); if (cardMode) releasePads(); else { mountBelowCard(); ensureCardPad(); } }
-        }
-      }
     }
 
      
@@ -87438,9 +88017,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     try { if (trackNoRo) throw 0; trackRo = new ResizeObserver(function () { trackDirty = true; }); } catch (eRo) { trackRo = null; trackNoRo = true; }
     function trackObserveGeo() {
       if (!trackRo) return;
-      
-
-      var host = csMode ? (csRow || bar) : (cardHost || cardCache);
+      var host = cardHost || cardCache;
       if (composer === trackRoComposer && host === trackRoHost) return;
       try { if (trackRoComposer) trackRo.unobserve(trackRoComposer); if (trackRoHost) trackRo.unobserve(trackRoHost); } catch (e) { }
       trackRoComposer = composer; trackRoHost = host;
@@ -87466,6 +88043,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
     var trackArmed = false;
     var pillTransitions = new Map(), pillParent = null, pillAncestors = [], pillWasHighspeed = false;
+    var pillAboveActive = false;    
     var pillProps = [
       ["backgroundColor", "--zu-pill-bg"],
       ["borderTopWidth", "--zu-pill-border-width"],
@@ -87497,7 +88075,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         pillSyncFrame = 0;
         prunePillTransitions();
         bindPillSurface();
-        ensureCardPad();
+        if (!pillAboveActive) ensureCardPad();   
         syncPillSurface();
       });
     }
@@ -87648,15 +88226,10 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     function applyBarTheme() {
       foldDirty = true;
       closeMore(false);
-      if (csMode && !csWanted()) csDetach();   
       if (bar.getAttribute("data-zusage-theme") !== state.theme) main.scrollLeft = 0;
       var pill = state.theme === "pill", compact = compactBarHidden();
-      var csNow = csWanted();   
       bar.setAttribute("data-zusage-theme", state.theme);
-      
-
-
-      bar.classList.toggle("zu-pill", pill && !csMode);
+      bar.classList.toggle("zu-pill", pill);
       bar.classList.toggle("zu-compact", compact);
       
 
@@ -87665,6 +88238,11 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       bar.classList.toggle("zu-just-end", just === "end");
       var justBlock = panel.querySelector(".zu-just-block");
       if (justBlock) justBlock.style.display = state.theme === "default" ? "" : "none";
+       
+      var pillPosBlock = panel.querySelector(".zu-pillpos-block");
+      if (pillPosBlock) pillPosBlock.style.display = pill ? "" : "none";
+      if (!pill && pillAboveActive) { zuPillPosTeardown(bar); pillAboveActive = false; }
+      if (!pillAboveActive && typeof zuPillRowFoldLeave === "function") zuPillRowFoldLeave();    
       tip.classList.toggle("zu-pill-skin", pill);
       panel.querySelectorAll('.zu-theme-choice').forEach(function (r) { r.checked = state.theme === r.value; });
       if (compact) {
@@ -87681,14 +88259,12 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         bar.style.visibility = "";   
         releasePads();
         hideTip(true, "compact-theme");   
-      } else if (pill && !csNow) {
+      } else if (pill) {
         cardMode = false;
-        mountBelowCard();
+        if (!pillAboveActive) { mountBelowCard(); ensureCardPad(); }   
         bar.style.minWidth = "";
         bindPillSurface();
-        ensureCardPad();
       } else {
-         
         clearPillSurface();
         main.scrollLeft = 0;
         bar.style.maxWidth = "";
@@ -87698,28 +88274,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
           if (normalCard && normalCard !== document.body) cardCache = normalCard;
         }
         if (cardCache) {
-          
-
-          if (csNow) {
-            csMode = false; cardMode = false; csRow = null;
-            if (csMount()) releasePads();
-            else if (Date.now() - csRowOkAt > 1200 || !bar.isConnected) {
-              csLooseClean();   
-              csSynthRemove();   
-              if (pill) {
-                bar.classList.toggle("zu-pill", true);   
-                bar.style.minWidth = "";
-                cardMode = false; mountBelowCard(); bindPillSurface(); ensureCardPad();
-              }
-              else { cardMode = mountInCard(); if (cardMode) releasePads(); else { mountBelowCard(); ensureCardPad(); } }
-            }
-             
-          } else {
-            csLooseClean();   
-            cardMode = mountInCard();
-            if (cardMode) releasePads();
-            else { mountBelowCard(); ensureCardPad(); }
-          }
+          cardMode = mountInCard();
+          if (cardMode) releasePads();
+          else { mountBelowCard(); ensureCardPad(); }
         }
       }
       if (!compactBarHidden()) {
@@ -87730,12 +88287,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
         if (compactHid) {
-          
-
-          if (curDisplay !== "flex") {
-            bar.style.display = (csMode && csBox && csBox.getAttribute("data-zu-kind") === "row") ? "contents" : "flex";
-            curDisplay = "flex";
-          }
+          if (curDisplay !== "flex") { bar.style.display = "flex"; curDisplay = "flex"; }
           lastHtml = "";
           compactHid = false;
         }
@@ -87767,10 +88319,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       cardCache = null;
       cardMode = false;
       cardHost = null;
-      
-
-      csMode = false;
-      csTryAt = 0;   
       detRootEl = el ? findDetRoot() : null;
       if (composer) {
         var c = composerCardOf(composer);
@@ -87914,20 +88462,12 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         if (compactBarHidden()) {
           if (cardCache) nativeCtxVal = readNativeCtx(cardCache);   
         } else if (cardCache) {
-          if (csWanted()) {
-            
-
-
-            if (!csMode && csMount()) releasePads();
-            nativeCtxVal = readNativeCtx(cardCache);
-          } else {
-             
-            cardMode = state.theme !== "pill" && mountInCard();
-            if (state.theme === "pill") { bindPillSurface(); syncPillSurface(); }
-            if (cardMode) releasePads();
-            else { mountBelowCard(); ensureCardPad(); }   
-            nativeCtxVal = readNativeCtx(cardCache);
-          }
+         
+        cardMode = state.theme !== "pill" && mountInCard();
+        if (state.theme === "pill") { bindPillSurface(); syncPillSurface(); }
+        if (cardMode) releasePads();
+        else if (!pillAboveActive) { mountBelowCard(); ensureCardPad(); }   
+        nativeCtxVal = readNativeCtx(cardCache);
         } else if (cardMode) {
           mountBelowCard();
         }
@@ -87978,21 +88518,31 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       return r.width > 40 && r.height > 8;
     }
     function barSlot(b) { var v = parseInt(b.getAttribute && b.getAttribute("data-zusage-slot"), 10); return isNaN(v) ? 99 : v; }
+    
+
+    function dedupPillRow() {
+      var pe = bar.parentElement;
+      if (!pe || !pe.classList || typeof pe.classList.contains !== "function" || !pe.parentElement) return null;
+      return pe.classList.contains("zu-pillpos-slot") ? pe.parentElement : null;
+    }
     function dedupBars() {
       if (compactBarHidden()) { if (dupSuppress) { dupSuppress = false; } return; }
       var rival = null;
       try {
         var bars = [];
+        var pillRow = dedupPillRow();   
         if (cardCache) {
           var kids = cardCache.querySelectorAll(".zusage-root");
           for (var i = 0; i < kids.length; i++) if (kids[i] !== bar && kids[i].isConnected) bars.push(kids[i]);
         }
         if (bar.parentElement === document.body) {
           document.querySelectorAll("body > .zusage-root").forEach(function (b) { if (b !== bar) bars.push(b); });
+        } else if (pillRow && pillRow.querySelectorAll) {
+          pillRow.querySelectorAll(".zusage-root").forEach(function (b) { if (b !== bar) bars.push(b); });
         }
         for (var j = 0; j < bars.length; j++) {
           var b = bars[j];
-          var sameCard = cardHost && b.parentElement === cardHost;
+          var sameCard = (cardHost && b.parentElement === cardHost) || (!!pillRow && pillRow.contains(b));
           if (!sameCard && bar.parentElement === document.body) {
             var r1 = bar.getBoundingClientRect(), r2 = b.getBoundingClientRect();
             var ix = Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left));
@@ -88031,12 +88581,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var sidStr = pickedSid || L("（未知）", "(unknown)");
       if (excSid.textContent !== sidStr) excSid.textContent = sidStr;
       if (excBubble.style.display !== "block") excBubble.style.display = "block";
-      var br;
-      if (csMode && csBox && csBox.getAttribute("data-zu-kind") === "row") {
-         
-        var visCell = main.querySelector('.zu-main > .it:not([data-zu-folded="1"])');
-        br = (visCell || csRow || bar).getBoundingClientRect();
-      } else br = bar.getBoundingClientRect();
+      var br = bar.getBoundingClientRect();
       var r = excBubble.getBoundingClientRect();
       var left = Math.max(8, Math.round(Math.min(br.left, innerWidth - r.width - 8)));
       var top = Math.max(8, Math.round(br.top - r.height - 8));
@@ -88160,6 +88705,8 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
     var foldDirty = true, foldWidth = -1, foldMainW = -1, foldFont = "", foldPrioritySig = "", foldedKeys = "";
+    var pillFoldKeys = "";   
+
     var speedRoomOthers = 0;   
     var foldTrigger = true;
     var speedMinOn = false;   
@@ -88195,6 +88742,145 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         }
       }
     }
+    
+
+
+
+
+
+    function zuPillFoldCells() { return Array.prototype.slice.call(main.querySelectorAll(".it")); }
+    function zuPillFoldVis(el) { return el.getAttribute("data-zu-folded") !== "1"; }
+    
+
+    function zuPillFoldNext(cells) {
+      var visCells = cells.filter(zuPillFoldVis);
+      var cands = zuBarFoldOrder(visCells.map(function (c) { return c.dataset.zuKey || "system"; }), state.barPriority);
+      for (var ci = 0; ci < cands.length; ci++) {
+        var el = visCells[cands[ci].i];
+        if (el && zuPillFoldVis(el)) { el.setAttribute("data-zu-folded", "1"); return true; }
+      }
+      return false;
+    }
+    function zuPillRowFold() {
+      if (!pillAboveActive || state.theme !== "pill") return;
+      var info = typeof zuPillPosInfo === "function" ? zuPillPosInfo(bar) : null;
+      if (!info) return;
+      var split = info.split, cells = zuPillFoldCells();
+      if (!split && info.mode !== "wrap") {    
+        if (cells.some(function (c) { return !zuPillFoldVis(c); })) { zuPillFoldClearCells(); zuPillFoldSync(zuPillFoldCells(), false); }
+        return;
+      }
+      var row = info.row;
+      if (!row || !row.isConnected || !row.clientWidth) return;
+      var avail = row.clientWidth;
+      try { var rcs = getComputedStyle(row); avail = row.clientWidth - (parseFloat(rcs.paddingLeft) || 0) - (parseFloat(rcs.paddingRight) || 0); } catch (eR) { }
+       
+      var boxes = split ? Array.prototype.slice.call(main.querySelectorAll(":scope > .zu-pillpos-grp")) : [main];
+      if (!boxes.length) return;
+       
+      function over() { for (var i = 0; i < boxes.length; i++) if (boxes[i].scrollWidth - boxes[i].clientWidth > 1) return true; return false; }
+      
+
+
+      function slackOk(box) {
+        return box.getBoundingClientRect().width + FOLD_HYS <= avail;
+      }
+      var guard = 0;
+      while (over() && guard++ <= cells.length && zuPillFoldNext(cells)) { }
+      if (!over()) {
+        var hidCells = cells.filter(function (c) { return !zuPillFoldVis(c); });    
+        var backs = zuBarFoldOrder(hidCells.map(function (c) { return c.dataset.zuKey || "system"; }), state.barPriority);
+        for (var bi = backs.length - 1; bi >= 0; bi--) {
+          var el2 = hidCells[backs[bi].i];
+          if (!el2 || zuPillFoldVis(el2)) continue;
+          el2.setAttribute("data-zu-folded", "0");
+          if (over() || !slackOk(split ? el2.parentElement : bar)) { el2.setAttribute("data-zu-folded", "1"); break; }
+        }
+      }
+      zuPillFoldSync(cells, split);
+       
+      if (over() && zuPillFoldNext(cells)) zuPillFoldSync(cells, split);
+    }
+    
+
+    function zuPillFoldSync(cells, split) {
+      var conts = split ? Array.prototype.slice.call(main.querySelectorAll(":scope > .zu-pillpos-grp")) : [main];
+      for (var ci = 0; ci < conts.length; ci++) {
+        var kids = conts[ci].children, last = null, pend = [], k, p;
+        for (k = 0; k < kids.length; k++) {
+          var el = kids[k];
+          if (!(el.classList && el.classList.contains("it"))) {
+            if (el.classList && el.classList.contains("sep")) pend.push(el);
+            continue;
+          }
+          if (!zuPillFoldVis(el)) continue;
+          for (p = 0; p < pend.length; p++) { if (pend[p].getAttribute("data-zu-folded") !== (last ? "0" : "1")) pend[p].setAttribute("data-zu-folded", last ? "0" : "1"); }
+          pend.length = 0;
+          last = el;
+        }
+        for (p = 0; p < pend.length; p++) if (pend[p].getAttribute("data-zu-folded") !== "1") pend[p].setAttribute("data-zu-folded", "1");
+      }
+      var hidden = cells.filter(function (c) { return !zuPillFoldVis(c); });
+      var sig = hidden.map(function (c) { return c.dataset.zuKey || ""; }).join("|");
+      if (moreButton.dataset.zuVisible !== (hidden.length ? "1" : "0")) moreButton.dataset.zuVisible = hidden.length ? "1" : "0";
+      var cnt = moreButton.querySelector(".zu-more-count"), wantCnt = hidden.length ? String(hidden.length) : "";
+      if (cnt && cnt.textContent !== wantCnt) cnt.textContent = wantCnt;
+      moreButton.setAttribute("aria-label", hidden.length ? L("查看更多状态，已折叠 ", "More status items (") + hidden.length + (state.lang === "en" ? ")" : "") : L("查看更多状态", "More status items"));
+      if (sig !== pillFoldKeys) {
+        pillFoldKeys = sig;
+        closeMore(false);
+        if (tipFor && tipFor.closest && main.contains(tipFor) && tipFor.dataset && tipFor.dataset.zuFolded === "1") hideTip(true, "bar-hidden");
+      }
+      if (!hidden.length) closeMore(false);
+      if (typeof zuPillPosSetFoldLock === "function") zuPillPosSetFoldLock(bar, !split && !!hidden.length);
+      if (hidden.length) zuPillMoreHome();
+      else if (moreButton.parentElement !== bar) {    
+        var gM = bar.querySelector(".zu-gear"), liveM = bar.querySelector(".zu-sr-only");
+        bar.insertBefore(moreButton, (gM && gM.parentElement === bar) ? gM : liveM);
+      }
+      if (morePanel.classList.contains("open")) moreEntriesRefresh();
+    }
+     
+    function zuPillFoldClearCells() {
+      var cells = zuPillFoldCells(), seps = main.querySelectorAll(".sep"), i;
+      for (i = 0; i < cells.length; i++) if (cells[i].getAttribute("data-zu-folded") !== null) cells[i].removeAttribute("data-zu-folded");
+      for (i = 0; i < seps.length; i++) if (seps[i].getAttribute("data-zu-folded") !== null) seps[i].removeAttribute("data-zu-folded");
+      if (moreButton.parentElement !== bar) {
+        var g = bar.querySelector(".zu-gear"), live = bar.querySelector(".zu-sr-only");
+        bar.insertBefore(moreButton, (g && g.parentElement === bar) ? g : live);
+      }
+    }
+    
+
+    function zuPillMoreHome() {
+      if (moreButton.dataset.zuVisible !== "1") return;
+      if (!(typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar))) return;
+      var shells = main.querySelectorAll(":scope > .zu-pillpos-grp"), last = shells[shells.length - 1];
+      if (last && moreButton.parentElement !== last) last.appendChild(moreButton);
+    }
+     
+    function zuPillFoldFrame() {
+      zuPillMoreHome();
+      if (morePanel.classList.contains("open")) { moreEntriesRefresh(); barMorePosition(); }
+    }
+     
+    function zuPillRowFoldLeave() {
+      if (!pillFoldKeys && moreButton.parentElement === bar) return;
+      zuPillFoldClearCells();
+      zuPillFoldSync(zuPillFoldCells(), false);
+    }
+    
+
+    function zuPillRowFoldAfterRender() {
+      if (!pillFoldKeys || !pillAboveActive) return;
+      var want = pillFoldKeys.split("|"), cells = zuPillFoldCells();
+      for (var i = 0; i < cells.length; i++) {
+        var k = cells[i].dataset ? (cells[i].dataset.zuKey || "") : "";
+        if (want.indexOf(k) >= 0) cells[i].setAttribute("data-zu-folded", "1");
+        else if (!zuPillFoldVis(cells[i])) cells[i].setAttribute("data-zu-folded", "0");
+      }
+      zuPillFoldSync(cells, typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar));
+    }
     function barMorePosition() {
       if (!morePanel.classList.contains("open")) return;
       var a = moreButton.getBoundingClientRect(), h = morePanel.offsetHeight, w = morePanel.offsetWidth;
@@ -88213,7 +88899,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     
 
     function moreEntriesSync() {
-      var list = Array.prototype.filter.call(main.querySelectorAll(":scope > .it"), function (el) {
+      var list = Array.prototype.filter.call(main.querySelectorAll(":scope > .it, .zu-pillpos-grp > .it"), function (el) {    
         return el.dataset.zuFolded === "1";
       });
       morePanel.__zuSig = list.map(function (el) { return el.dataset.zuKey || ""; }).join("|");
@@ -88282,11 +88968,11 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     function syncBarOverflow() {
       
 
-      if (csMode) return;
-      
-
 
       if (state.theme !== "default" || shrink !== 2) {
+        
+
+        if (typeof pillFoldKeys !== "undefined" && pillFoldKeys) { foldTrigger = false; return; }
         if (moreButton.dataset.zuVisible !== "0") moreButton.dataset.zuVisible = "0";
         if (foldDirty || foldedKeys || speedMinOn) {
           main.querySelectorAll("[data-zu-folded]").forEach(function (el) { el.removeAttribute("data-zu-folded"); });
@@ -88552,9 +89238,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         if (shrink === 0) ns = narrowWidths[0] > room + 1 ? (narrowWidths[1] <= room + 1 ? 1 : 2) : 0;
         else if (shrink === 1) ns = narrowWidths[0] + 24 <= room ? 0 : (narrowWidths[1] > room + 1 ? 2 : 1);
         else ns = narrowWidths[0] + 24 <= room ? 0 : (narrowWidths[1] + 24 <= room ? 1 : 2);
-        
-
-
         if (ns !== shrink) {
           shrink = ns;
           bar.classList.toggle("zu-tight", shrink > 0);
@@ -88589,7 +89272,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
       syncBarOverflow();
-      if (typeof csMode !== "undefined" && csMode && typeof csSyncWidth === "function") csSyncWidth();   
     }
     moreButton.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -88729,18 +89411,14 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
           }
           return;
         }
-        if (csMode || csWanted()) {
-          
-
-          csTrackReconcile();
-        } else if (cardMode) {
+        if (cardMode) {
           
 
           if (!bar.isConnected || bar.parentElement !== (cardHost || cardCache)) {
             cardMode = mountInCard();
             if (!cardMode) mountBelowCard();
           }
-        } else if (cardCache && (state.theme === "pill" || !paddedCard || paddedCard.style.marginBottom !== CARD_MARGIN)) {
+        } else if (cardCache && (state.theme === "pill" ? !pillAboveActive : (!paddedCard || paddedCard.style.marginBottom !== CARD_MARGIN))) {
           ensureCardPad();   
         }
         trackObserveGeo();   
@@ -88763,10 +89441,8 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         }
         trackFrames++;
         if (!trackGuardEvaluated) trackGuarded = trackGuardDue(trackNow);   
-         
-        var geoFlow = cardMode || csMode;
-        if (geoFlow && trackNow >= trackFastUntil && !subPopOpen() && !morePanel.classList.contains("open") &&
-            geoFlow === trackCard && !trackDirty && !hideSince && !trackGuarded &&
+        if (cardMode && trackNow >= trackFastUntil && !subPopOpen() && !morePanel.classList.contains("open") &&
+            cardMode === trackCard && !trackDirty && !hideSince && !trackGuarded &&
             !(trackNoRo && (trackNow - trackAt < 0 || trackNow - trackAt >= TRACK_IDLE_MS))) {
            
           if (!(trackOvPending && (trackNow < trackOvAt || trackNow - trackOvAt >= TRACK_OV_MS))) return;
@@ -88779,7 +89455,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
           trackOvPosted = true; trackOvSchedAt = trackOvAt; trackOvTimer = setTimeout(trackOverflowAfterRender, 0);
           return;
         }
-        trackCard = geoFlow; trackDirty = false; trackAt = trackNow; trackPasses++;
+        trackCard = cardMode; trackDirty = false; trackAt = trackNow; trackPasses++;
         if (typeof perfMs === "function") trackMarkT0 = perfMs();   
         var r = composer.getBoundingClientRect();
         var hostSettingsOpen = inSettingsView(composer);
@@ -88802,15 +89478,38 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
         
 
+        var wantDisp = zuPillSplitIsApplied(bar) ? "contents" : "flex";
+        if (!dupSuppress && curDisplay !== wantDisp) { bar.style.display = wantDisp; curDisplay = wantDisp; }
+        
 
-        if (!dupSuppress && curDisplay !== "flex") {
-          bar.style.display = (csMode && csBox && csBox.getAttribute("data-zu-kind") === "row") ? "contents" : "flex";
-          curDisplay = "flex";
-        }
-        if (state.theme === "pill" && !csMode) {   
+
+
+
+        var pillAbove = state.theme === "pill" && zuPillPosTick(bar, composer, state.pillPos === "above", Date.now(),
+          function (b, slotW) {    
+            if (!zuPillSplitIsApplied(b)) zuPillSpeedTierSync(b.getBoundingClientRect().width, slotW);
+            if (typeof zuPillRowFold === "function") { try { zuPillRowFold(); } catch (eRf) { } }
+          });
+        if (pillAbove) {
+          if (!pillAboveActive) {
+             
+            pillAboveActive = true; lastPos = [-1, -1];
+            releasePads();
+          }
           
 
-          if (!pillSurface) bindPillSurface();
+
+          syncPillClip(null);
+          
+
+
+          zuPillSplitTick(bar, main, state.barOrder, state.pillSplit);
+          zuPillFoldFrame();
+        } else {
+          if (pillAboveActive) pillAboveActive = false;    
+          if (typeof zuPillRowFoldLeave === "function") zuPillRowFoldLeave();    
+        }
+        if (state.theme === "pill" && !pillAbove) {
           ensureCardPad();
           adjustPillBottom();
           
@@ -88822,15 +89521,18 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
 
-        var anchor = (state.theme === "pill" && (pillLayoutAnchor || pillSurface)) || cardCache || composer;
-        var ar = anchor.getBoundingClientRect();
-        if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
-          var quotaAnchor = quotaFloatAnchorElement();
-          positionQuotaFloat(quotaAnchor === anchor ? ar : quotaAnchor.getBoundingClientRect());
-        }
-        if (!cardMode && !csMode) {
-          
+        
 
+        var anchor = null, ar = null;
+        if (!pillAbove) {
+          anchor = (state.theme === "pill" && (pillLayoutAnchor || pillSurface)) || cardCache || composer;
+          ar = anchor.getBoundingClientRect();
+          if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
+            var quotaAnchor = quotaFloatAnchorElement();
+            positionQuotaFloat(quotaAnchor === anchor ? ar : quotaAnchor.getBoundingClientRect());
+          }
+          if (!cardMode) {
+          
 
 
 
@@ -88862,24 +89564,59 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
           syncPillClip(pillUnsafe ? null : Math.min(top, Math.round(ar.bottom)));
+          }
+        } else if (typeof quotaFloatCache !== "undefined" && quotaFloatCache && !dupSuppress) {
+           
+          positionQuotaFloat(quotaFloatAnchorElement().getBoundingClientRect());
         }
         
 
 
 
-        if (!(cardMode || csMode) || trackNow < trackOvAt || trackNow - trackOvAt >= TRACK_OV_MS) {
+        if (!cardMode || trackNow < trackOvAt || trackNow - trackOvAt >= TRACK_OV_MS) {
           trackOvPending = false;
           trackOverflowPass(trackNow);
-        } else if (cardMode || csMode) {
+        } else if (cardMode) {
           trackOvPending = true;   
         }
         positionSubPop();
         everMounted = true;
-        if (slot === 0 && mountDiagDue(csMode ? "composer" : cardMode ? "in-card" : "below-card")) {
+        
+
+
+
+
+        if (!bar.__zuGearDelegated) {
+          bar.__zuGearDelegated = true;
+          bar.addEventListener("click", function (e) {
+            if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearOpenSettings) {
+              e.stopPropagation();
+              bar.__zuGearOpenSettings();
+            }
+          });
+          bar.addEventListener("mouseover", function (e) {
+            if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdEnter) bar.__zuGearUpdEnter();
+          });
+          bar.addEventListener("focusin", function (e) {
+            if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdEnter) bar.__zuGearUpdEnter();
+          });
+          bar.addEventListener("mouseout", function (e) {
+            if (e.target.closest && e.target.closest(".zu-gear") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".zu-gear")) && bar.__zuGearUpdLeave) bar.__zuGearUpdLeave();
+          });
+          bar.addEventListener("focusout", function (e) {
+            if (e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearUpdLeave) bar.__zuGearUpdLeave();
+          });
+          bar.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && e.target.closest && e.target.closest(".zu-gear") && bar.__zuGearHideUpdNote) bar.__zuGearHideUpdNote();
+          });
+        }
+         
+        var mountMode = pillAbove ? "pill-above" : cardMode ? "in-card" : "below-card";
+        if (slot === 0 && mountDiagDue(mountMode)) {
           var br = bar.getBoundingClientRect(), bh = null;
           try { bh = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2); } catch (e) { }
           FATAL.mount = {
-            version: VERSION, mode: csMode ? "composer" : cardMode ? "in-card" : "below-card", bodyPE: (function () { try { return getComputedStyle(document.body).pointerEvents; } catch (e) { return ""; } })(),
+            version: VERSION, mode: mountMode, bodyPE: (function () { try { return getComputedStyle(document.body).pointerEvents; } catch (e) { return ""; } })(),
             panes: diagPanes(),
             theme: themeDark ? "dark" : "light",
              
@@ -88893,11 +89630,11 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
             })(),
             tip: (function () { return { stats: tipStats, disp: tip.style.display, barRect: (function () { var b = bar.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; })() }; })(),
             composerRect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-            anchorRect: [Math.round(ar.left), Math.round(ar.top), Math.round(ar.width), Math.round(ar.height)],
+            anchorRect: ar ? [Math.round(ar.left), Math.round(ar.top), Math.round(ar.width), Math.round(ar.height)] : null,    
             barRect: [Math.round(br.left), Math.round(br.top), Math.round(br.width), Math.round(br.height)],
              
             barHit: bh ? bh.tagName + "." + String(bh.className).slice(0, 40) : String(bh),
-            bottomGap: Math.round(innerHeight - ar.bottom),
+            bottomGap: ar ? Math.round(innerHeight - ar.bottom) : null,    
             nativeCtx: nativeCtxVal,
             quota: { providerId: effectiveQuotaProvider(), modelId: quotaModel, sourceId: quotaSourceId,
               selected: !!quotaSelection, status: lastQuota ? lastQuota.status : "unavailable", chip: !!quotaChipCache },
@@ -89001,12 +89738,12 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     } catch (e) { FATAL.cptErr = String(e); }
 
     syncPanel();
-    csNativeHideApply();   
     if (state.data) render(state.data);   
     else render({ session: {}, last_turn: {}, today: {}, context_window: 0 });
 
     function dispose() {
       if (instanceDisposed) return;
+      if (typeof zuPillPosTeardown === "function") { try { zuPillPosTeardown(bar); } catch (ePp) { } }    
       if (panel.classList.contains("open")) { try { closeSettings(false); } catch (eClose) { } }
       else if (typeof zuSettingsCoord === "object" && zuSettingsCoord && typeof zuSettingsCoord.deactivate === "function") {
         try { zuSettingsCoord.deactivate(settingsOwnerId); } catch (eDeact) { }
@@ -89036,7 +89773,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (relaunchConfirmTimer) { clearTimeout(relaunchConfirmTimer); relaunchConfirmTimer = 0; }   
       if (typeof stopQianwenPoll === "function") stopQianwenPoll();   
       bridgeDetach(bridge.handle);
-      cancelAnimationFrame(frame);
+      
+
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
       cancelTipGrace();
       tipHoverCancel();   
       trackArmed = false;   
@@ -89076,12 +89815,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       restoreMarketChip();   
       restoreGitChip();   
       restoreSysmonChip();   
-       
-      if (csRowMo) { try { csRowMo.disconnect(); } catch (eMoD) { } csRowMo = null; }
-      if (csBox) { try { csBox.remove(); } catch (e) { } }
-      csSynthRemove();   
-      csBox = csGroup = csDivider = null; csMode = false; csRow = null;
-      try { if (typeof window !== "undefined" && window && window.__zuCsMascotTick === csMascotLift) window.__zuCsMascotTick = null; } catch (eHook) { }   
       if (typeof sysmonWantRecalc === "function") sysmonWantRecalc();   
       
 
@@ -89111,7 +89844,6 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     }
     var api = {
       pid: pid, slot: slot, dispose: dispose,
-      csRelayout: function () { foldDirty = true; if (csMode) csSyncWidth(); csNativeHideApply(); },   
       ownsComposer: function (el) { return !inactive() && composer === el; },
       openMascotSettings: function (host) {
         if (inactive() || !host || typeof zuMascotHostOf !== "function" || zuMascotHostOf(wantedEl || composer) !== host) return false;

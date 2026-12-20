@@ -1454,10 +1454,7 @@
      * 重算。条面内容同步时不把它们收回：收回等于每次内容变化都把折着的格全部展开，等下一趟对账再折回去，窄宽下
      * 流式期每秒闪一次。留在节点上与 foldedKeys 等状态一致；对账段照旧由 foldDirty 置脏重算（见 render）。 */
     function zuBarKeepAttr(n) {
-      /* v779：style 仅在行并入形态保留——格上的 style.order（胶囊分界侧别）不能被 morph 对齐掉；
-       * 非行形态不保留（否则行时代的 order/合并内联样式泄漏进独立行/悬浮形态，flex order 打乱排布） */
-      if (n === "data-zu-folded" || n === "data-zu-endlead" || n === "data-zu-speed-min") return true;
-      return n === "style" && typeof csMode !== "undefined" && csMode;
+      return n === "data-zu-folded" || n === "data-zu-endlead" || n === "data-zu-speed-min";
     }
     function render(d) {
       if (typeof zuHbReg === "function") zuHbReg();   // 首渲染补登记隐藏启动时的唤醒钩子（api 此时已赋值）
@@ -1621,13 +1618,21 @@
       var didRebuild = h.s !== lastHtml;
       if (didRebuild) {
         lastHtml = h.s;
+        /* 胶囊布局拆分态：⚙ 齿轮住在末壳里（main 子树）——整写前先摘下保活，重挂后插回末壳
+         * （aria/焦点语义随节点保留）。 */
+        var splitNow = typeof zuPillSplitIsApplied === "function" && zuPillSplitIsApplied(bar);
+        var gearKeep = splitNow ? bar.querySelector(".zu-gear") : null;
+        if (gearKeep) { try { gearKeep.remove(); } catch (eGK) { } }
+        /* 上游 v757 的条面树同步按位置对齐子节点：拆分态下壳是 main 的子节点、格子在壳里，壳会被当成
+         * 「对不上的旧节点」整只摘掉再插裸格子（同步是成功的，壳却没了）。拆分态照旧整写（壳随后同拍
+         * 重挂，是既有链路），其余形态走树同步。 */
         /* v757：条面内容变化不再整条 innerHTML 重建。重建会把几十个节点拆掉重插，宿主主区域整棵子树随之重算样式
          * （规则 35；流式期约每秒一次）。改走树同步：对得上的节点原地改文字与属性，只有真正新增 / 消失的节点
          * 才插入 / 摘除；同步不了（切片沙箱不解析 HTML、中途抛错）退回整写。节点上的属性一律对齐到新 HTML（格上的
          * 全称 data-zu-full、tooltip 接管用的 aria-describedby 等照旧随内容变化被收回），只有三个折叠标注经
          * zuBarKeepAttr 留下（对账段由 foldDirty 置脏后从头重算）。 */
         var barMorphed = false;
-        if (typeof zuDomMorph === "function") { try { barMorphed = zuDomMorph(main, h.s, zuBarKeepAttr); } catch (e) { barMorphed = false; } }
+        if (!splitNow && typeof zuDomMorph === "function") { try { barMorphed = zuDomMorph(main, h.s, zuBarKeepAttr); } catch (e) { barMorphed = false; } }
         if (!barMorphed) main.innerHTML = h.s;
         foldDirty = true;
         /* v444（规则 19）：条面重建后要对账溢出（宽度/溢出可能已变）。v728 起内嵌形态下改记溢出欠账：
@@ -1635,7 +1640,6 @@
          * 渲染之后只跑溢出段（零显隐读取，也不在 rAF 回调里把宿主留给本帧的重排强制进来）；非内嵌形态
          * （药丸 / 悬浮）条随内容定宽定位，照旧置脏走逐帧几何段。 */
         barRebuildSeq = (typeof barRebuildSeq === "number" ? barRebuildSeq : 0) + 1;
-        if (typeof csMode !== "undefined" && csMode && typeof csSyncWidth === "function") csSyncWidth();   // v779：重建/innerHTML 兜底会甩掉格上 style.order，立即补回（幂等；折叠段自带 250ms 节流）；v784 typeof 守卫（VM 切片沙箱无此跨分片成员，overlay-ui §1）
         if (typeof cardMode !== "undefined" && cardMode) {
           trackOvPending = true;
           /* 条处于隐藏态（被盖 / 模态迟滞收条、让位抑制）时保留全量几何段：复显靠它重判显隐——盖层撤走往往
@@ -1643,6 +1647,28 @@
            * 才是零几何读取的优化点。 */
           if (typeof curDisplay !== "undefined" && curDisplay === "none") trackDirty = true;
         } else trackDirty = true;
+        /* v818 胶囊布局：拆分态下 innerHTML 把胶囊壳连根抹掉——同拍重挂，不等下一帧
+         * （裸格子会闪一帧）。分发只搬节点不改 document 序，下面的 __tip 下标对账保持成立。 */
+        if (typeof zuPillSplitAfterRender === "function") { try { zuPillSplitAfterRender(bar, main); } catch (eSplit) { } }
+        if (gearKeep) {
+          /* 与 05 分片 Apply 同一落位实现（zuPillSplitGearPlace）：按 gearAfter 数据落位——
+           * 旧实现在这里另写一套「按锚键格子找」，"start" 没有对应格子、隐藏/折叠项没有格子，
+           * 找不到就甩到末壳尾：齿轮拖到右组最前，下一次数据泵重建（1.5s）就自己跑到最后。 */
+          var grpsKeep = main.querySelectorAll(".zu-pillpos-grp");
+          try {
+            var gearMemK = zuPillSplitMem.get(bar);
+            var gearAnchorK = (typeof zuPillSplitNormalize === "function" && typeof state !== "undefined" && state.pillSplit) ? zuPillSplitNormalize(state.pillSplit).gearAfter : "end";
+            var placedGearK = !!(gearMemK && gearMemK.chunks && typeof zuPillSplitGearPlace === "function" &&
+              zuPillSplitGearPlace(gearKeep, gearMemK.chunks, gearAnchorK, function (ci) {
+                var sK = gearMemK.wrapsByChunk ? gearMemK.wrapsByChunk[ci] : null;
+                return sK && sK.parentElement === main ? sK : null;   /* 只认本次重建后在场的壳 */
+              }));
+            if (!placedGearK) { var gT3 = grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar; gT3.appendChild(gearKeep); }
+          } catch (eGA) { try { (grpsKeep.length ? grpsKeep[grpsKeep.length - 1] : bar).appendChild(gearKeep); } catch (eGK2) { } }
+        }
+        /* 药丸上方形态的行级折叠：重建把格子上的折叠标注抹掉了（拆分态整写）或只保住三个标注（非拆分态树
+         * 同步）——同拍按折叠集恢复，不等下一个测量拍（会闪一拍未折叠的溢出） */
+        if (typeof zuPillRowFoldAfterRender === "function") { try { zuPillRowFoldAfterRender(); } catch (eRf) { } }
       }
       var els = main.querySelectorAll(".it");
       for (var i = 0; i < els.length; i++) els[i].__tip = h.tips[i] || null;

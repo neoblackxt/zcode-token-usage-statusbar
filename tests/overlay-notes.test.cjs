@@ -653,7 +653,8 @@ test("v413 wiring: boot sweep, cleanup chain, tip shell, prefetch hook and gear 
   assert.ok(dom.includes(".zusage-upd-note-tip .zu-un-body"), "tip 作用域样式缺失");
   const notes = read("09-instance-settings-and-notes.js");
   assert.ok(notes.includes('typeof pluginRequest === "function") updNotePrefetch()'), "syncUpdate 预取钩子缺失");
-  assert.ok(notes.includes('gear.addEventListener("mouseenter", onGearUpdEnter)'), "齿轮悬停绑定缺失");
+  /* v820：齿轮悬停/键盘监听委托到 bar（12 分片注册，读 bar 入口钩子——拆分态齿轮随段壳重建，节点会换） */
+  assert.ok(notes.includes('bar.__zuGearUpdEnter = onGearUpdEnter'), "齿轮悬停钩子挂载缺失");
   assert.ok(notes.includes('typeof hideUpdNoteTip === "function") hideUpdNoteTip()'), "开面板收卡缺失");
 });
 
