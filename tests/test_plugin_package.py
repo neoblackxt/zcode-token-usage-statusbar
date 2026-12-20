@@ -24,7 +24,12 @@ class PluginPackageTests(unittest.TestCase):
         self.assertEqual(manifest, compatibility)
         self.assertEqual(manifest["name"], PLUGIN.name)
         self.assertEqual(manifest["version"], entry["version"])
-        self.assertEqual((ROOT / entry["source"]).resolve(), PLUGIN)
+        # clean 分叉双形态：源码路径断言目录指向；url 形态断言资产描述字段（插件根由
+        # 清单 source.path 指向，实文件校验由 release 工具链覆盖）
+        if isinstance(entry["source"], str):
+            self.assertEqual((ROOT / entry["source"]).resolve(), PLUGIN)
+        else:
+            self.assertEqual(entry["source"]["path"], "plugins/" + PLUGIN.name)
         for component in ("commands", "skills"):
             self.assertTrue((PLUGIN / manifest[component]).is_dir())
         self.assertTrue((PLUGIN / ".mcp.json").is_file())
@@ -33,7 +38,7 @@ class PluginPackageTests(unittest.TestCase):
 
     def test_default_update_setting_and_bilingual_panel_copy_agree(self):
         config = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
-        self.assertIs(config["plugin_auto_update"], True)
+        self.assertIs(config["plugin_auto_update"], False)   # clean 分叉：缺省关，显式开启
         self.assertNotIn("plugin_auto_install_overlay", config)   # v172：自动安装恒开，开关已移除
         # 模板不可原样执行：python_path 是占位路径，remote.ssh 是带中文的占位目标
         self.assertFalse(Path(config["python_path"]).expanduser().exists(), "模板里的 python_path 是占位，不能指向真实解释器")
@@ -42,8 +47,11 @@ class PluginPackageTests(unittest.TestCase):
         self.assertFalse(Path(config["python_path"]).expanduser().exists(), "模板里的 python_path 是占位，不能指向真实解释器")
         self.assertNotRegex(config["remote"]["ssh"], r"(?a)^ssh\s+[\w.-]+@[\w.-]+$")
         overlay = (ROOT / "overlay.js").read_text(encoding="utf-8")
-        self.assertIn("每 1 小时检查并安装新版，默认开启", overlay)
-        self.assertIn("Check and install every hour; on by default", overlay)
+        self.assertIn("每 1 小时检查并安装新版，clean 分叉默认关闭（勾选后生效）", overlay)
+        self.assertIn("Check and install every hour; off by default in the clean fork", overlay)
+        # 旧自动更新开关文案（宣称默认开启）必须整体消失（其他功能的"默认开启"不受此约束）
+        self.assertNotIn("每 1 小时检查并安装新版，默认开启", overlay)
+        self.assertNotIn("Check and install every hour; on by default", overlay)
         self.assertNotIn("每 24 小时检查", overlay)
         self.assertNotIn("Check and install every 24 hours", overlay)
         self.assertIn("更新器变更需完全退出并重开 ZCode 后生效", overlay)
@@ -193,14 +201,15 @@ class PluginPackageTests(unittest.TestCase):
         #      08 分片 bind 一行按需挂载，无消费者零订阅）
         # 97 = 95 + 05-perf-trace-panel-core.js + 05-perf-trace-panel-ui.js（RaxBox Performance 2.0 P3 固定任务
         #      面板＝执行追踪 trace；入口挂 HUD pin 语义，globalThis.ZUsagePerfTracePanel）
-        # 断言侧计数再加 1 = 00-ui-d-composer-status.js（issue 903：状态条并入宿主原生状态胶囊行，v779）；
         # 95 = 94 + 05-quota-model-usage-tip.js（额度周期消费联动浮层：外层 IIFE 内、06 之前）
         # 104 = 114 − 19 + 9（主题按需下载架构，specs/theme-on-demand.md §3.4）：19 个旧主题分片里
         #      14 个随雪场景迁入 src/theme-pack/snowtale 主题包（含 native 与宿主几何网关 gate——网关归包，
         #      Core 不持有），保留并重写 5 个（client/center/draft/stats/env-lease），新增 4 个
         #      （05-theme-{catalog,thumbnail,external,session}.js）；最终主题分片 9 个：
         #      catalog、thumbnail、external、client、session、draft、stats、center、env-lease
-        self.assertEqual(len(parts), 104)   # 92（V4.4 §23 经典速度卡五分片退役）+1（重落线合并带入 main 地线新增分片）+1（00-ui-d-composer-status.js）+1（周期消费联动浮层）+9（主题常驻分片，按需下载架构）
+        # clean 分叉不带上 00-ui-d-composer-status.js（上游的输入框药丸布局，分叉以胶囊布局替代）
+        # 104 = 103 + 05-pill-position.js（clean 分叉：药丸位置可选输入框上方与胶囊布局，specs/pill-position.md）
+        self.assertEqual(len(parts), 104)   # 92（V4.4 §23 经典速度卡五分片退役）+1（重落线合并带入 main 地线新增分片）+1（周期消费联动浮层）+9（主题常驻分片，按需下载架构）+1（clean 分叉：05-pill-position.js）
         self.assertEqual(assembled, (ROOT / "overlay.js").read_bytes())
         self.assertEqual(assembled, (PLUGIN / "overlay.js").read_bytes())
         self.assertEqual(build_mod.main(["--check"], root=ROOT), 0)
@@ -300,54 +309,162 @@ class PluginPackageTests(unittest.TestCase):
         self.assertFalse((ROOT / "extension-view-assets.js").exists(), "视图页产物只进插件目录，不在仓库根")
         self.assertEqual(build_mod.main(["--check"], root=ROOT), 0)
 
-    def test_release_skill_requires_post_release_pr_merge_and_verification(self):
+    def test_release_skill_states_the_fork_release_flow(self):
+        # clean 分叉：上游技能要求「发版后创建并合并源码 PR」「调用即授权默认全链」；本仓源码就在
+        # clean 分支、tag 直接打在跟进提交上，且用户级守卫要求每个推送单独授权。技能必须把这些
+        # 差异写明，不能留着上游流程让人照做。
         text = (ROOT / ".zcode/skills/zcode-github-release/SKILL.md").read_text(encoding="utf-8")
-        section = text.split("## 发布后合并源码 PR\n", 1)[1].split("## 收尾\n", 1)[0]
-        self.assertIn("创建并合并源码 PR → 验收合并结果", text)
-        self.assertIn("完整正式发版默认包含发布后源码 PR 的创建与合并", text)
-        for requirement in ("gh pr list", "gh pr create", "gh pr merge", "--match-head-commit",
-                            "statusCheckRollup", "MERGED", "远端 base tip", "不移动已发布 tag"):
-            self.assertIn(requirement, section)
-        self.assertIn("仅预演、仅 Release、仅修改说明或用户明确禁止合并时不执行", text)
-        self.assertIn("只进入 PR", section)
+        self.assertIn("## 本仓与上游发版流程的差异（先读）\n", text)
+        differences = text.split("## 本仓与上游发版流程的差异（先读）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("单独授权", "只有 `origin`", "不用 `publish`", "孤儿单文件分支", "不做"):
+            self.assertIn(requirement, differences, requirement)
+        self.assertIn("推 tag 触发 `.github/workflows/release.yml`", text)
+        self.assertIn("不做。源码就在 `clean` 分支上", text)
+        # 上游的「调用即授权」与「发后合并 PR」不得回来
+        self.assertNotIn("默认全链已授权", text)
+        self.assertNotIn("不再就版本号、授权范围", text)
+        self.assertNotIn("gh pr merge", text)
+        self.assertNotIn("git push fork", text)
+
+    def test_release_skill_bumps_userscript_version_with_plugin_version(self):
+        # 油猴脚本的两个 .user.js 资产由 CI 按发布源码现建，版本号只认 src/mobile/00-meta.js 的 @version；
+        # 这一处没有版本一致类的契约测试守（两份 plugin.json 与 marketplace 条目有），版本推进提交漏递增
+        # 要到发版后验收才暴露，而资产那时已公开、不能覆盖。技能须在提交前置与发布前检查里都写明，
+        # 且检查带可执行命令——只写一句提醒不足以在发版现场拦住。
+        skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## 提交与 tag（阶段 B）\n", text)
+        stage_b = text.split("## 提交与 tag（阶段 B）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("版本推进提交改的不止三处", "src/mobile/00-meta.js", "@version", "递增到下一个空号", "没有测试守它"):
+            self.assertIn(requirement, stage_b, requirement)
+        checks = (skill / "references" / "pre-publish-checks.md").read_text(encoding="utf-8")
+        self.assertIn("## 油猴脚本 @version 递增检查\n", checks)
+        section = checks.split("## 油猴脚本 @version 递增检查\n", 1)[1].split("\n## ", 1)[0]
+        blocks = re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", section)
+        self.assertEqual(len(blocks), 1, "递增检查必须有且只有一个命令块")
+        for requirement in ('"${PREV_TAG}:src/mobile/00-meta.js"', "sort -V"):
+            self.assertIn(requirement, blocks[0], requirement)
+
+    def test_release_skill_publishes_theme_assets_before_the_plugin(self):
+        # 主包不带主题引擎与主题包，用户应用主题时从信任根所指的本仓 Release 下载：主题资产必须先于
+        # 主插件发布，否则装了新插件的用户点「应用主题」会装到旧包或 404。技能须写明顺序与只读核对
+        # 命令，把上传列为单独授权的对外动作；参考页须带上四条规则（有效期、序号、不标最新、读不到即拒绝）。
+        skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        for requirement in ("主题资产先于主插件", "release_theme_assets.py plan", "release_theme_assets.py check",
+                           "单独授权", "references/theme-assets.md"):
+            self.assertIn(requirement, text, requirement)
+        reference = (skill / "references" / "theme-assets.md").read_text(encoding="utf-8")
+        for requirement in ("--latest=false", "replayed_catalog", "FIRST_SEQUENCE", "CATALOG_TTL_DAYS",
+                           "releases/latest/download/zusage-mobile.user.js", "读不到不等于没有", "先于引用它们的主插件"):
+            self.assertIn(requirement, reference, requirement)
+        post = (skill / "references" / "post-release.md").read_text(encoding="utf-8")
+        self.assertIn("## 主题资产与「最新 Release」位\n", post)
+        self.assertTrue((ROOT / "scripts" / "release_theme_assets.py").is_file())
 
     def test_release_skill_is_project_only_and_uses_root_tools(self):
         skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("name: zcode-github-release", text)
-        self.assertIn("--repo OWNER/REPO --out", text)
+        self.assertIn("--repo neoblackxt/zcode-token-usage-statusbar", text)   # 仓库写死为本分叉，不留 OWNER/REPO 占位
         self.assertIn("plugin-releases", text)
-        self.assertIn("--publish", text)
-        self.assertIn("仅供所在仓库使用", text)
+        self.assertIn("仅为当前 zcode-token-usage-statusbar 分叉", text)          # 项目专属（description 里写明仅本分叉）
         self.assertFalse((skill / "scripts").exists())
         self.assertFalse((PLUGIN / "skills" / "github-release").exists())
         self.assertTrue((skill / "references" / "release-contract.md").is_file())
         for name in ("release_tool.py", "release_unpack.py"):
             self.assertTrue((ROOT / name).is_file())
+        # 本仓不用上游的 publish / GitCode 镜像 / channel-commit：命令块（会被照抄执行的部分）里不得出现
+        blocks = "\n".join(re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", text))
+        for stale in ("--publish", "--gitcode-repo", "gitcode_mirror", "channel-commit", "git push fork", "gh pr "):
+            self.assertNotIn(stale, blocks, stale)
+        for name in ("references/publish-failures.md", "references/post-release.md"):
+            body = (skill / name).read_text(encoding="utf-8")
+            body_blocks = "\n".join(re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", body))
+            for stale in ("GITCODE_TOKEN", "gitcode", "git push fork", "channel-commit", "reconcile"):
+                self.assertNotIn(stale, body_blocks, "%s: %s" % (name, stale))
 
-    def test_release_skill_keeps_channel_branches_fast_forward_only(self):
-        # issue #497（#308、#247 同类）：渠道分支被改成无父提交并强推后，市场渠道用户静默卡在旧版本。
-        # 技能与规则必须保住「只进不退 + 从用户位置验收」，且不得再出现渠道分支的强推许可或
-        # 「宿主整份下载分支」这类未经验证的前提。
+    def test_release_skill_keeps_channel_commits_append_only_with_consumer_check(self):
+        # 上游 #497（#308、#247 同类）：渠道分支换根后，已有市场克隆跟不过来，用户静默卡在旧版。
+        # 本仓的渠道分支是孤儿单文件分支（维护者裁定），上游的「只进不退、授权也不能豁免」不直接
+        # 适用；技能必须保住对它仍成立的部分——提交只在远端 tip 之上追加、不再次换根、推送后从
+        # 用户位置验收、改交付方式先取证——并写明本仓的分支形态与不用的工具。
         skill = ROOT / ".zcode" / "skills" / "zcode-github-release"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("## 渠道分支不变量（硬约束）\n", text)
         invariant = text.split("## 渠道分支不变量（硬约束）\n", 1)[1].split("\n## ", 1)[0]
-        for requirement in ("只进不退", "授权也不能豁免", "消费者验收", "--ff-only", "先取证"):
-            self.assertIn(requirement, invariant)
-        stage_e = text.split("## 发布更新渠道清单（阶段 E）\n", 1)[1].split("\n## ", 1)[0]
-        for requirement in ("记录旧 tip", "消费者验收", "渠道分支不变量"):
-            self.assertIn(requirement, stage_e)
+        for requirement in ("孤儿单文件分支", "提交只在当前远端 tip 之上追加", "不再次换根", "消费者验收",
+                            "先取证", "明确授权", "不使用 `release_tool.py channel-commit`"):
+            self.assertIn(requirement, invariant, requirement)
+        # 本仓的四条规则逐条以序号开头；上游的「只进不退/授权也不能豁免」只在引述上游做法时出现，不是本仓规则
+        rules = re.findall(r"(?m)^(\d)\. \*\*([^*]+)\*\*", invariant)
+        self.assertEqual([n for n, _ in rules], ["1", "2", "3", "4"], rules)
+        for _, title in rules:
+            self.assertNotIn("只进不退", title)
+            self.assertNotIn("授权也不能豁免", title)
+        # 渠道清单由 CI 在 Release 创建后自动推进；人工这一段只做只读验收，补推用同一个脚本
+        stage_e = text.split("## 渠道清单与消费者验收（CI 自动推进，人工只读验收）\n", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("只做回读", "消费者验收", "release_manifest_update.py channel", "不要手工改 JSON"):
+            self.assertIn(requirement, stage_e, requirement)
+        self.assertIn("scripts/release_manifest_update.py", text.split("## CI 构建与验收\n", 1)[1].split("\n## ", 1)[0])
+        # 渠道推送只允许普通快进：三份文档的命令块（会被照抄执行的部分）里不得出现强推或上游的提交工具
+        documents = {"SKILL.md": text}
+        for name in ("post-release.md", "publish-failures.md"):
+            documents["references/" + name] = (skill / "references" / name).read_text(encoding="utf-8")
+        self.assertIn("### 消费者验收（渠道分支）\n", documents["references/post-release.md"])
+        for name, document in documents.items():
+            blocks = [block for block in re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", document)]
+            for block in blocks:
+                for stale in ("channel-commit", "git push fork"):
+                    self.assertNotIn(stale, block, "%s 的命令块里不得出现 %s" % (name, stale))
+                if "plugin-releases" in block:
+                    # 强推只对渠道分支禁止：源码分支 clean 在 rebase 后用 --force-with-lease 是合法的，
+                    # 所以这里只查涉及渠道分支的命令块
+                    self.assertIsNone(re.search(r"--force[^ \n]*|push -f\b", block),
+                                      "%s：渠道分支的命令块里不得出现强推" % name)
+        # 说明文字里不得再把上游的做法当成本仓许可
         for stale in ("带 lease 强推", "整份下载该分支"):
             self.assertNotIn(stale, text)
-        post = (skill / "references" / "post-release.md").read_text(encoding="utf-8")
-        self.assertIn("### 消费者验收（渠道分支）\n", post)
-        forced = [block for block in re.findall(r"(?ms)^```[a-z]*\n(.*?)^```", post)
-                  if "plugin-releases" in block and re.search(r"--force[^ \n]*", block)]
-        self.assertEqual(forced, [], "渠道分支的命令块里不得出现强推")
-        rules = (ROOT / "docs" / "rules" / "repo-workflow.md").read_text(encoding="utf-8")
-        self.assertNotIn("唯一允许的非快进推送", rules)
-        self.assertIn("只进不退", rules)
+        # .zcode/rules/ 已废弃（AGENTS.md 是唯一事实来源）；渠道约束须落在 AGENTS.md §8
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("孤儿单文件分支", agents)
+        self.assertIn("channel-commit", agents)
+
+    def test_release_workflow_advances_channel_and_backfills_without_force(self):
+        """clean 分叉：CI 在 Release 创建后自动推进渠道清单、做全新克隆验收、回填 sha256。
+        推送必须是普通快进；Release 创建之后的步骤要幂等（重跑不产生第二个 Release 或重复提交）。"""
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        steps = [s for s in re.split(r"(?m)^      - name: ", workflow)[1:]]
+        names = [s.split("\n", 1)[0] for s in steps]
+        by_name = dict(zip(names, steps))
+        create = next(n for n in names if n.startswith("创建正式 Release"))
+        channel = next(n for n in names if n.startswith("推进渠道清单"))
+        consumer = next(n for n in names if n.startswith("渠道消费者验收"))
+        backfill = next(n for n in names if n.startswith("回填 sha256"))
+        self.assertLess(names.index(create), names.index(channel))
+        self.assertLess(names.index(channel), names.index(consumer))
+        self.assertLess(names.index(consumer), names.index(backfill))
+        self.assertIn("release_manifest_update.py channel", by_name[channel])
+        self.assertIn("release_manifest_update.py backfill", by_name[backfill])
+        for name in (channel, backfill):
+            pushes = [l for l in by_name[name].splitlines() if re.search(r"git\b.*\bpush\b", l)]
+            self.assertEqual(len(pushes), 1, name)
+            self.assertRegex(pushes[0], r"push origin \"HEAD:refs/heads/(plugin-releases|clean)\"$", name)
+            for forbidden in ("--force", "push -f", "-f\b", "--force-with-lease"):
+                self.assertNotRegex(pushes[0], forbidden, "%s 的推送不得强推：%s" % (name, forbidden))
+        self.assertNotIn("--force", by_name[consumer])
+        for forbidden in ("--force-with-lease", "push -f", "push --force", "-f\n"):
+            self.assertNotIn(forbidden, "\n".join(by_name[n] for n in (channel, consumer, backfill)))
+        # 幂等：Release 已存在不再创建；清单已是目标状态不提交
+        self.assertRegex(by_name[create], r"gh release view \"\$TAG\"")
+        self.assertIn("跳过创建", by_name[create])
+        for name in (channel, backfill):
+            self.assertIn("diff --quiet", by_name[name], "%s 必须在无改动时跳过提交" % name)
+        # 推送的父提交只能是远端当前 tip（快进），不换根
+        self.assertIn("git fetch --no-tags --depth=1 origin plugin-releases", by_name[channel])
+        self.assertIn("git fetch --no-tags --depth=1 origin clean", by_name[backfill])
+
+
 
 
 class ReleaseLedgerTests(unittest.TestCase):

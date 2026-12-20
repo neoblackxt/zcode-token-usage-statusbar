@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tests.helpers.py_test_support import load_module  # noqa: E402
 
-REPO = "ByteRax/zcode-token-usage-statusbar"
+REPO = "neoblackxt/zcode-token-usage-statusbar"   # clean 分叉：须与本仓 marketplace.json 的资产 URL 一致
 # v1.4.0 是最早含 packageLayout 宽松分支的在野解包器：冻结它那个年代的文件集白名单
 LEGACY_PLUGIN_FILES = (
     ".claude-plugin/plugin.json", ".mcp.json", ".zcode-plugin/plugin.json", "README.md",

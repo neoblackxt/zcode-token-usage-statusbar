@@ -67,6 +67,9 @@ class ReleaseIntegrationTests(unittest.TestCase):
                     "XDG_CONFIG_HOME": str(home), "XDG_CACHE_HOME": str(home),
                     "TMPDIR": str(self.base), "PYTHONDONTWRITEBYTECODE": "1",
                     "PATH": node_dir,
+                    # clean 分叉：清空环境后必须带上 SYSTEMROOT——Node 启动时初始化随机数源要用它，缺了进程直接
+                    # 断言退出（ncrypto::CSPRNG），裁判起不来、publish 用例在 Windows 上全红；非 Windows 没有这个变量
+                    **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if "SYSTEMROOT" in os.environ else {}),
                     **({"ZUSAGE_TEST_NODE": node_exe} if node_exe and not shutil.which("node") else {})}, clear=True),
                 mock.patch.object(subprocess, "Popen", side_effect=guarded_popen),
                 mock.patch.object(socket, "socket", side_effect=AssertionError("network forbidden")),
@@ -100,6 +103,15 @@ class ReleaseIntegrationTests(unittest.TestCase):
         (self.root / "scripts").mkdir(exist_ok=True)
         (self.root / "scripts/js_strip_comments.py").write_bytes(
             (ROOT / "scripts/js_strip_comments.py").read_bytes())
+        # clean 分叉 url 形态清单：仓库段重写为夹具仓库，保持「任意仓库可发布」语义
+        import re as _re
+        market_raw = (self.root / "marketplace.json").read_text(encoding="utf-8")
+        market_raw = _re.sub(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/",
+                            f"https://github.com/{REPOSITORY}/releases/download/", market_raw)
+        # 字节落盘：Windows 文本模式会把 \n 写成 \r\n
+        (self.root / "marketplace.json").write_bytes(market_raw.encode("utf-8"))
+        # git stub 的 HEAD blob 以 source_bytes 为准：同步重写后的清单字节
+        self.source_bytes["marketplace.json"] = (self.root / "marketplace.json").read_bytes()
         # 油猴脚本不入库、publish 时按发布源码现建：夹具带真实构建输入
         # （两个构建脚本、mobile 分片与桌面分片），它们不进 ZIP，所以不并入 source_bytes。
         self.script_bytes = {}
@@ -254,7 +266,14 @@ class ReleaseIntegrationTests(unittest.TestCase):
         market = json.loads((self.output / "marketplace.json").read_bytes())
         self.assertEqual(market, json.loads(self.source_bytes["marketplace.json"]))
         self.assertEqual(market["plugins"][0]["version"], result["version"])
-        self.assertEqual((self.output / market["plugins"][0]["source"]).resolve(), plugin_root)
+        # clean 分叉双形态：源码路径形态断言解包目录指向插件根；url 形态断言资产描述字段
+        # （sha256 全零占位=待回填，仓库段已被夹具重写为 REPOSITORY）
+        if isinstance(market["plugins"][0]["source"], str):
+            self.assertEqual((self.output / market["plugins"][0]["source"]).resolve(), plugin_root)
+        else:
+            src = market["plugins"][0]["source"]
+            self.assertEqual(src["source"], "url")
+            self.assertEqual(src["path"], "plugins/" + self.tool.PLUGIN)
         expected_catalog = copy.deepcopy(market)
         expected_catalog["plugins"][0]["source"] = {
             "source": "url", "type": "zip", "url": "https://github.com/" + REPOSITORY +
@@ -392,7 +411,7 @@ class ReleaseIntegrationTests(unittest.TestCase):
         self.assertEqual([Path(path).resolve() for path in upload[4:6]], [self.archive, self.manifest])
         self.assertEqual([Path(path).resolve() for path in upload[6:8]], userscripts)
         self.assertEqual(upload[8:], ["--repo", "github.com/" + REPOSITORY])
-        base = "https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/"
+        base = "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/"   # clean 分叉：油猴脚本随本仓 Release 分发
         texts = []
         # 内嵌的桌面代码与同一发布源码现建的 desktop_bytes() 口径逐字节一致（Theme Engine 2.0 R15：
         # 油猴内嵌/注入排除 05-theme-* 的 mobile 口径）；全量 overlay.js 条目与分片的逐字节绑定
@@ -518,6 +537,15 @@ class ReleaseSnapshotAdversarialTests(unittest.TestCase):
             copy(name, source.read_bytes())
         for name in source_tool.SYNC_FILES:
             copy(name, (troot / source_tool.PREFIX / name).read_bytes())
+        # clean 分叉 url 形态清单：仓库段重写为夹具仓库（与 ReleaseIntegrationTests 同口径），
+        # 否则预检报「marketplace source url repository disagrees with --repo」
+        import re as _re
+        market_path = troot / "marketplace.json"
+        market_raw = _re.sub(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/download/",
+                             f"https://github.com/{REPOSITORY}/releases/download/", market_path.read_text(encoding="utf-8"))
+        # 字节落盘（LF）：真 git 仓库 + `* text=auto` 下，CRLF 的工作区文件与入库的 LF blob 对不上，
+        # 预检会报「line endings differ from HEAD」
+        market_path.write_bytes(market_raw.encode("utf-8"))
         copy("release_tool.py", (ROOT / "release_tool.py").read_bytes())
         copy(".gitattributes", b"* text=auto\n")
         for name in ("scripts/build_overlay.py", "scripts/build_mobile_userscript.py",
