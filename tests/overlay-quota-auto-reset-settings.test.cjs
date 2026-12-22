@@ -40,14 +40,19 @@ test("auto-reset row sits third in ZCode 增强 (after qresume and q-autorun)", 
   assert.ok(frag.includes('class="zu-arc-lbl"'), "标签定宽成列");
 });
 
-test("params card carries four numeric inputs, save and status", () => {
+test("params card carries five numeric inputs, save and status", () => {
   const frag = sliceOverlay('class="zu-auto-reset-params', 'class="zu-task-bg-badge"');
-  for (const key of ["min_used_percent", "max_card_expire_min", "cooldown_min", "high_water_poll_sec"]) {
+  for (const key of ["min_used_percent", "max_card_expire_min", "fallback_expire_min", "cooldown_min", "high_water_poll_sec"]) {
     assert.ok(frag.includes('data-arc-key="' + key + '"'), key + " 输入在场");
   }
+  /* v823（clean 分叉）：「临期保底」= 规则三的分钟数（上游写死 30 分钟），0 = 关闭。紧挨「卡到期少于」——
+   * 两个都说到期分钟数（一个是规则一/二的盯盘窗口、一个是规则三的兜底线），摆在一起便于对照 */
+  assert.ok(frag.indexOf('data-arc-key="max_card_expire_min"') < frag.indexOf('data-arc-key="fallback_expire_min"') &&
+    frag.indexOf('data-arc-key="fallback_expire_min"') < frag.indexOf('data-arc-key="cooldown_min"'), "临期保底排在卡到期少于之后、冷却之前");
+  assert.ok(frag.includes('L("临期保底", "Expiry fallback")'), "「临期保底」标签在场");
   /* v656：「距重置超过」随规则重做移除（末尾收割的 3 分钟是引擎常量，不进面板）；「已用阈值」更名「已用额度」 */
   assert.ok(!frag.includes("min_reset_remain_min") && !frag.includes("距重置超过"), "已移除的参数不残留输入框与标签");
-  assert.equal((frag.match(/class="zu-arc-num"/g) || []).length, 4, "数值输入恰好四个");
+  assert.equal((frag.match(/class="zu-arc-num"/g) || []).length, 5, "数值输入恰好五个");
   assert.ok(frag.includes('L("已用额度", "Used quota")') && !frag.includes("已用阈值"), "「已用额度」标签在场，旧名不残留");
   assert.ok(frag.includes('class="zu-arc-save"'), "保存按钮在场");
   /* v622：按钮行并入参数网格内（贴第二行行尾省一行高度）——锁「在 .zu-arc-grid 内部、且是最后一个子项」。
@@ -70,7 +75,7 @@ test("params card carries four numeric inputs, save and status", () => {
   assert.ok(frag.includes('class="zu-arc-logempty" hidden'), "空态提示在场");
   assert.ok(frag.includes('class="zu-arc-logfoot"'), "口径脚注在场");
   /* v621（用户拍板）：其余键下限 1、快查间隔下限 30；v656：已用额度下限 50——输入框 min 属性与校验表同步，防「界面放行、后端拒绝」 */
-  for (const m of [['min_used_percent', 50], ['max_card_expire_min', 1], ['cooldown_min', 1], ['high_water_poll_sec', 30]]) {
+  for (const m of [['min_used_percent', 50], ['max_card_expire_min', 1], ['fallback_expire_min', 0], ['cooldown_min', 1], ['high_water_poll_sec', 30]]) {
     const at = frag.indexOf('data-arc-key="' + m[0] + '"');
     assert.ok(at >= 0, m[0] + " 在场");
     assert.ok(frag.slice(at, at + 90).indexOf('min="' + m[1] + '"') >= 0, m[0] + " 输入框 min=" + m[1]);
@@ -105,7 +110,7 @@ function mkFb() {
   const n = { textContent: "", err: false, classList: { toggle: (cls, force) => { if (cls === "zu-feedback-error") n.err = !!force; } } };
   return n;
 }
-const ARC_VALID = { min_used_percent: 98, max_card_expire_min: 120, cooldown_min: 10, high_water_poll_sec: 60 };
+const ARC_VALID = { min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: 30, cooldown_min: 10, high_water_poll_sec: 60 };
 function fakePanel(opts) {
   const inputs = {};
   for (const [k, v] of Object.entries(opts.nums || {})) {
@@ -305,7 +310,7 @@ test("v626 inline feedback: pending until the receipt, saved / failed inline; ed
 test("v631 receipt seeds the cached view: status flips on the receipt, engine fields preserved, old receipts keep today's behavior", () => {
   // 12-05 用户实测：拨开开关后「已关闭」挂了几秒、参数卡锁着——状态头读的是上一班数据帧。
   // 回执带 applied（主进程返回的写入后全量配置）时立即种进缓存视图；旧回执（无 applied）保持原行为。
-  const APPLIED_ON = { enabled: true, min_used_percent: 60, max_card_expire_min: 20, cooldown_min: 10, high_water_poll_sec: 60 };
+  const APPLIED_ON = { enabled: true, min_used_percent: 60, max_card_expire_min: 20, fallback_expire_min: 30, cooldown_min: 10, high_water_poll_sec: 60 };
   const HANDLER = "(function () {\n" + sliceOverlay('if (t2.classList.contains("zu-auto-reset-card")) {', 'if (t2.classList.contains("zu-task-bg-badge")) {') + "\n})()";
   const boot = (lastQuotaAll) => {
     const foot = { n: 0 };
@@ -326,7 +331,7 @@ test("v631 receipt seeds the cached view: status flips on the receipt, engine fi
   runFn(HANDLER, a.ctx);
   doneT({ ok: true, applied: APPLIED_ON });
   assert.equal(a.ctx.lastQuotaAll.autoReset.enabled, true, "回执 ok 即种入 enabled");
-  assert.deepEqual(JSON.parse(JSON.stringify(a.ctx.lastQuotaAll.autoReset.cfg)), { min_used_percent: 60, max_card_expire_min: 20, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 }, "cfg 来自 applied");
+  assert.deepEqual(JSON.parse(JSON.stringify(a.ctx.lastQuotaAll.autoReset.cfg)), { min_used_percent: 60, max_card_expire_min: 20, fallback_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 }, "cfg 来自 applied（v823：含临期保底）");
   assert.equal(a.ctx.status.textContent, "· 待命中", "状态头不等下一班数据帧");
   assert.equal(a.ctx.params.off, false, "参数卡解锁");
   assert.equal(a.ctx.box.checked, true);
@@ -444,7 +449,10 @@ test("v621 renderer validation locks the ranges: 0 / 29 / 49 rejected with range
     ["min_used_percent", 101, /已用额度 需为 50~100 的整数/],   // 变异审查（M03）：上边界
     ["min_used_percent", 49, /已用额度 需为 50~100 的整数/],    // v656：新下限 50
     ["min_used_percent", 1, /已用额度 需为 50~100 的整数/],     // v656：旧规则下的合法值（v632 下限 1）不再放行
-    ["min_used_percent", 0, /已用额度 需为 50~100 的整数/]]) {  // 0 仍属损坏拦下
+    ["min_used_percent", 0, /已用额度 需为 50~100 的整数/],   // 0 仍属损坏拦下
+    ["fallback_expire_min", -1, /临期保底 需为 0~43200 的整数/],   // v823：临期保底下限 0（0 = 关闭，合法）；负数拦下
+    ["fallback_expire_min", 43201, /临期保底 需为 0~43200 的整数/],   // 上界 43200 含端点
+    ["fallback_expire_min", 1.5, /临期保底 需为 0~43200 的整数/]]) {  // 整数判定
 
     const r = run({ [k]: v });
     assert.equal(r.reqs.length, 0, k + "=" + v + " 界面拦下，不发请求");
@@ -453,31 +461,37 @@ test("v621 renderer validation locks the ranges: 0 / 29 / 49 rejected with range
   }
   const ok = run({ min_used_percent: 50, max_card_expire_min: 1, high_water_poll_sec: 30 });
   assert.equal(ok.reqs.length, 1, "下限边界值放行提交");
-  assert.deepEqual(ok.patch, { min_used_percent: 50, max_card_expire_min: 1, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 30 });
+  assert.deepEqual(ok.patch, { min_used_percent: 50, max_card_expire_min: 1, fallback_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 30 });
   assert.equal("min_reset_remain_min" in ok.patch, false, "已移除的键不进补丁");
-  const hi = run({ min_used_percent: 100, max_card_expire_min: 43200, cooldown_min: 300, high_water_poll_sec: 600 });
+  const hi = run({ min_used_percent: 100, max_card_expire_min: 43200, fallback_expire_min: 43200, cooldown_min: 300, high_water_poll_sec: 600 });
   assert.equal(hi.reqs.length, 1, "上限边界值放行提交（上界含端点）");
-  assert.deepEqual(Object.keys(hi.patch).sort(), ["cooldown_min", "expire_gate_mode", "high_water_poll_sec", "max_card_expire_min", "min_used_percent"], "补丁含四数值键与关系键");
+  assert.equal(hi.patch.fallback_expire_min, 43200, "临期保底上界 43200 原样提交");
+  assert.deepEqual(Object.keys(hi.patch).sort(), ["cooldown_min", "expire_gate_mode", "fallback_expire_min", "high_water_poll_sec", "max_card_expire_min", "min_used_percent"], "补丁含五数值键与关系键");
+  const off = run({ fallback_expire_min: 0 });
+  assert.equal(off.reqs.length, 1, "v823：临期保底填 0 是合法下限（= 关闭规则三），放行提交");
+  assert.equal(off.patch.fallback_expire_min, 0, "0 原样进补丁，不被当成「没填」");
 });
 
-test("v620 arcDescText: plain words that follow the current inputs (v656: three rules, any one triggers)", () => {
+test("v620 arcDescText: plain words that follow the current inputs (v656: three rules, any one triggers; v823: the fallback minutes are a setting)", () => {
   const ctx = { L: (z, e) => (global.__lang === "en" ? e : z), state: {} };
   runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), ctx);
   const f = ctx.arcDescText;
   assert.match(f(null), /开启后/);
-  const d = f({ min_used_percent: 98, max_card_expire_min: 120, cooldown_min: 10 });
+  const d = f({ min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: 30, cooldown_min: 10 });
   assert.match(d, /当 5 小时额度已用 98% 时立即自动用掉最早到期的重置卡/);   // 规则一：主动出击，随「已用额度」变
   assert.match(d, /手头有 120 分钟内要过期的卡时，本窗口只剩 3 分钟且已用 1% 以上也会用掉；/);   // 规则二：窗口末尾收割（随「卡到期少于」变），同样带 1% 门槛，与引擎一致
   const dAnd = f({ min_used_percent: 95, max_card_expire_min: 120, expire_gate_mode: "and", cooldown_min: 10 });
   assert.match(dAnd, /只动 120 分钟内要过期的卡（远期卡不动）：已用 95% 时立刻用掉/);
-  const dAndShort = f({ min_used_percent: 50, max_card_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10 });
+  assert.match(f({ min_used_percent: 95, max_card_expire_min: 120, fallback_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10 }),
+    /时用掉；卡剩不到 30 分钟（已用 ≥ 1%）也会保底用掉。/, "且模式、兜底线不盖过盯盘窗口：兜底句排在规则二之后");
+  const dAndShort = f({ min_used_percent: 50, max_card_expire_min: 30, fallback_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10 });
   assert.match(dAndShort, /卡剩不到 30 分钟且已用 ≥ 1% 时会自动保底用掉/);
   assert.match(dAndShort, /已被 30 分钟保底线覆盖/);
-  assert.match(d, /卡只剩不到 30 分钟且已用 1% 以上时同样用掉（任一满足即触发）。/);   // 规则三：临期兜底（引擎是严格小于 30 分钟；固定数与引擎常量同值）
+  assert.match(d, /卡只剩不到 30 分钟且已用 1% 以上时同样用掉（任一满足即触发）。/);   // 规则三：临期兜底（引擎是严格小于兜底线；分钟数 = 临期保底，默认 30）
   assert.match(d, /用完后 10 分钟内不再重复用/);
   assert.match(d, /连续出错会自动暂停/);
   assert.ok(!/还超过|距离5 小时窗口|三条都满足|距重置/.test(d), "旧「三条件同时满足」措辞不残留");
-  const low = f({ min_used_percent: 60, max_card_expire_min: 30, cooldown_min: 45 });
+  const low = f({ min_used_percent: 60, max_card_expire_min: 30, fallback_expire_min: 30, cooldown_min: 45 });
   assert.match(low, /已用 60%/);
   assert.match(low, /手头有 30 分钟内要过期/);
   assert.match(low, /用完后 45 分钟内/);
@@ -488,14 +502,56 @@ test("v620 arcDescText: plain words that follow the current inputs (v656: three 
   assert.match(one, /用完后 1 分钟内/);
   const noCd = f({ min_used_percent: 95, max_card_expire_min: 720 });
   assert.match(noCd, /用完后冷却期内不再重复用/, "冷却未填：不拼出 NaN 分钟");
+  /* v823（clean 分叉）：兜底分钟数读「临期保底」（fallback_expire_min），不再写死 30——上游把这条线写死，
+   * 「卡到期少于」填得再小也会在 30 分钟处被兜底用掉，且「或」模式的说明不提它盖过了用户设置 */
+  const fb7 = f({ min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: 7, cooldown_min: 10 });
+  assert.match(fb7, /卡只剩不到 7 分钟且已用 1% 以上时同样用掉（任一满足即触发）。/, "或模式：兜底分钟数随临期保底变");
+  assert.ok(!/30 分钟/.test(fb7), "不残留写死的 30 分钟");
+  const fbOff = f({ min_used_percent: 98, max_card_expire_min: 3, fallback_expire_min: 0, cooldown_min: 10 });
+  assert.match(fbOff, /也会用掉（任一满足即触发）；临期保底已关闭，卡到期作废也不动。/, "或模式填 0：明说这条规则已关闭");
+  assert.ok(!/保底用掉|同样用掉（任一|30 分钟/.test(fbOff), "关闭时不出现像会保底的句子，也不残留 30 分钟");
+  const fbOffAnd = f({ min_used_percent: 98, max_card_expire_min: 3, fallback_expire_min: 0, expire_gate_mode: "and", cooldown_min: 10 });
+  assert.match(fbOffAnd, /时用掉；临期保底已关闭，卡到期作废也不动。/, "且模式填 0 同样明说");
+  assert.ok(!/已被 .*保底线覆盖/.test(fbOffAnd), "兜底关了就不存在「被保底线覆盖」");
+  /* 兜底线不小于「卡到期少于」（且模式）：明说被覆盖——上游这句只在「卡到期少于 ≤ 30」时出现，现在跟着兜底线走 */
+  const fbBig = f({ min_used_percent: 98, max_card_expire_min: 45, fallback_expire_min: 120, expire_gate_mode: "and", cooldown_min: 10 });
+  assert.match(fbBig, /卡剩不到 120 分钟且已用 ≥ 1% 时会自动保底用掉/);
+  assert.match(fbBig, /你设的「卡到期少于 45 分」已被 120 分钟保底线覆盖/);
+  /* 兜底线小于「卡到期少于」（且模式）：各说各的，不说覆盖 */
+  const fbSmall = f({ min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: 3, expire_gate_mode: "and", cooldown_min: 10 });
+  assert.match(fbSmall, /只动 120 分钟内要过期的卡（远期卡不动）/);
+  assert.match(fbSmall, /卡剩不到 3 分钟（已用 ≥ 1%）也会保底用掉。/);
+  assert.ok(!/保底线覆盖/.test(fbSmall), "兜底线更小：盯盘窗口没有被盖过");
+  /* 视图里没有这个键（旧额度客户端不认识它、输入框留空）：说明里不提这条规则——既不说会保底，也不说已关闭 */
+  const fbUnknown = f({ min_used_percent: 98, max_card_expire_min: 120, expire_gate_mode: "and", cooldown_min: 10 });
+  assert.ok(!/保底|兜底/.test(fbUnknown), "未知兜底线：说明里不提（" + fbUnknown + "）");
+  assert.match(fbUnknown, /（已用 ≥ 1%）时用掉。用完后/, "句子在规则二处正常收尾，不留悬空标点");
+  assert.match(f({ min_used_percent: 98, max_card_expire_min: 120, cooldown_min: 10 }), /也会用掉（任一满足即触发）。用完后/, "或模式未知兜底线：同样不提");
+  /* 或模式、兜底线大于「卡到期少于」：也明说卡等不到盯盘窗口就会被兜底用掉——上游只有且模式有这句，
+   * 或模式只把兜底列为第三条触发条件、不说它盖过了「卡到期少于」（2026-12-22 现场用的就是或模式） */
+  const orCover = f({ min_used_percent: 98, max_card_expire_min: 3, fallback_expire_min: 30, cooldown_min: 10 });
+  assert.match(orCover, /同样用掉（任一满足即触发）。兜底线（30 分钟）比「卡到期少于」（3 分钟）大：卡剩不到 30 分钟就会被用掉，不会留到只剩 3 分钟。用完后 10 分钟内/,
+    "或模式也明说被兜底线盖过，句子排在触发条件之后、冷却之前");
+  for (const [exp, fb] of [[30, 30], [120, 30], [3, 0]]) {
+    assert.ok(!/兜底线（/.test(f({ min_used_percent: 98, max_card_expire_min: exp, fallback_expire_min: fb, cooldown_min: 10 })), "兜底线不大于盯盘窗口（" + exp + " / " + fb + "）：不说盖过");
+  }
   global.__lang = "en";
   try {
-    const en = f({ min_used_percent: 60, max_card_expire_min: 30, cooldown_min: 45 });
+    const en = f({ min_used_percent: 60, max_card_expire_min: 30, fallback_expire_min: 30, cooldown_min: 45 });
     assert.match(en, /quota is 60%/);
     assert.match(en, /used right away/);
     assert.match(en, /card expires within 30 min, it is also used when the window has 3 min left and 1% is used; /);
     assert.match(en, /a card within 30 min of expiry is used once 1% is used \(any one of these triggers\)\. /);
     assert.match(en, /waits 45 min/);
+    const en7 = f({ min_used_percent: 60, max_card_expire_min: 30, fallback_expire_min: 7, cooldown_min: 45 });
+    assert.match(en7, /a card within 7 min of expiry is used once 1% is used \(any one of these triggers\)\. /, "英文：兜底分钟数随临期保底变");
+    const enOff = f({ min_used_percent: 60, max_card_expire_min: 30, fallback_expire_min: 0, cooldown_min: 45 });
+    assert.match(enOff, /\(any one of these triggers\); expiry fallback is off, so a card expiring unused is not touched\. After use it waits 45 min/, "英文：填 0 明说已关闭");
+    const enOffAnd = f({ min_used_percent: 60, max_card_expire_min: 30, fallback_expire_min: 0, expire_gate_mode: "and", cooldown_min: 45 });
+    assert.match(enOffAnd, /; expiry fallback is off, so a card expiring unused is not touched\. After use/, "英文且模式：填 0 明说已关闭");
+    const enBig = f({ min_used_percent: 60, max_card_expire_min: 45, fallback_expire_min: 120, expire_gate_mode: "and", cooldown_min: 45 });
+    assert.match(enBig, /Cards under 120 min of expiry .* your 45 min limit is covered by the 120 min safety floor\)\./, "英文且模式：被兜底线覆盖");
+    assert.ok(!/[（）]/.test(en7 + enOff + enOffAnd + enBig), "英文界面不出现全角括号");
   } finally { global.__lang = "zh"; }
 });
 
@@ -592,7 +648,7 @@ test("v620 syncArcDesc: reads draft inputs, flags incomplete values", () => {
     ctx.panel.querySelectorAll = (sel) => (sel === ".zu-arc-num[data-arc-key]" ? Object.values(ctx.inputs) : []);   // 假 DOM 桩：输入框集合
     return { ctx, desc };
   };
-  const a = mk({ min_used_percent: 60, max_card_expire_min: 5, cooldown_min: 10 });
+  const a = mk({ min_used_percent: 60, max_card_expire_min: 5, fallback_expire_min: 30, cooldown_min: 10 });
   runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), a.ctx);
   a.ctx.syncArcDesc();
   assert.match(a.desc.textContent, /卡到期少于 5 分/);
@@ -610,6 +666,7 @@ test("v620 syncArcDesc: reads draft inputs, flags incomplete values", () => {
     [{ min_used_percent: 60, max_card_expire_min: 0, cooldown_min: 10 }, /卡到期少于 需为 1~43200 的整数/],
     [{ min_used_percent: 49, max_card_expire_min: 5, cooldown_min: 10 }, /已用额度 需为 50~100 的整数/],   // v656：旧规则下的低阈值回显
     [{ min_used_percent: 60, max_card_expire_min: 5, cooldown_min: 10, high_water_poll_sec: 29 }, /快查间隔 需为 30~600 的整数/],
+    [{ min_used_percent: 60, max_card_expire_min: 5, fallback_expire_min: -1, cooldown_min: 10 }, /临期保底 需为 0~43200 的整数/],   // v823：临期保底越界同款提示
   ]) {
     const c = mk(nums);
     runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), c.ctx);
@@ -617,6 +674,19 @@ test("v620 syncArcDesc: reads draft inputs, flags incomplete values", () => {
     assert.match(c.desc.textContent, re);
     assert.ok(!/自动用掉/.test(c.desc.textContent), "越界时不得出现「自动用掉」这类像会触发的措辞");
   }
+  /* v823：临期保底填 0 是合法值（= 关闭规则三）——说明照常成句并明说已关闭；输入框根本没有这个键
+   * （旧额度客户端的视图里没有，syncAutoResetBlock 不回填）时说明里不提这条规则，也不当成越界 */
+  const z0 = mk({ min_used_percent: 60, max_card_expire_min: 5, fallback_expire_min: 0, cooldown_min: 10 });
+  runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), z0.ctx);
+  z0.ctx.syncArcDesc();
+  assert.match(z0.desc.textContent, /只动 5 分钟内要过期的卡/);
+  assert.match(z0.desc.textContent, /临期保底已关闭，卡到期作废也不动。/);
+  assert.ok(!/需为|NaN/.test(z0.desc.textContent), "0 不是越界、不拼出 NaN");
+  const unk = mk({ min_used_percent: 60, max_card_expire_min: 5, cooldown_min: 10 });
+  runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), unk.ctx);
+  unk.ctx.syncArcDesc();
+  assert.match(unk.desc.textContent, /只动 5 分钟内要过期的卡/);
+  assert.ok(!/保底|需为|NaN/.test(unk.desc.textContent), "未知兜底线：说明里不提、不当越界");
 });
 
 test("v625 dry_run pause: syncAutoResetBlock records the error code, status stays short, the reason sits on the desc line", () => {
@@ -859,7 +929,7 @@ test("syncAutoResetBlock: no view greys with update hint, armed view fills cfg, 
   const status = { textContent: "" };
   const mk = (lastQuotaAll, stale) => {
     const dlg = { hidden: false, querySelector: (sel) => (sel === "tbody" ? { innerHTML: "" } : sel === ".zu-arc-logempty" ? { hidden: true } : null) };
-    const ctx = Object.assign(fakePanel({ nums: { min_used_percent: "", max_card_expire_min: "", cooldown_min: "", high_water_poll_sec: "" }, status, dry: true, dialog: dlg }), {
+    const ctx = Object.assign(fakePanel({ nums: { min_used_percent: "", max_card_expire_min: "", fallback_expire_min: "", cooldown_min: "", high_water_poll_sec: "" }, status, dry: true, dialog: dlg }), {
       L: (z) => z, state: { autoResetActionStale: !!stale },
       showSettingsFeedback: () => {}, pluginRequest: () => {}, inactive: () => false,
       document: { activeElement: null }, lastQuotaAll,
@@ -872,7 +942,7 @@ test("syncAutoResetBlock: no view greys with update hint, armed view fills cfg, 
   assert.equal(a.params.off, true, "无视图：参数卡置灰");
   assert.match(a.status.textContent, /需更新插件/);
 
-  const b = mk({ autoReset: { enabled: true, dryRun: false, cfg: { min_used_percent: 95, max_card_expire_min: 720, cooldown_min: 5, high_water_poll_sec: 120 } } }, false);   // v656 默认形状：四键
+  const b = mk({ autoReset: { enabled: true, dryRun: false, cfg: { min_used_percent: 95, max_card_expire_min: 720, fallback_expire_min: 20, cooldown_min: 5, high_water_poll_sec: 120 } } }, false);   // v656 默认形状：四键；v823 加临期保底
   b.syncAutoResetBlock();
   assert.equal(b.params.off, false, "开启态参数卡可用");
   assert.equal(b.box.checked, true);
@@ -880,6 +950,7 @@ test("syncAutoResetBlock: no view greys with update hint, armed view fills cfg, 
   assert.equal(String(b.panel.querySelector('.zu-arc-num[data-arc-key="min_used_percent"]').value), "95");   // 假元素无 DOM 强转
   assert.equal(String(b.panel.querySelector('.zu-arc-num[data-arc-key="max_card_expire_min"]').value), "720");
   assert.equal(String(b.panel.querySelector('.zu-arc-num[data-arc-key="high_water_poll_sec"]').value), "120");
+  assert.equal(String(b.panel.querySelector('.zu-arc-num[data-arc-key="fallback_expire_min"]').value), "20", "v823：临期保底随视图回填");
   assert.match(b.status.textContent, /待命中/);
 
   const c = mk({ autoReset: { enabled: false, dryRun: true, cfg: ARC_VALID } }, false);
@@ -921,4 +992,137 @@ test("v656: the recovered auto-reset settings styles are locked verbatim (this b
   /* 记录弹框 600→720（94vw 窄窗上限保留） */
   assert.ok(s06.includes('".zu-arc-logcard{display:flex;flex-direction:column;width:min(720px,94vw);'), "记录弹框宽 720、94vw 保留");
   assert.equal(s06.includes("width:min(600px,94vw)"), false, "旧宽 600 不残留");
+});
+
+/* ---------- v823（clean 分叉）：临期兜底的分钟数是设置项「临期保底」（fallback_expire_min，默认 30、0 = 关闭） ----------
+ * 上游把这条线写死成 30 分钟：「卡到期少于」填得再小，卡剩不到 30 分钟且已用 ≥ 1% 就会被用掉，
+ * 而「或」模式的说明只把 30 分钟列为第三条触发条件、不提它盖过了用户设置。这里锁三件事：
+ * ① 说明里承诺的兜底分钟数 = 引擎实际动手的分钟数（行为锁，两种模式、开与关）；
+ * ② 旧额度客户端的视图里没有这个键时，留空的输入框不进补丁、不拿「必填」拦住保存；
+ * ③ 旧主进程把这个未知键丢掉后的回执不种视图（等下一班额度帧）。 */
+test("v823 the fallback minutes the description promises are the minutes the engine acts on (both modes, on and off)", () => {
+  const Q = require("../quota-client.cjs");
+  const ctx = { L: (z, e) => (global.__lang === "en" ? e : z), state: {} };
+  runFn(sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), ctx);
+  const T0 = 1700000000000, MIN = 60000, HOUR = 3600000;
+  /* 引擎侧行为观测：已用 5.3%（远低于已用额度 98）、窗口还早——兜底线是唯一可能命中的规则。二分找「刚好触发」的
+   * 卡剩余毫秒数（引擎严格小于兜底线：再大 1ms 就不触发）。看行为不读常量名：常量改名或内联后锁仍然有效。
+   * 探针起点取 30 秒：引擎对剩余 ≤ 5 秒的卡一律不选（在途过期安全缓冲），拿 1 秒去探会把「没有可用卡」误读成「没触发」 */
+  const PROBE_MS = 30 * 1000;
+  const fires = (cfg, cardIn) => Q.evaluateAutoReset({ cfg: Q.normalizeAutoResetCfg(cfg), nowMs: T0, quotaOn: true, resetOn: true,
+    quota: { status: "ok", stale: false, credSource: "host", isTeam: false, fiveHour: { percent: 5.3, resetsAt: T0 + 3 * HOUR } },
+    reset: { status: "ok", stale: false, isTeam: false, hasOauthJwt: true, cards: [{ expireAt: T0 + cardIn }], lastUsedAt: 0 },
+    guard: { cooldownUntil: 0, frozen: false, inFlight: false } });
+  const deadlineEdgeMs = (cfg) => {   // 会触发兜底的最大卡剩余毫秒数；从不触发返回 null
+    if (!fires(cfg, PROBE_MS).ok) return null;
+    let lo = PROBE_MS, hi = 43200 * MIN + 1;   // lo 触发、hi 不触发
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (fires(cfg, mid).ok) lo = mid; else hi = mid; }
+    return lo;
+  };
+  const base = { enabled: true, min_used_percent: 98, max_card_expire_min: 120, cooldown_min: 10, high_water_poll_sec: 60 };
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true }).fallbackExpireMin, 30, "缺省 30：老用户升级后行为不变");
+  const CANDS = [30, 7, 1];   // 不取 3：说明里「本窗口只剩 3 分钟」是规则二的固定数，与兜底无关
+  for (const fb of CANDS) {
+    for (const mode of ["or", "and"]) {
+      const cfg = Object.assign({}, base, { fallback_expire_min: fb, expire_gate_mode: mode });
+      const edge = deadlineEdgeMs(cfg);
+      assert.ok(edge !== null && Math.abs(edge - fb * MIN) <= 1, "临期保底 " + fb + "：引擎在卡剩不到 " + fb + " 分钟时兜底（实测边界 " + edge + "ms，" + mode + " 模式）");
+      const text = ctx.arcDescText(cfg);
+      assert.ok(text.includes(fb + " 分钟"), "说明里的兜底分钟数 = 临期保底 " + fb + "（" + mode + " 模式）：" + text);
+      assert.deepEqual(CANDS.filter((n) => n !== fb && text.includes(n + " 分钟")), [], "说明里不残留别的兜底分钟数（" + mode + " 模式）：" + text);
+    }
+  }
+  // 填 0：引擎不再兜底（卡只剩 100 秒、已用 5.3% 也不动），说明明说已关闭
+  for (const mode of ["or", "and"]) {
+    const off = Object.assign({}, base, { fallback_expire_min: 0, expire_gate_mode: mode });
+    assert.equal(deadlineEdgeMs(off), null, "填 0：规则三关闭（" + mode + " 模式；卡只剩 30 秒也不动）");
+    assert.match(ctx.arcDescText(off), /临期保底已关闭，卡到期作废也不动。/, "填 0：说明明说已关闭（" + mode + " 模式）");
+  }
+  // 且模式、兜底线不小于「卡到期少于」：说明明说「被保底线覆盖」，且覆盖属实——卡在盯盘窗口之外照样兜底
+  const covered = Object.assign({}, base, { max_card_expire_min: 20, fallback_expire_min: 30, expire_gate_mode: "and" });
+  assert.match(ctx.arcDescText(covered), /你设的「卡到期少于 20 分」已被 30 分钟保底线覆盖/);
+  assert.equal(fires(covered, 29 * MIN).decision.via, "deadline", "覆盖属实：卡剩 29 分钟（20 分钟盯盘窗口之外）照样兜底");
+  // 或模式同理：兜底线（30）大于「卡到期少于」（3）时说明说「卡剩不到 30 分钟就会被用掉，不会留到只剩 3 分钟」，引擎确实如此
+  const orCover = Object.assign({}, base, { max_card_expire_min: 3, fallback_expire_min: 30, expire_gate_mode: "or" });
+  assert.match(ctx.arcDescText(orCover), /不会留到只剩 3 分钟。/, "或模式也明说被兜底线盖过");
+  assert.equal(fires(orCover, 29 * MIN).decision.via, "deadline", "说明属实：卡剩 29 分钟（3 分钟盯盘窗口之外）照样兜底");
+  assert.equal(fires(Object.assign({}, orCover, { fallback_expire_min: 3 }), 29 * MIN).ok, false, "把临期保底也改成 3：这张卡此刻不动，说明里也就不再说盖过");
+  // 2026-12-22 现场：卡到期少于 3、或模式、临期保底仍是上游的 30 分钟——卡剩 29 分 41 秒、已用 5.3% 时被用掉；
+  // 把临期保底也改成 3 之后同一张卡不动，直到剩不到 3 分钟
+  const site = Object.assign({}, base, { max_card_expire_min: 3, fallback_expire_min: 30, expire_gate_mode: "or" });
+  assert.equal(fires(site, 29 * MIN + 41 * 1000).decision.via, "deadline", "现场形状：上游缺省下 29 分 41 秒就被兜底");
+  const fixed = Object.assign({}, site, { fallback_expire_min: 3 });
+  assert.equal(fires(fixed, 29 * MIN + 41 * 1000).ok, false, "临期保底 3：同一张卡此刻不动");
+  assert.equal(fires(fixed, 3 * MIN).ok, false, "恰剩 3 分钟：严格小于，还不动");
+  assert.equal(fires(fixed, 3 * MIN - 1).decision.via, "deadline", "剩不到 3 分钟：兜底");
+  // 英文界面同值
+  global.__lang = "en";
+  try {
+    const en = ctx.arcDescText(Object.assign({}, base, { fallback_expire_min: 7 }));
+    assert.match(en, /a card within 7 min of expiry is used once 1% is used/, "英文：兜底分钟数随临期保底变");
+    assert.match(ctx.arcDescText(Object.assign({}, base, { fallback_expire_min: 0 })), /expiry fallback is off, so a card expiring unused is not touched/, "英文：填 0 明说已关闭");
+    assert.match(ctx.arcDescText(Object.assign({}, base, { max_card_expire_min: 3, fallback_expire_min: 30, expire_gate_mode: "or" })),
+      /is used \(any one of these triggers\)\. The fallback line \(30 min\) is above the Card expires in limit \(3 min\): a card is used once it is within 30 min, not kept until it is within 3 min\. /, "英文：或模式也明说被兜底线盖过");
+  } finally { global.__lang = "zh"; }
+});
+
+test("v823 an empty 临期保底 box is left out of the patch while the quota view has no such key; once the view has it, an empty box is rejected", () => {
+  const mk = (lastQuotaAll) => {
+    const reqs = [];
+    const ctx = Object.assign(fakePanel({ nums: { min_used_percent: 98, max_card_expire_min: 3, fallback_expire_min: "", cooldown_min: 10, high_water_poll_sec: 60 }, status: { textContent: "" } }), {
+      L: (z) => z, state: { arcDirty: {} }, showSettingsFeedback: () => {},
+      pluginRequest: (action, extra, done) => { reqs.push([action, extra]); done({ ok: true }); },
+      inactive: () => false, document: { activeElement: null }, lastQuotaAll, setTimeout, clearTimeout,
+    });
+    runFn(sliceOverlay("function arcFmtClock", "function syncPanel"), ctx);
+    return { ctx, reqs };
+  };
+  // 旧额度客户端：视图里有 cfg 但没有这个键（它不认识）——输入框留空，不带它提交，其余键照常保存
+  const old = mk({ autoReset: { enabled: true, cfg: { min_used_percent: 98, max_card_expire_min: 3, cooldown_min: 10, high_water_poll_sec: 60 } } });
+  old.ctx.saveAutoResetPrefs();
+  assert.equal(old.reqs.length, 1, "不拿一个「必填」拦住整次保存");
+  assert.equal("fallback_expire_min" in old.reqs[0][1].patch, false, "留空的临期保底不进补丁（引擎按自身默认值处理）");
+  assert.deepEqual(JSON.parse(JSON.stringify(old.reqs[0][1].patch)), { min_used_percent: 98, max_card_expire_min: 3, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 });
+  assert.equal(old.ctx.fb.err, false);
+  // 没有额度视图（面板本就置灰点不到保存）时同样不因这一格拦下
+  const none = mk(null);
+  none.ctx.saveAutoResetPrefs();
+  assert.equal(none.reqs.length, 1);
+  assert.equal("fallback_expire_min" in none.reqs[0][1].patch, false);
+  // 新额度客户端：视图里有这个键——用户清空输入框是没填完，照常拦下并提示范围
+  const cur = mk({ autoReset: { enabled: true, cfg: { min_used_percent: 98, max_card_expire_min: 3, fallback_expire_min: 30, cooldown_min: 10, high_water_poll_sec: 60 } } });
+  cur.ctx.saveAutoResetPrefs();
+  assert.equal(cur.reqs.length, 0, "清空的临期保底：不发请求");
+  assert.equal(cur.ctx.fb.textContent, " · 临期保底 需为 0~43200 的整数");
+  assert.equal(cur.ctx.fb.err, true);
+  // 填 0（关闭规则三）照常提交
+  cur.ctx.panel.querySelector('.zu-arc-num[data-arc-key="fallback_expire_min"]').value = "0";
+  cur.ctx.saveAutoResetPrefs();
+  assert.equal(cur.reqs.length, 1);
+  assert.equal(cur.reqs[0][1].patch.fallback_expire_min, 0, "0 原样提交");
+});
+
+test("v823 a receipt that lacks the fallback key (an old main process drops unknown keys) seeds nothing; with the key it seeds", () => {
+  const boot = () => {
+    const ctx = Object.assign(fakePanel({ nums: ARC_VALID, status: { textContent: "· 旧" } }), {
+      L: (z) => z, state: { arcDirty: {} }, showSettingsFeedback: () => {}, pluginRequest: () => {}, inactive: () => false,
+      document: { activeElement: null }, lastQuotaAll: null, setTimeout, clearTimeout,
+    });
+    runFn(sliceOverlay("function arcFmtClock", "function syncPanel"), ctx);
+    return ctx;
+  };
+  let doneS;
+  const old = boot();
+  old.pluginRequest = (action, extra, cd) => { doneS = cd; };
+  old.saveAutoResetPrefs();
+  doneS({ ok: true, applied: { enabled: true, min_used_percent: 98, max_card_expire_min: 120, cooldown_min: 10, high_water_poll_sec: 60 } });   // 旧主进程：未知键被白名单丢掉
+  assert.equal(old.lastQuotaAll, null, "缺键的回执不种半个视图");
+  assert.equal(old.status.textContent, "· 旧", "不重画：等下一班额度帧");
+  assert.equal(old.fb.textContent, " · 已保存", "反馈照常（保存本身成功了，只是新键没被旧主进程接受）");
+  const cur = boot();
+  cur.pluginRequest = (action, extra, cd) => { doneS = cd; };
+  cur.saveAutoResetPrefs();
+  doneS({ ok: true, applied: Object.assign({ enabled: true }, ARC_VALID) });
+  assert.equal(cur.lastQuotaAll.autoReset.cfg.fallback_expire_min, 30, "带键的回执：种入临期保底");
+  assert.equal(cur.status.textContent, "· 待命中", "状态头不等下一班数据帧");
 });

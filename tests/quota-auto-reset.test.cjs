@@ -792,8 +792,10 @@ test("auto-reset v656: a legacy low-threshold config (used 1%) pauses instead of
   fs.rmSync(h.dir, { recursive: true, force: true });
 });
 
-/* ---------- v656：界面文案里的固定数 = 引擎常量；已用额度下限四层同值；默认值三处同值 ---------- */
-test("auto-reset v656: the fixed numbers in the settings copy equal the engine constants; the used-quota floor agrees across all four layers", () => {
+/* ---------- v656：界面文案里的固定数 = 引擎常量；已用额度下限四层同值；默认值三处同值 ----------
+ * v823（clean 分叉）：兜底分钟数不再是常量而是设置项 fallback_expire_min，源码里没有可对的字面量——
+ * 改为行为锁：把说明函数真的跑一遍（渲染端切片），从成品句子里取数与引擎行为对照。 */
+test("auto-reset v656: the numbers in the settings copy equal the engine behaviour (v823: fallback minutes read from the setting); the used-quota floor agrees across all four layers", () => {
   const root = path.join(__dirname, "..");
   const rd = (p) => fs.readFileSync(path.join(root, p), "utf8");
   const at = (percent, resetsIn, cardIn) => Q.evaluateAutoReset({ cfg: Q.normalizeAutoResetCfg({ enabled: true, min_used_percent: 98, max_card_expire_min: 120 }),
@@ -821,15 +823,21 @@ test("auto-reset v656: the fixed numbers in the settings copy equal the engine c
   };
   assert.ok(Math.abs(lowestTrigger(3 * HOUR, 29 * MIN) - MIN_GAIN) <= 5e-4, "临期兜底的门槛就是 1%");
   assert.ok(Math.abs(lowestTrigger(END_MIN * MIN, 90 * MIN) - MIN_GAIN) <= 5e-4, "窗口末尾收割的门槛就是 1%");
-  /* 界面说明文案（分片源码）里的同一组数：改了引擎常量却没改文案，这里必红 */
-  const s09 = rd("src/overlay/09-instance-settings-and-notes.js");
-  /* 四条正则都右锚到字符串字面量收尾：句尾被追加别的话（例如「0% 也算」）必红 */
-  const zh = /本窗口只剩 (\d+) 分钟且已用 (\d+)% 以上也会用掉", "/.exec(s09), zh2 = /卡只剩不到 (\d+) 分钟且已用 (\d+)% 以上时同样用掉（任一满足即触发）。"/.exec(s09);
-  const en = /window has (\d+) min left and (\d+)% is used"\)/.exec(s09), en2 = /a card within (\d+) min of expiry is used once (\d+)% is used \(any one of these triggers\)\."/.exec(s09);
-  assert.ok(zh && zh2 && en && en2, "说明文案的两句在场（中英各两处）");
+  /* 界面说明文案里的同一组数：说明函数真的跑一遍（渲染端切片，与 tests/overlay-quota-auto-reset-settings.test.cjs 同款夹具），
+   * 从成品句子里取数。两条正则把相邻的两句连起来右锚到句尾：句尾被追加别的话（例如「0% 也算」）必红 */
+  const vm = require("vm");
+  const descCtx = { L: (z, e) => (global.__arcLang === "en" ? e : z), state: {} };
+  vm.runInNewContext(require("./helpers/overlay-extract.cjs").sliceOverlay("function arcFmtClock", "function syncAutoResetBlock"), descCtx);
+  const said = () => descCtx.arcDescText({ min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: DEADLINE_MIN, cooldown_min: 10 });
+  const zhM = /本窗口只剩 (\d+) 分钟且已用 (\d+)% 以上也会用掉；卡只剩不到 (\d+) 分钟且已用 (\d+)% 以上时同样用掉（任一满足即触发）。/.exec(said());
+  global.__arcLang = "en";
+  let enM;
+  try { enM = /window has (\d+) min left and (\d+)% is used; a card within (\d+) min of expiry is used once (\d+)% is used \(any one of these triggers\)\. /.exec(said()); }
+  finally { global.__arcLang = "zh"; }
+  assert.ok(zhM && enM, "说明文案的两句在场且相邻（中英各一处）");
   /* 规则二（窗口末尾收割）与规则三（临期兜底）都带 1% 门槛：两处的 1% 都要与引擎同值，文案不得把规则二写成不带门槛 */
-  assert.deepEqual([zh[1], zh[2], zh2[1], zh2[2]], [String(END_MIN), String(MIN_GAIN), String(DEADLINE_MIN), String(MIN_GAIN)], "中文说明的固定数与引擎同值");
-  assert.deepEqual([en[1], en[2], en2[1], en2[2]], [String(END_MIN), String(MIN_GAIN), String(DEADLINE_MIN), String(MIN_GAIN)], "英文说明的固定数与引擎同值");
+  assert.deepEqual(zhM.slice(1).map(Number), [END_MIN, MIN_GAIN, DEADLINE_MIN, MIN_GAIN], "中文说明的数与引擎同值");
+  assert.deepEqual(enM.slice(1).map(Number), [END_MIN, MIN_GAIN, DEADLINE_MIN, MIN_GAIN], "英文说明的数与引擎同值");
   /* 已用额度下限 50：引擎归一化 / 输入框 min / 界面校验表 / 主进程白名单 */
   assert.equal(Q.normalizeAutoResetCfg({ enabled: true, min_used_percent: 49 }).thresholdsValid, false);
   assert.equal(Q.normalizeAutoResetCfg({ enabled: true, min_used_percent: 50 }).thresholdsValid, true);
@@ -837,16 +845,26 @@ test("auto-reset v656: the fixed numbers in the settings copy equal the engine c
   const inputAt = s06.indexOf('data-arc-key="min_used_percent"');
   assert.ok(inputAt > 0, "已用额度输入框在场");
   assert.ok(s06.slice(inputAt, inputAt + 60).includes('min="50" max="100"'), "输入框 min=50 max=100");
-  assert.ok(/var ARC_RANGES = \{ min_used_percent: \[50, 100\], max_card_expire_min: \[1, 43200\], cooldown_min: \[1, 300\], high_water_poll_sec: \[30, 600\] \};/.test(s09), "界面校验表");
+  const s09 = rd("src/overlay/09-instance-settings-and-notes.js");
+  assert.ok(/var ARC_RANGES = \{ min_used_percent: \[50, 100\], max_card_expire_min: \[1, 43200\], fallback_expire_min: \[0, 43200\], cooldown_min: \[1, 300\], high_water_poll_sec: \[30, 600\] \};/.test(s09), "界面校验表");
   assert.ok(/AUTO_RESET_CARD_KEYS = \{[^}]*min_used_percent: \[50, 100\]/.test(rd("domain-settings.cjs")), "主进程白名单（settings 域；域文件的健康检查另锁同一组数）");
+  /* 临期保底 0~43200：引擎归一化 / 输入框 min / 界面校验表 / 主进程白名单同值（0 = 关闭规则三） */
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: 0 }).thresholdsValid, true);
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: -1 }).thresholdsValid, false);
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: 43200 }).thresholdsValid, true);
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: 43201 }).thresholdsValid, false);
+  const fbAt = s06.indexOf('data-arc-key="fallback_expire_min"');
+  assert.ok(fbAt > 0 && s06.slice(fbAt, fbAt + 60).includes('min="0" max="43200"'), "临期保底输入框 min=0 max=43200");
+  assert.ok(/AUTO_RESET_CARD_KEYS = \{[^}]*fallback_expire_min: \[0, 43200\]/.test(rd("domain-settings.cjs")), "主进程白名单含临期保底");
   /* 默认值：引擎 / 示例配置 / 用户文档 */
   const d = Q.normalizeAutoResetCfg(null);
-  assert.deepEqual([d.minUsedPercent, d.maxCardExpireMin, d.expireGateMode, d.cooldownMin, d.highWaterPollSec], [98, 30, "and", 10, 60]);
+  assert.deepEqual([d.minUsedPercent, d.maxCardExpireMin, d.fallbackExpireMin, d.expireGateMode, d.cooldownMin, d.highWaterPollSec], [98, 30, 30, "and", 10, 60]);
   assert.deepEqual(JSON.parse(rd("config.example.json")).auto_reset_card,
-    { enabled: false, min_used_percent: 98, max_card_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 });
+    { enabled: false, min_used_percent: 98, max_card_expire_min: 30, fallback_expire_min: 30, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 });
   const sec = /\n## 自动使用 5 小时重置卡\n([\s\S]*?)(?=\n## |$)/.exec(rd("docs/user-guide.md"));   // 文档该节（到下一个二级标题为止）
   assert.ok(sec, "用户文档有该节");
   assert.ok(/默认 98%/.test(sec[1]) && /默认 30 分钟/.test(sec[1]) && /默认`且`/.test(sec[1]), "用户文档写明默认 98 / 且 / 30");
+  assert.ok(/临期保底（0~43200 分钟，默认 30 分钟，填 0 关闭第三条规则）/.test(sec[1]), "用户文档写明临期保底的范围、默认与 0 的含义");
 });
 
 /* ---------- 保活：焦点 pane 离开 BigModel（2026-12-04 真机实证的缺口） ---------- */
@@ -1162,6 +1180,155 @@ test("auto-reset arc log: events persist to runtimeDir/arc-log.json and restore 
   assert.equal(blog.filter((e) => e.k === "ok").pop().at, disk.filter((e) => e.k === "ok").pop().at, "ok 行时间戳一致");
   if (process.platform !== "win32") assert.equal(fs.statSync(arcPathOf(h.dir)).mode & 0o777, 0o600, "0600（与同目录 secrets 收敛一致）");
   fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+/* ---------- v823（clean 分叉）：临期兜底的分钟数是设置项 fallback_expire_min（默认 30、0 = 关闭） ----------
+ * 上游把这条线写死成 30 分钟常量。2026-12-22 现场：「卡到期少于」填 3、或模式，卡剩 29 分 41 秒、已用 5.3% 时被用掉
+ * （arc-log：via=deadline，重置前剩余 94.7%）——用户设的 3 分钟只管规则一（且模式）与规则二，管不到规则三。
+ * 这里锁：分钟数随配置走、缺省仍是 30（老用户无感）、0 = 关闭、非法值 fail-closed 且原样回显、
+ * 它与「卡到期少于」互不干涉、提频跟着走、全链路与现场一致。 */
+const SITE_CFG = { enabled: true, min_used_percent: 98, max_card_expire_min: 3, expire_gate_mode: "or", cooldown_min: 10, high_water_poll_sec: 60 };   // 现场配置（上游没有临期保底这一项）
+const SITE_CARD_MS = 29 * MIN + 41 * 1000;   // 现场命中时刻卡剩 29 分 41 秒
+const siteAt = (percent, resetsIn, cardIn, cfg) => fire(evalInput({ cfg: Q.normalizeAutoResetCfg(cfg), quota: quotaAt(percent, resetsIn), reset: cardsAt(cardIn) }));
+
+test("auto-reset v823: the expiry fallback follows fallback_expire_min — the 2026-12-22 scene no longer fires at 30 min once it is set", () => {
+  /* 缺省（配置里没有这个键）= 上游的 30 分钟：老用户升级后行为不变 */
+  assert.equal(Q.normalizeAutoResetCfg(null).fallbackExpireMin, 30);
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true }).fallbackExpireMin, 30);
+  const legacy = siteAt(5.3, 3 * HOUR, SITE_CARD_MS, SITE_CFG);
+  assert.equal(legacy.ok, true, "对照组：不带临期保底时仍是上游行为");
+  assert.equal(legacy.decision.via, "deadline");
+  assert.deepEqual([legacy.decision.percent, legacy.decision.cardRemainMs], [5.3, SITE_CARD_MS]);
+  /* 现场的本意——「卡到期少于 3 分钟」：把临期保底也填 3，同一张卡此刻不动 */
+  const want = Object.assign({}, SITE_CFG, { fallback_expire_min: 3 });
+  const quiet = siteAt(5.3, 3 * HOUR, SITE_CARD_MS, want);
+  assert.equal(quiet.ok, false, "卡剩 29 分 41 秒、已用 5.3%：不动（上游在此把还剩 94.7% 额度的卡用掉）");
+  assert.equal(quiet.reason, "below_percent");
+  assert.equal(siteAt(5.3, 3 * HOUR, 3 * MIN, want).ok, false, "恰剩 3 分钟：严格小于，还不动");
+  assert.equal(siteAt(5.3, 3 * HOUR, 3 * MIN - 1, want).decision.via, "deadline", "剩不到 3 分钟：兜底");
+  assert.equal(siteAt(5.3, 3 * HOUR, 3 * MIN - 1, SITE_CFG).decision.via, "deadline", "对照组：缺省 30 分钟下 2 分 59 秒同样兜底（两种配置在这之后行为一致）");
+  /* 填 0 = 关闭规则三：卡只剩 30 秒、已用 5.3%、窗口还早——不动 */
+  const off = Object.assign({}, SITE_CFG, { fallback_expire_min: 0 });
+  assert.equal(Q.normalizeAutoResetCfg(off).fallbackExpireMin, 0, "0 是合法值，不是「没填」");
+  assert.equal(Q.normalizeAutoResetCfg(off).thresholdsValid, true);
+  for (const cardIn of [29 * MIN, 5 * MIN, 30 * 1000]) {
+    const r = siteAt(5.3, 3 * HOUR, cardIn, off);
+    assert.equal(r.ok, false, "关闭后卡剩 " + cardIn + "ms 不动");
+    assert.equal(r.reason, "below_percent");
+  }
+  /* 规则一、二不受影响 */
+  assert.equal(siteAt(98, 3 * HOUR, 29 * MIN, off).decision.via, "used", "规则一（或模式）：已用 98 达标照常");
+  assert.equal(siteAt(50, 2 * MIN, 2 * MIN, off).decision.via, "end", "规则二：卡在盯盘窗口内（< 3 分）且窗口只剩 2 分钟——收割照常");
+  assert.equal(siteAt(1, 3 * MIN, 2 * MIN, off).decision.via, "end", "规则二的 1% 门槛不变");
+  assert.equal(siteAt(0.5, 3 * MIN, 2 * MIN, off).ok, false, "规则二门槛以下不动");
+  /* 兜底线与「卡到期少于」互不干涉：兜底线更大（且模式）时卡在盯盘窗口之外照样兜底——上游行为保留，只是分钟数可改 */
+  const big = Object.assign({}, SITE_CFG, { fallback_expire_min: 45, expire_gate_mode: "and" });
+  assert.equal(siteAt(5.3, 3 * HOUR, 40 * MIN, big).decision.via, "deadline", "且模式：卡剩 40 分钟（3 分钟盯盘窗口之外）仍兜底");
+  assert.equal(siteAt(5.3, 3 * HOUR, 45 * MIN, big).ok, false, "卡剩恰 45 分钟：严格小于，不动");
+  assert.equal(siteAt(5.3, 3 * HOUR, 29 * MIN, Object.assign({}, SITE_CFG, { fallback_expire_min: 3, expire_gate_mode: "and" })).ok, false,
+    "且模式、两个都填 3：卡剩 29 分钟不动（且模式的原有说明「你设的 3 分已被 30 分钟保底线覆盖」不再成立）");
+  /* 范围两端生效 */
+  assert.equal(siteAt(1, 3 * HOUR, 43199 * MIN, Object.assign({}, SITE_CFG, { fallback_expire_min: 43200 })).decision.via, "deadline", "上界 43200 生效");
+  assert.equal(siteAt(1, 3 * HOUR, 60 * 1000, Object.assign({}, SITE_CFG, { fallback_expire_min: 1 })).ok, false, "兜底线 1 分钟：恰剩 60 秒不动");
+  assert.equal(siteAt(1, 3 * HOUR, 59 * 1000, Object.assign({}, SITE_CFG, { fallback_expire_min: 1 })).decision.via, "deadline", "下界 1 分钟生效");
+});
+
+test("auto-reset v823: fallback_expire_min validity — out-of-range / non-integer fails closed; a forged cfg without it never falls back", () => {
+  for (const v of [0, 1, 3, 30, 43200]) {
+    const c = Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: v });
+    assert.equal(c.thresholdsValid, true, "fallback_expire_min=" + v + " 合法");
+    assert.equal(c.fallbackExpireMin, v);
+    assert.equal(c.configError, "");
+  }
+  /* 非法值不静默回退默认 30 分钟：那会在用户想关掉这条规则时替用户烧卡。按配置损坏暂停，面板原样回显那个值 */
+  for (const v of [-1, 43201, 1.5, "3", NaN, true]) {
+    const c = Q.normalizeAutoResetCfg(Object.assign({}, SITE_CFG, { fallback_expire_min: v }));
+    assert.equal(c.thresholdsValid, false, "fallback_expire_min=" + JSON.stringify(v) + " 非法：判配置损坏");
+    assert.equal(c.configError, "threshold invalid");
+    assert.equal(c.enabled, true, "暂停不等于关闭");
+    assert.equal(siteAt(5.3, 3 * HOUR, SITE_CARD_MS, Object.assign({}, SITE_CFG, { fallback_expire_min: v })).reason, "config_error", "损坏期间不核销");
+  }
+  assert.equal(Q.normalizeAutoResetCfg({ enabled: true, fallback_expire_min: null }).fallbackExpireMin, 30, "null 等同没填：取默认 30");
+  /* 判定函数自身的防线：cfg 被外部构造成缺这个字段或值非法（绕过归一化）时按 0 处理——宁让卡过期，不按猜测的分钟数烧卡 */
+  const base = Q.normalizeAutoResetCfg(BOUNDARY_CFG);
+  const forged = [
+    () => { const c = Object.assign({}, base); delete c.fallbackExpireMin; return c; },
+    () => Object.assign({}, base, { fallbackExpireMin: undefined }),
+    () => Object.assign({}, base, { fallbackExpireMin: NaN }),
+    () => Object.assign({}, base, { fallbackExpireMin: "30" }),
+    () => Object.assign({}, base, { fallbackExpireMin: -5 }),
+  ];
+  for (const mk of forged) {
+    const r = fire(evalInput({ cfg: mk(), quota: quotaAt(50, 3 * HOUR), reset: cardsAt(29 * MIN) }));
+    assert.equal(r.ok, false, "伪造 cfg：不兜底");
+    assert.equal(r.reason, "below_percent");
+  }
+  const kept = fire(evalInput({ cfg: Object.assign({}, base, { fallbackExpireMin: 30 }), quota: quotaAt(50, 3 * HOUR), reset: cardsAt(29 * MIN) }));
+  assert.equal(kept.decision.via, "deadline", "CONTROL：同一张卡、同一份 cfg 只是带上合法的 30——兜底，证明上面的「不动」来自缺字段/非法值而非路径没走到");
+});
+
+test("auto-reset v823: the fast poll ahead of the expiry fallback follows the setting; 0 removes that poll entirely", () => {
+  const FAR = T0 + 3 * HOUR;
+  const mk = (fb) => Q.normalizeAutoResetCfg({ enabled: true, min_used_percent: 98, max_card_expire_min: 120, fallback_expire_min: fb, expire_gate_mode: "and", cooldown_min: 10, high_water_poll_sec: 60 });
+  const hw = (cfg, cardIn) => Q.autoHighWaterPollMs(cfg, T0, 50, [{ expireAt: T0 + cardIn }], false, false, FAR);
+  assert.equal(hw(mk(30), 40 * MIN - 1), 60000, "默认 30：兜底前 10 分钟起快查（上游行为不变）");
+  assert.equal(hw(mk(30), 40 * MIN), 0, "CONTROL：再晚 1ms 不提频");
+  assert.equal(hw(mk(3), 13 * MIN), 0, "临期保底 3：卡剩恰 13 分钟（= 3 + 10）还不用快查");
+  assert.equal(hw(mk(3), 13 * MIN - 1), 60000, "差 1ms 进入兜底前 10 分钟：快查");
+  assert.equal(hw(mk(0), 29 * MIN), 0, "填 0：没有兜底窗口，这一路不再提频");
+  assert.equal(hw(mk(0), 30 * 1000), 0, "填 0：卡只剩 30 秒也不为兜底提频");
+  /* CONTROL：同一份填 0 的配置，接近主动阈值（且模式要先进盯盘窗口）时照常提频——证明上面的 0 来自兜底关闭而非被拦 */
+  assert.equal(Q.autoHighWaterPollMs(mk(0), T0, 90, [{ expireAt: T0 + 90 * MIN }], false, false, FAR), 60000, "已用 90 ≥ 98−8 且卡在盯盘窗口内：照常快查");
+  assert.equal(Q.autoHighWaterPollMs(mk(0), T0, 50, [{ expireAt: T0 + 90 * MIN }], false, false, T0 + 13 * MIN - 1), 60000, "填 0：窗口末尾收割前的快查照常");
+});
+
+test("auto-reset v823: the view carries fallback_expire_min — normalized when healthy, the raw value when broken; broken never fires", async () => {
+  const h = makeAutoClient({ cfgObj: { enabled: false, min_used_percent: 98, max_card_expire_min: 30, fallback_expire_min: 7, cooldown_min: 10, high_water_poll_sec: 60 } });
+  h.client.tick();
+  assert.ok(await waitFor(() => { const v = h.client.view().autoReset; return v && v.cfg && v.cfg.fallback_expire_min !== undefined; }), "视图 cfg 带临期保底");
+  let v = h.client.view().autoReset;
+  assert.equal(v.cfg.fallback_expire_min, 7, "健康时下发归一值");
+  assert.equal(v.configError, "");
+  assert.equal(h.calls.filter((c) => c.kind === "use").length, 0, "开关关着：不核销");
+  h.writeCfg({ enabled: true, min_used_percent: 98, max_card_expire_min: 30, fallback_expire_min: -1, cooldown_min: 10, high_water_poll_sec: 60 });
+  h.client.tick(true);   // 强刷一次结算：判定挂在源结算之后，源仍在缓存期时不会重跑
+  assert.ok(await waitFor(() => h.client.view().autoReset.configError === "threshold invalid"), "越界：配置损坏");
+  v = h.client.view().autoReset;
+  assert.equal(v.cfg.fallback_expire_min, -1, "损坏时回显原始值 -1（不是钳位后的 0，也不是默认 30）——面板提示「临期保底 需为 0~43200」");
+  assert.equal(v.cfg.max_card_expire_min, 30, "其余键的原始值照常回显");
+  assert.ok(await waitFor(() => h.client.view().autoReset.lastDecision && h.client.view().autoReset.lastDecision.reason === "config_error"), "以配置损坏暂停");
+  assert.equal(h.calls.filter((c) => c.kind === "use").length, 0, "损坏期间绝不核销");
+  fs.rmSync(h.dir, { recursive: true, force: true });
+});
+
+test("auto-reset v823: full chain — the 2026-12-22 scene stays silent with fallback 3 (control: upstream's fixed 30 really posts /use); a card inside the window is still saved", async () => {
+  const uses = (x) => x.calls.filter((c) => c.kind === "use").length;
+  const lastOk = (x) => x.client.view().autoReset.log.filter((e) => e.k === "ok").pop();
+  // 对照组：上游形状（配置里没有临期保底这一项 = 30 分钟）——卡剩 29 分 41 秒、已用 5.3%，真的发出核销，记录与现场同形
+  const legacy = makeAutoClient({ cfgObj: SITE_CFG, quotaPercent: 5.3, cardMin: 29 + 41 / 60 });
+  legacy.client.tick();
+  assert.ok(await waitFor(() => uses(legacy) === 1), "上游行为：真的核销");
+  assert.ok(await waitFor(() => legacy.client.view().autoReset.lastResult && legacy.client.view().autoReset.lastResult.ok === true));
+  const okE = lastOk(legacy);
+  assert.equal(okE.via, "deadline");
+  assert.equal(okE.p, 5.3);
+  assert.ok(Math.abs(okE.bf - 94.7) < 1e-9, "重置前剩余 94.7%——与现场 arc-log 同形");
+  // 临期保底 3：同一布景不核销，判定落在「已用未达」，记录里没有判定命中
+  const fixed = makeAutoClient({ cfgObj: Object.assign({}, SITE_CFG, { fallback_expire_min: 3 }), quotaPercent: 5.3, cardMin: 29 + 41 / 60 });
+  fixed.client.tick();
+  assert.ok(await waitFor(() => fixed.client.view().autoReset.lastDecision && fixed.client.view().autoReset.lastDecision.reason === "below_percent"), "判定落在已用未达");
+  assert.ok(await waitFor(() => fixed.calls.filter((c) => c.kind === "status").length >= 2 && fixed.calls.filter((c) => c.kind === "quota").length >= 1), "两条链都结算过了（判定确实跑过）");
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(uses(fixed), 0, "临期保底 3：卡剩 29 分 41 秒时不动");
+  assert.equal(fixed.client.view().autoReset.log.some((e) => e.k === "hit"), false, "没有判定命中记录");
+  assert.equal(fixed.client.view().autoReset.configError, "", "对照组前提：配置健康（不动不是因为暂停）");
+  // 临期保底 3：卡剩不到 3 分钟时照样兜底——规则三没有被废掉，只是不再提前
+  const near = makeAutoClient({ cfgObj: Object.assign({}, SITE_CFG, { fallback_expire_min: 3 }), quotaPercent: 5.3, cardMin: 2 + 50 / 60 });
+  near.client.tick();
+  assert.ok(await waitFor(() => uses(near) === 1), "卡剩 2 分 50 秒：兜底核销");
+  assert.ok(await waitFor(() => near.client.view().autoReset.lastResult && near.client.view().autoReset.lastResult.ok === true));
+  assert.equal(lastOk(near).via, "deadline");
+  for (const d of [legacy.dir, fixed.dir, near.dir]) fs.rmSync(d, { recursive: true, force: true });
 });
 
 test("auto-reset arc log: load drops malformed entries, caps at 100 keeping the newest tail", () => {

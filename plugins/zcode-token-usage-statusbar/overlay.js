@@ -65877,7 +65877,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   
-    var VERSION = "v822";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）
+    var VERSION = "v823";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）
     
 
 
@@ -69100,6 +69100,9 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
         '<label class="zu-arc-cell"><span class="zu-arc-lbl">' + L("已用额度", "Used quota") + '</span><span class="zu-arc-thc"><input type="number" class="zu-arc-num" data-arc-key="min_used_percent" min="50" max="100" step="1" aria-label="' + L("已用额度百分比", "Used quota percent") + '"><span class="zu-arc-unit">%</span></span></label>' +
         '<select class="zu-arc-op" data-arc-key="expire_gate_mode" aria-label="' + L("规则关系", "Rule relation") + '"><option value="and" selected>' + L("且", "AND") + '</option><option value="or">' + L("或", "OR") + "</option></select>" +
         '<label class="zu-arc-cell"><span class="zu-arc-lbl">' + L("卡到期少于", "Card expires in") + '</span><span class="zu-arc-thc"><input type="number" class="zu-arc-num" data-arc-key="max_card_expire_min" min="1" max="43200" step="10" aria-label="' + L("卡到期分钟上限", "Card expiry minutes cap") + '"><span class="zu-arc-unit">' + L("分", "min") + '</span></span></label>' +
+        
+
+        '<label class="zu-arc-cell"><span class="zu-arc-lbl">' + L("临期保底", "Expiry fallback") + '</span><span class="zu-arc-thc"><input type="number" class="zu-arc-num" data-arc-key="fallback_expire_min" min="0" max="43200" step="10" aria-label="' + L("临期保底分钟", "Expiry fallback minutes") + '"><span class="zu-arc-unit">' + L("分", "min") + '</span></span></label>' +
         '<label class="zu-arc-cell"><span class="zu-arc-lbl">' + L("冷却", "Cooldown") + '</span><span class="zu-arc-thc"><input type="number" class="zu-arc-num" data-arc-key="cooldown_min" min="1" max="300" step="1" aria-label="' + L("核销后冷却分钟", "Cooldown minutes") + '"><span class="zu-arc-unit">' + L("分", "min") + '</span></span></label>' +
         '<label class="zu-arc-cell"><span class="zu-arc-lbl">' + L("快查间隔", "Fast poll") + '</span><span class="zu-arc-thc"><input type="number" class="zu-arc-num" data-arc-key="high_water_poll_sec" min="30" max="600" step="30" aria-label="' + L("高水位轮询秒", "High-water poll seconds") + '"><span class="zu-arc-unit">' + L("秒", "s") + '</span></span></label>' +
          
@@ -80575,9 +80578,9 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (ld && ld.ok === true) tail.push(L("判定 ", "Check ") + ld.percent + "%");
       return head + (tail.length ? " · " + tail.join(" · ") : "");
     }
-    var ARC_RANGES = { min_used_percent: [50, 100], max_card_expire_min: [1, 43200], cooldown_min: [1, 300], high_water_poll_sec: [30, 600] };   
+    var ARC_RANGES = { min_used_percent: [50, 100], max_card_expire_min: [1, 43200], fallback_expire_min: [0, 43200], cooldown_min: [1, 300], high_water_poll_sec: [30, 600] };   
     var ARC_NAMES = { min_used_percent: ["已用额度", "Used quota"],
-      max_card_expire_min: ["卡到期少于", "Card expires in"], cooldown_min: ["冷却", "Cooldown"], high_water_poll_sec: ["快查间隔", "Fast poll"] };    
+      max_card_expire_min: ["卡到期少于", "Card expires in"], fallback_expire_min: ["临期保底", "Expiry fallback"], cooldown_min: ["冷却", "Cooldown"], high_water_poll_sec: ["快查间隔", "Fast poll"] };    
      
     var ARC_VIA = { used: ["已用达标", "used quota reached"], end: ["窗口末尾收割", "window-end harvest"], deadline: ["临期兜底", "expiry fallback"] };
     function arcDescText(cfg) {
@@ -80585,19 +80588,31 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
 
 
 
+
+
+
       if (!cfg) return L("开启后，在下方设置何时自动用掉重置卡。", "Once on, set below when a reset card is used automatically.");
       var used = cfg.min_used_percent, exp = cfg.max_card_expire_min, cd = cfg.cooldown_min;
+      var fb = cfg.fallback_expire_min, fbKnown = Number.isFinite(fb), fbOn = fbKnown && fb > 0;
+      var offNote = L("临期保底已关闭，卡到期作废也不动。", "expiry fallback is off, so a card expiring unused is not touched.");
       var tail = "";
       if (cfg.expire_gate_mode === "and") {
-        if (exp <= 30) {
-          tail = L("卡剩不到 30 分钟且已用 ≥ 1% 时会自动保底用掉（远期卡绝对不动；你设的「卡到期少于 ", "Cards under 30 min of expiry (≥ 1% used) are automatically saved so they don't go to waste (far-off cards stay safe; your ") + exp + L(" 分」已被 30 分钟保底线覆盖）。", " min limit is covered by the 30 min safety floor).");
+        if (fbOn && exp <= fb) {
+          tail = L("卡剩不到 ", "Cards under ") + fb + L(" 分钟且已用 ≥ 1% 时会自动保底用掉（远期卡绝对不动；你设的「卡到期少于 ", " min of expiry (≥ 1% used) are automatically saved so they don't go to waste (far-off cards stay safe; your ") + exp + L(" 分」已被 ", " min limit is covered by the ") + fb + L(" 分钟保底线覆盖）。", " min safety floor).");
         } else {
-          tail = L("只动 ", "Only touches cards expiring within ") + exp + L(" 分钟内要过期的卡（远期卡不动）：已用 ", " min (far-off cards stay safe): uses right away at ") + used + L("% 时立刻用掉，或本窗口只剩 3 分钟（已用 ≥ 1%）时用掉；卡剩不到 30 分钟（已用 ≥ 1%）也会保底用掉。", "% quota or with 3 min left in the window (≥ 1% used); cards under 30 min (≥ 1% used) are also saved.");
+          tail = L("只动 ", "Only touches cards expiring within ") + exp + L(" 分钟内要过期的卡（远期卡不动）：已用 ", " min (far-off cards stay safe): uses right away at ") + used + L("% 时立刻用掉，或本窗口只剩 3 分钟（已用 ≥ 1%）时用掉", "% quota or with 3 min left in the window (≥ 1% used)") +
+            (fbOn ? L("；卡剩不到 ", "; cards under ") + fb + L(" 分钟（已用 ≥ 1%）也会保底用掉。", " min (≥ 1% used) are also saved.")
+              : fbKnown ? L("；", "; ") + offNote : "。");
         }
       } else {
         var s1 = L("当 5 小时额度已用 ", "When the 5-hour quota is ") + used + "%" + L(" 时立即自动用掉最早到期的重置卡", ", the earliest-expiring card is used right away");
         var s2 = L("；手头有 ", ". While a card expires within ") + exp + L(" 分钟内要过期的卡时，本窗口只剩 3 分钟且已用 1% 以上也会用掉", " min, it is also used when the window has 3 min left and 1% is used");    
-        tail = s1 + s2 + L("；卡只剩不到 30 分钟且已用 1% 以上时同样用掉（任一满足即触发）。", "; a card within 30 min of expiry is used once 1% is used (any one of these triggers).");
+        tail = s1 + s2 + (fbOn ? L("；卡只剩不到 ", "; a card within ") + fb + L(" 分钟且已用 1% 以上时同样用掉（任一满足即触发）。", " min of expiry is used once 1% is used (any one of these triggers).")
+          : fbKnown ? L("（任一满足即触发）；", " (any one of these triggers); ") + offNote
+            : L("（任一满足即触发）。", " (any one of these triggers)."));
+        
+
+        if (fbOn && fb > exp) tail += L("兜底线（", " The fallback line (") + fb + L(" 分钟）比「卡到期少于」（", " min) is above the Card expires in limit (") + exp + L(" 分钟）大：卡剩不到 ", " min): a card is used once it is within ") + fb + L(" 分钟就会被用掉，不会留到只剩 ", " min, not kept until it is within ") + exp + L(" 分钟。", " min.");
       }
       if (Number.isFinite(cd) && cd > 0) tail += L("用完后 ", " After use it waits ") + cd + L(" 分钟内不再重复用；", " min before using another; ");
       else tail += L("用完后冷却期内不再重复用；", " No repeat use during the cooldown; ");
@@ -80809,11 +80824,15 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
     }
     function saveAutoResetPrefs() {
       var ranges = ARC_RANGES;   
+      var viewCfg = lastQuotaAll && lastQuotaAll.autoReset && typeof lastQuotaAll.autoReset === "object" ? lastQuotaAll.autoReset.cfg : null;
       var patch = {};
       for (var k in ranges) {
         var el = panel.querySelector('.zu-arc-num[data-arc-key="' + k + '"]');
         if (!el) continue;
         var v = Number(el.value);
+        
+
+        if (el.value === "" && k === "fallback_expire_min" && !(viewCfg && typeof viewCfg === "object" && "fallback_expire_min" in viewCfg)) continue;
         if (el.value === "" || !Number.isFinite(v) || Math.round(v) !== v || v < ranges[k][0] || v > ranges[k][1]) {
            
           arcFeedback(L(ARC_NAMES[k][0], ARC_NAMES[k][1]) + L(" 需为 ", " must be a whole number from ") + ranges[k][0] + "~" + ranges[k][1] + L(" 的整数", ""), true);

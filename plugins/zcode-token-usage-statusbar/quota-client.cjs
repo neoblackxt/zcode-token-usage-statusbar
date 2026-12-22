@@ -2770,7 +2770,7 @@ const SOURCE_PRESETS = {
 const AUTO_CARD_SAFETY_MS = 5000;          
 const AUTO_MIN_USED_PERCENT = 50;          
 const AUTO_END_MS = 3 * 60 * 1000;         
-const AUTO_DEADLINE_MS = 30 * 60 * 1000;   
+const AUTO_DEADLINE_DEFAULT_MIN = 30;      
 const AUTO_MIN_GAIN_PERCENT = 1;           
 const AUTO_POLL_LEAD_MS = 10 * 60 * 1000;  
 const AUTO_POLL_FLOOR_MS = 30 * 1000;     
@@ -2794,7 +2794,7 @@ function clampAutoInt(v, lo, hi, def) {
 
 function normalizeAutoResetCfg(raw) {
   const out = { enabled: false, minUsedPercent: 98,
-    maxCardExpireMin: 30, expireGateMode: "and", cooldownMin: 10, highWaterPollSec: 60, thresholdsValid: true, configError: "" };   
+    maxCardExpireMin: 30, fallbackExpireMin: AUTO_DEADLINE_DEFAULT_MIN, expireGateMode: "and", cooldownMin: 10, highWaterPollSec: 60, thresholdsValid: true, configError: "" };   
   if (raw === null || raw === undefined) return out;
   if (typeof raw !== "object") return Object.assign(out, { configError: "auto_reset_card not an object", thresholdsValid: false });
   out.enabled = raw.enabled === true;
@@ -2806,7 +2806,10 @@ function normalizeAutoResetCfg(raw) {
 
   
 
-  if (bad(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100) || bad(raw.max_card_expire_min, 1, 43200) || badGate) {
+  
+
+  if (bad(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100) || bad(raw.max_card_expire_min, 1, 43200) ||
+      bad(raw.fallback_expire_min, 0, 43200) || badGate) {
     out.thresholdsValid = false;
     out.configError = "threshold invalid";
   }
@@ -2820,6 +2823,7 @@ function normalizeAutoResetCfg(raw) {
   }
   out.minUsedPercent = clampAutoInt(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100, 98);
   out.maxCardExpireMin = clampAutoInt(raw.max_card_expire_min, 1, 43200, 30);
+  out.fallbackExpireMin = clampAutoInt(raw.fallback_expire_min, 0, 43200, AUTO_DEADLINE_DEFAULT_MIN);
   out.expireGateMode = raw.expire_gate_mode === "or" ? "or" : "and";
   out.cooldownMin = clampAutoInt(raw.cooldown_min, 1, 300, 10);
   out.highWaterPollSec = clampAutoInt(raw.high_water_poll_sec, 30, 600, 60);
@@ -2867,6 +2871,16 @@ function autoFirstCardRemainMs(cards, nowMs) {
 
 
 
+function autoFallbackMs(c) {
+  const m = c ? c.fallbackExpireMin : 0;
+  return typeof m === "number" && Number.isFinite(m) && m > 0 ? m * 60000 : 0;
+}
+
+
+
+
+
+
 
 
 
@@ -2909,11 +2923,12 @@ function evaluateAutoReset(input) {
   const cardRemainMs = autoFirstCardRemainMs(r.cards, t);
   if (cardRemainMs === null) return { ok: false, reason: "no_card" };
   const inExpireGate = cardRemainMs < c.maxCardExpireMin * 60000;
+  const fallbackMs = autoFallbackMs(c);
   let via = "";
   if (fh.percent >= c.minUsedPercent && (c.expireGateMode !== "and" || inExpireGate)) via = "used";
   else if (fh.percent >= AUTO_MIN_GAIN_PERCENT) {
     if (inExpireGate && resetRemainMs <= AUTO_END_MS) via = "end";
-    else if (cardRemainMs < AUTO_DEADLINE_MS) via = "deadline";
+    else if (fallbackMs > 0 && cardRemainMs < fallbackMs) via = "deadline";
   }
   if (!via) return { ok: false, reason: "below_percent" };
   return { ok: true, decision: { percent: fh.percent, resetRemainMs, cardRemainMs, via } };
@@ -2932,7 +2947,9 @@ function autoHighWaterPollMs(cfg, nowMs, percent, cards, blocked, cooldownActive
   const inExpireGate = cardRemainMs < cfg.maxCardExpireMin * 60000;
   const nearUsed = (cfg.expireGateMode !== "and" || inExpireGate) && percent >= Math.max(0, cfg.minUsedPercent - 8);
   const nearEnd = resetRemainMs > 0 && resetRemainMs <= AUTO_END_MS + AUTO_POLL_LEAD_MS && inExpireGate;
-  if (!nearUsed && !nearEnd && cardRemainMs >= AUTO_DEADLINE_MS + AUTO_POLL_LEAD_MS) return 0;
+  const fallbackMs = autoFallbackMs(cfg);
+  const nearDeadline = fallbackMs > 0 && cardRemainMs < fallbackMs + AUTO_POLL_LEAD_MS;
+  if (!nearUsed && !nearEnd && !nearDeadline) return 0;
   return Math.max(AUTO_POLL_FLOOR_MS, Math.min(cfg.highWaterPollSec * 1000, TTL_MS));   
 }
 
@@ -4869,7 +4886,7 @@ function createQuotaClient(opts) {
       const raw = obj && typeof obj === "object" ? obj.auto_reset_card : null;
       if (!raw || typeof raw !== "object") return null;
       const out = {};
-      for (const k of ["min_used_percent", "max_card_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec"]) {   
+      for (const k of ["min_used_percent", "max_card_expire_min", "fallback_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec"]) {   
         if (raw[k] !== undefined) out[k] = raw[k];
       }
       return out;
@@ -5122,7 +5139,7 @@ function createQuotaClient(opts) {
 
 
       cfg: cfg.configError ? autoRawCfg() : { min_used_percent: cfg.minUsedPercent,
-        max_card_expire_min: cfg.maxCardExpireMin, expire_gate_mode: cfg.expireGateMode, cooldown_min: cfg.cooldownMin, high_water_poll_sec: cfg.highWaterPollSec },
+        max_card_expire_min: cfg.maxCardExpireMin, fallback_expire_min: cfg.fallbackExpireMin, expire_gate_mode: cfg.expireGateMode, cooldown_min: cfg.cooldownMin, high_water_poll_sec: cfg.highWaterPollSec },
       lastDecision: autoSt.lastDecision, lastResult: autoSt.lastResult, log: autoSt.log.slice() };
   }
 

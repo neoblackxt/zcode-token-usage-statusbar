@@ -993,7 +993,7 @@ function createQuotaClient(opts) {
     autoSt.pendingOk = null;
     arcPersist();   // af 同为 push 后就地补：补完再落盘，磁盘始终镜像内存环
   }
-  function autoRawCfg() {   // v621：配置损坏时的回填用——5 个数值键的原始值白名单（无凭据无关字段）
+  function autoRawCfg() {   // v621：配置损坏时的回填用——6 个数值键的原始值白名单（无凭据无关字段）
     const p = o.runtimeDir ? o.runtimeDir + "/config.json" : "";
     if (!p) return null;
     try {
@@ -1002,7 +1002,7 @@ function createQuotaClient(opts) {
       const raw = obj && typeof obj === "object" ? obj.auto_reset_card : null;
       if (!raw || typeof raw !== "object") return null;
       const out = {};
-      for (const k of ["min_used_percent", "max_card_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec"]) {   // min_reset_remain_min 随参数移除
+      for (const k of ["min_used_percent", "max_card_expire_min", "fallback_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec"]) {   // min_reset_remain_min 随参数移除；fallback_expire_min：clean 分叉的临期保底分钟数
         if (raw[k] !== undefined) out[k] = raw[k];
       }
       return out;
@@ -1255,7 +1255,7 @@ function createQuotaClient(opts) {
        * 会让面板显示一个「看起来合法」的数、掩盖真实配置；原值（那个 0）配 configError 提示，
        * 用户一眼知道错在哪、改成合法值保存即可。 */
       cfg: cfg.configError ? autoRawCfg() : { min_used_percent: cfg.minUsedPercent,
-        max_card_expire_min: cfg.maxCardExpireMin, expire_gate_mode: cfg.expireGateMode, cooldown_min: cfg.cooldownMin, high_water_poll_sec: cfg.highWaterPollSec },
+        max_card_expire_min: cfg.maxCardExpireMin, fallback_expire_min: cfg.fallbackExpireMin, expire_gate_mode: cfg.expireGateMode, cooldown_min: cfg.cooldownMin, high_water_poll_sec: cfg.highWaterPollSec },
       lastDecision: autoSt.lastDecision, lastResult: autoSt.lastResult, log: autoSt.log.slice() };
   }
 

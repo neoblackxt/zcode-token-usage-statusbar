@@ -3102,29 +3102,41 @@
       if (ld && ld.ok === true) tail.push(L("判定 ", "Check ") + ld.percent + "%");
       return head + (tail.length ? " · " + tail.join(" · ") : "");
     }
-    var ARC_RANGES = { min_used_percent: [50, 100], max_card_expire_min: [1, 43200], cooldown_min: [1, 300], high_water_poll_sec: [30, 600] };   // v621：其余键下限 1、快查 30；min_reset_remain_min 整键移除；已用额度下限 50（主动核销门槛，输入框 min、主进程白名单、引擎归一化四层同值）
+    var ARC_RANGES = { min_used_percent: [50, 100], max_card_expire_min: [1, 43200], fallback_expire_min: [0, 43200], cooldown_min: [1, 300], high_water_poll_sec: [30, 600] };   // v621：其余键下限 1、快查 30；min_reset_remain_min 整键移除；已用额度下限 50（主动核销门槛，输入框 min、主进程白名单、引擎归一化四层同值）；v823 临期保底 0~43200（0 = 关闭，clean 分叉）
     var ARC_NAMES = { min_used_percent: ["已用额度", "Used quota"],
-      max_card_expire_min: ["卡到期少于", "Card expires in"], cooldown_min: ["冷却", "Cooldown"], high_water_poll_sec: ["快查间隔", "Fast poll"] };   /* 「距重置超过」随参数移除；「已用阈值」更名「已用额度」（12-05 用户要求）。设置校验与说明文案共用，防两处漂移 */
+      max_card_expire_min: ["卡到期少于", "Card expires in"], fallback_expire_min: ["临期保底", "Expiry fallback"], cooldown_min: ["冷却", "Cooldown"], high_water_poll_sec: ["快查间隔", "Fast poll"] };   /* 「距重置超过」随参数移除；「已用阈值」更名「已用额度」（12-05 用户要求）。设置校验与说明文案共用，防两处漂移 */
     /* 记录弹框用的「命中了哪条规则」：与引擎 decision.via 的取值同词（used / end / deadline） */
     var ARC_VIA = { used: ["已用达标", "used quota reached"], end: ["窗口末尾收割", "window-end harvest"], deadline: ["临期兜底", "expiry fallback"] };
     function arcDescText(cfg) {
       /* 触发条件说明（人话，随参数实时变化）：三条规则任一满足即核销 + 两句安全兜底。
-       * 三个固定数（末尾 3 分钟 / 兜底 30 分钟 / 已用 1%）是引擎常量 AUTO_END_MS / AUTO_DEADLINE_MS /
-       * AUTO_MIN_GAIN_PERCENT，由 tests/quota-auto-reset.test.cjs 的同值锁对照。一张卡换回的额度 = 核销那一刻的
-       * 已用百分比，所以规则都朝「尽量等已用高」排，兜底那条只保证卡不作废。 */
+       * 两个固定数（末尾 3 分钟 / 已用 1%）是引擎常量 AUTO_END_MS / AUTO_MIN_GAIN_PERCENT；兜底的分钟数 v823 起读
+       * 「临期保底」（fallback_expire_min，clean 分叉；上游写死 30 分钟），与引擎判定同值由
+       * tests/overlay-quota-auto-reset-settings.test.cjs 的行为锁对照。一张卡换回的额度 = 核销那一刻的
+       * 已用百分比，所以规则都朝「尽量等已用高」排，兜底那条只保证卡不作废。
+       * fallback_expire_min 不是数（旧额度客户端的视图里没有这个键、输入框留空）：说明里不提这条规则——
+       * 既不说会保底，也不说已关闭。 */
       if (!cfg) return L("开启后，在下方设置何时自动用掉重置卡。", "Once on, set below when a reset card is used automatically.");
       var used = cfg.min_used_percent, exp = cfg.max_card_expire_min, cd = cfg.cooldown_min;
+      var fb = cfg.fallback_expire_min, fbKnown = Number.isFinite(fb), fbOn = fbKnown && fb > 0;
+      var offNote = L("临期保底已关闭，卡到期作废也不动。", "expiry fallback is off, so a card expiring unused is not touched.");
       var tail = "";
       if (cfg.expire_gate_mode === "and") {
-        if (exp <= 30) {
-          tail = L("卡剩不到 30 分钟且已用 ≥ 1% 时会自动保底用掉（远期卡绝对不动；你设的「卡到期少于 ", "Cards under 30 min of expiry (≥ 1% used) are automatically saved so they don't go to waste (far-off cards stay safe; your ") + exp + L(" 分」已被 30 分钟保底线覆盖）。", " min limit is covered by the 30 min safety floor).");
+        if (fbOn && exp <= fb) {
+          tail = L("卡剩不到 ", "Cards under ") + fb + L(" 分钟且已用 ≥ 1% 时会自动保底用掉（远期卡绝对不动；你设的「卡到期少于 ", " min of expiry (≥ 1% used) are automatically saved so they don't go to waste (far-off cards stay safe; your ") + exp + L(" 分」已被 ", " min limit is covered by the ") + fb + L(" 分钟保底线覆盖）。", " min safety floor).");
         } else {
-          tail = L("只动 ", "Only touches cards expiring within ") + exp + L(" 分钟内要过期的卡（远期卡不动）：已用 ", " min (far-off cards stay safe): uses right away at ") + used + L("% 时立刻用掉，或本窗口只剩 3 分钟（已用 ≥ 1%）时用掉；卡剩不到 30 分钟（已用 ≥ 1%）也会保底用掉。", "% quota or with 3 min left in the window (≥ 1% used); cards under 30 min (≥ 1% used) are also saved.");
+          tail = L("只动 ", "Only touches cards expiring within ") + exp + L(" 分钟内要过期的卡（远期卡不动）：已用 ", " min (far-off cards stay safe): uses right away at ") + used + L("% 时立刻用掉，或本窗口只剩 3 分钟（已用 ≥ 1%）时用掉", "% quota or with 3 min left in the window (≥ 1% used)") +
+            (fbOn ? L("；卡剩不到 ", "; cards under ") + fb + L(" 分钟（已用 ≥ 1%）也会保底用掉。", " min (≥ 1% used) are also saved.")
+              : fbKnown ? L("；", "; ") + offNote : "。");
         }
       } else {
         var s1 = L("当 5 小时额度已用 ", "When the 5-hour quota is ") + used + "%" + L(" 时立即自动用掉最早到期的重置卡", ", the earliest-expiring card is used right away");
         var s2 = L("；手头有 ", ". While a card expires within ") + exp + L(" 分钟内要过期的卡时，本窗口只剩 3 分钟且已用 1% 以上也会用掉", " min, it is also used when the window has 3 min left and 1% is used");   /* 收割与兜底同样受 1% 门槛约束（引擎 evaluateAutoReset） */
-        tail = s1 + s2 + L("；卡只剩不到 30 分钟且已用 1% 以上时同样用掉（任一满足即触发）。", "; a card within 30 min of expiry is used once 1% is used (any one of these triggers).");
+        tail = s1 + s2 + (fbOn ? L("；卡只剩不到 ", "; a card within ") + fb + L(" 分钟且已用 1% 以上时同样用掉（任一满足即触发）。", " min of expiry is used once 1% is used (any one of these triggers).")
+          : fbKnown ? L("（任一满足即触发）；", " (any one of these triggers); ") + offNote
+            : L("（任一满足即触发）。", " (any one of these triggers)."));
+        /* v823：兜底线大于「卡到期少于」时也明说卡等不到盯盘窗口就会被兜底用掉——「且」模式有同义的「被保底线覆盖」句，
+         * 「或」模式原来只把兜底列为第三条触发条件、不说它盖过了「卡到期少于」 */
+        if (fbOn && fb > exp) tail += L("兜底线（", " The fallback line (") + fb + L(" 分钟）比「卡到期少于」（", " min) is above the Card expires in limit (") + exp + L(" 分钟）大：卡剩不到 ", " min): a card is used once it is within ") + fb + L(" 分钟就会被用掉，不会留到只剩 ", " min, not kept until it is within ") + exp + L(" 分钟。", " min.");
       }
       if (Number.isFinite(cd) && cd > 0) tail += L("用完后 ", " After use it waits ") + cd + L(" 分钟内不再重复用；", " min before using another; ");
       else tail += L("用完后冷却期内不再重复用；", " No repeat use during the cooldown; ");
@@ -3336,11 +3348,15 @@
     }
     function saveAutoResetPrefs() {
       var ranges = ARC_RANGES;   // v621：与说明文案越界提示同源
+      var viewCfg = lastQuotaAll && lastQuotaAll.autoReset && typeof lastQuotaAll.autoReset === "object" ? lastQuotaAll.autoReset.cfg : null;
       var patch = {};
       for (var k in ranges) {
         var el = panel.querySelector('.zu-arc-num[data-arc-key="' + k + '"]');
         if (!el) continue;
         var v = Number(el.value);
+        /* v823：临期保底输入框留空、且额度视图里没有这个键（旧额度客户端不认识它）时不带它提交——引擎按自身默认值处理，
+           不拿一个「必填」拦住整次保存；视图里有这个键时空值照常按非法拦下 */
+        if (el.value === "" && k === "fallback_expire_min" && !(viewCfg && typeof viewCfg === "object" && "fallback_expire_min" in viewCfg)) continue;
         if (el.value === "" || !Number.isFinite(v) || Math.round(v) !== v || v < ranges[k][0] || v > ranges[k][1]) {
           /* v617：失败提示带字段与合法范围（用户实报填 10 只见笼统「保存失败」看不出原因） */
           arcFeedback(L(ARC_NAMES[k][0], ARC_NAMES[k][1]) + L(" 需为 ", " must be a whole number from ") + ranges[k][0] + "~" + ranges[k][1] + L(" 的整数", ""), true);

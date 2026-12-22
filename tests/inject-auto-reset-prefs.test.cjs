@@ -245,3 +245,58 @@ test("expire_gate_mode accepts or/and and rejects invalid values", async () => {
   assert.equal(badMode.calls.replies[0].ok, false);
   assert.equal(badMode.calls.updates.length, 0);
 });
+
+test("v823: fallback_expire_min is a whitelist key — 0 (off) and 43200 accepted and echoed in the receipt; -1 / 43201 / 1.5 / string / null rejected whole", async () => {
+  // clean 分叉：临期兜底的分钟数是设置项（上游写死 30 分钟）。0 = 关闭规则三——它是合法下限，不得被当成「没填」；
+  // 上界与「卡到期少于」同为 43200。不进白名单的后果：渲染端提交时被这里静默丢弃，用户怎么改都还是 30 分钟。
+  for (const v of [0, 3, 30, 43200]) {
+    const ok = run({ fallback_expire_min: v }, { enabled: true, min_used_percent: 98 });
+    await ok.done();
+    assert.equal(ok.calls.replies[0].ok, true, "fallback_expire_min=" + v + " 合法");
+    assert.deepEqual(JSON.parse(JSON.stringify(ok.calls.updates[0].changes.auto_reset_card)), { enabled: true, min_used_percent: 98, fallback_expire_min: v }, "整键替换：新键落盘、同包其余键原样保留");
+    assert.equal(ok.calls.replies[0].applied.fallback_expire_min, v, "回执带它（界面按 applied 种视图）");
+  }
+  for (const v of [-1, 43201, 1.5, "3", null]) {
+    const bad = run({ fallback_expire_min: v, min_used_percent: 95 }, { enabled: true });
+    await bad.done();
+    assert.equal(bad.calls.replies[0].ok, false, "fallback_expire_min=" + JSON.stringify(v) + " 非法：整包拒绝");
+    assert.equal(bad.calls.updates.length, 0, "不落盘（同包的合法键也不落）");
+    assert.equal(String(bad.calls.replies[0].error), "bad fallback_expire_min");
+  }
+  // 只提交这一个键也算「参数保存」：顺带清掉存量 dry_run（与其余数值键同纪律）
+  const save = run({ fallback_expire_min: 0 }, { enabled: true, dry_run: true });
+  await save.done();
+  assert.equal("dry_run" in save.calls.updates[0].changes.auto_reset_card, false, "只改临期保底同样清掉存量 dry_run");
+  assert.equal(save.calls.replies[0].applied.fallback_expire_min, 0);
+});
+
+test("v823: the settings domain health check knows the sixth key and its 0~43200 range", () => {
+  // 域自检是候选模块上线前的最后一道闸：白名单少一个键、或范围与引擎不同值，宁可不上线。
+  const KEYS_FROM = "const AUTO_RESET_CARD_KEYS = {";
+  const keysAt = SRC.indexOf(KEYS_FROM);
+  assert.ok(keysAt > 0, "白名单在场");
+  const realKeys = (() => {
+    const c = {};
+    vm.runInNewContext(SRC.slice(keysAt, SRC.indexOf("async function setAutoResetCardPrefs")) + "\n__k = AUTO_RESET_CARD_KEYS;", Object.assign(c, { __k: null }));
+    return c.__k;
+  })();
+  assert.deepEqual(Object.keys(realKeys), ["enabled", "min_used_percent", "max_card_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec", "fallback_expire_min"], "白名单六个自有键，新键在末位");
+  assert.deepEqual(JSON.parse(JSON.stringify(realKeys.fallback_expire_min)), [0, 43200], "临期保底范围 = 引擎归一化范围");
+  const EXP_FROM = "module.exports = { id: \"settings\"";
+  const expAt = SRC.indexOf(EXP_FROM);
+  assert.ok(expAt > 0, "模块导出在场");
+  const healthOf = (keys) => {
+    const ctx = { AUTO_RESET_CARD_KEYS: keys, pythonArgv: () => ({}), pluginUpdaterModule: () => ({}), scope: { idle: () => {} },
+      setAnswerRateLine() {}, setRestartNotice() {}, setResetBadgeEnabled() {}, setAutoResetCardPrefs() {}, setSessionAssetsEnabled() {},
+      setInsightsEntryEnabled() {}, setHealSecondJumpEnabled() {}, module: { exports: {} } };
+    vm.runInNewContext(SRC.slice(expAt), ctx);
+    return JSON.parse(JSON.stringify(ctx.module.exports.create().health()));
+  };
+  assert.deepEqual(healthOf(realKeys), { ok: true }, "真实白名单：候选健康");
+  // 变异：少一个键 / 范围被改回 1~43200（0 不再合法 = 规则三关不了）/ 上界与引擎不同值 → 自检不过
+  const five = {};
+  for (const k of Object.keys(realKeys)) if (k !== "fallback_expire_min") five[k] = realKeys[k];
+  assert.equal(healthOf(five).ok, false, "少了临期保底：不上线");
+  assert.equal(healthOf(Object.assign({}, five, { fallback_expire_min: [1, 43200] })).ok, false, "下限不是 0（规则三关不了）：不上线");
+  assert.equal(healthOf(Object.assign({}, five, { fallback_expire_min: [0, 43199] })).ok, false, "上界与引擎不同值：不上线");
+});

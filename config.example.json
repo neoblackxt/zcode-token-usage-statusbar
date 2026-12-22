@@ -35,7 +35,7 @@
   "auto_compact_patch": false,
   "cdp_debug_port": false,
   "suggest_enabled": false,
-  "auto_reset_card": { "enabled": false, "min_used_percent": 98, "max_card_expire_min": 30, "expire_gate_mode": "and", "cooldown_min": 10, "high_water_poll_sec": 60 },
+  "auto_reset_card": { "enabled": false, "min_used_percent": 98, "max_card_expire_min": 30, "fallback_expire_min": 30, "expire_gate_mode": "and", "cooldown_min": 10, "high_water_poll_sec": 60 },
   "plugin_auto_update": false,
   "mobile_relay": {
     "enabled": false

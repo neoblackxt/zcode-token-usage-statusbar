@@ -57,7 +57,7 @@ async function setResetBadgeEnabled(enabled, wc, requestId) {
   }
 }
 /* v613 自动使用 5 小时重置卡（⚙ ZCode 增强·设置 UI）：渲染端提交
- * auto_reset_card 增量补丁。键白名单 5 个（未知键静默丢弃，防渲染端先行加键被旧主进程卡死）+ 类型/范围
+ * auto_reset_card 增量补丁。键白名单 6 个（未知键静默丢弃，防渲染端先行加键被旧主进程卡死）+ 类型/范围
  * 校验（非法值整包拒绝、不部分落盘——与 quota-client 读侧 fail-closed 同向），与现有对象合并后经
  * updateConfig 顶层 changes 整键替换；cfgCache 失效、广播、tick 立即重评。读路径零改动（quota-client 自读 config.json，
  * updateConfig 原子替换即 mtime 失效）。 */
@@ -70,6 +70,7 @@ const AUTO_RESET_CARD_KEYS = {
   min_used_percent: [50, 100], max_card_expire_min: [1, 43200],
   expire_gate_mode: ["or", "and"],
   cooldown_min: [1, 300], high_water_poll_sec: [30, 600],
+  fallback_expire_min: [0, 43200],   // clean 分叉：临期保底分钟数（规则三），0 = 关闭；上限同「卡到期少于」。上游写死 30 分钟
 };
 async function setAutoResetCardPrefs(patch, wc, requestId) {
   try {
@@ -164,12 +165,13 @@ module.exports = { id: "settings", abi: 1, dependencies: [], stateVersion: 1,
   create() {
     return {
       activate() { },
-      health() {   // 自检拿真逻辑说话：自动重置卡的白名单是「渲染端补丁能写进 config.json 的全部入口」——只认这五个自有键；
-        try {      // 已用额度门槛与界面校验 / 输入框下限 / 引擎归一化四层同值（下限 50）。候选坏了宁可不上线
-          const expected = ["enabled", "min_used_percent", "max_card_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec"];
+      health() {   // 自检拿真逻辑说话：自动重置卡的白名单是「渲染端补丁能写进 config.json 的全部入口」——只认这六个自有键；
+        try {      // 已用额度门槛与界面校验 / 输入框下限 / 引擎归一化四层同值（下限 50）；临期保底 0~43200 与引擎同值。候选坏了宁可不上线
+          const expected = ["enabled", "min_used_percent", "max_card_expire_min", "expire_gate_mode", "cooldown_min", "high_water_poll_sec", "fallback_expire_min"];
           const own = Object.keys(AUTO_RESET_CARD_KEYS);
           if (own.length !== expected.length || expected.some((k) => !Object.prototype.hasOwnProperty.call(AUTO_RESET_CARD_KEYS, k))) return { ok: false, detail: "auto-reset whitelist out of order" };
           if (AUTO_RESET_CARD_KEYS.enabled !== "bool" || AUTO_RESET_CARD_KEYS.min_used_percent[0] !== 50 || AUTO_RESET_CARD_KEYS.min_used_percent[1] !== 100) return { ok: false, detail: "auto-reset thresholds out of order" };
+          if (AUTO_RESET_CARD_KEYS.fallback_expire_min[0] !== 0 || AUTO_RESET_CARD_KEYS.fallback_expire_min[1] !== 43200) return { ok: false, detail: "auto-reset thresholds out of order" };
           return typeof pythonArgv === "function" && typeof pluginUpdaterModule === "function" ? { ok: true } : { ok: false, detail: "settings wiring missing" };
         } catch (e) { return { ok: false, detail: "settings wiring missing" }; }
       },
