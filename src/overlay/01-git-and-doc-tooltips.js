@@ -1295,10 +1295,13 @@
     return !rstHasList(cur) && rstHasList(cand) ? cand : cur;
   }
   /* 徽标三档色阈值唯一事实源：resetBadgeView 判档、tooltip 图例与到期行着色共用，避免漂移。
-   * dotCls 的色值定义在 rstTipHTML 注入的 <style>（含 .zu-light 浅色组） */
+   * dotCls 的色值定义在 rstTipHTML 注入的 <style>（含 .zu-light 浅色组）
+   * v824（clean 分叉）：呼吸闪烁从红色档里拆出来——红色仍从 <30 分钟起，闪烁只在最早到期的卡剩余
+   * ≤ RST_PULSE_MS 时才加 zu-rst-pulse 类（上游红色档全程闪）；图例里的分钟数由它拼出，不另写一份 */
+  var RST_PULSE_MS = 3 * 60 * 1000;
   var RST_BANDS = [
     { cls: "zu-rst-crit", max: 30 * 60 * 1000, dotCls: "zu-rdot-crit",
-      text: L("<30 分钟（呼吸闪烁）", "<30 min (pulsing)") },
+      text: L("<30 分钟（<", "<30 min (pulses under ") + (RST_PULSE_MS / 60000) + L(" 分钟呼吸闪烁）", " min)") },
     { cls: "zu-rst-mid", max: 3 * 3600 * 1000, dotCls: "zu-rdot-mid",
       text: L("30 分钟–3 小时", "30 min–3 h") },
     { cls: "zu-rst-calm", max: Infinity, dotCls: "zu-rdot-calm",

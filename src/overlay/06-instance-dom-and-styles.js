@@ -2,7 +2,7 @@
    * slot 0 保留 #zusage-bar/#zusage-tip 兼容 id（泵热更新按它清理），其余实例仅类名。 */
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   // F-01 规则 21：实例内定时器经可见性门控（切片测试无 00 分片工具时回退原生 setInterval）
-    var VERSION = "v823";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）
+    var VERSION = "v824";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）→ v824 new（clean 分叉：重置卡徽标只在最后 3 分钟呼吸闪烁）
     /* issue #55：这三个 var 必须先于下方 buildPanel() 的调用完成赋值——var 只提升声明不提升
      * 赋值，而 buildPanel → syncUpdate 首轮执行就会读它们（赋值语句曾排在调用点之后，
      * v1.5.2 首轮读到 undefined 抛 TypeError 拖垮实例创建）。配套函数是声明有提升，留在原位。 */
@@ -426,8 +426,9 @@
        * 规则），图标与文字天然同色；v127 的 .zu-ctxpct.ok/warm/hot 独立色随五档规格废止 */
       "[data-zusage-light] .zu-ctxpct.exc{text-shadow:none}" +
       /* v135 重置卡徽标（.zu-ctxrst，pct 右侧）：字体与 .zu-ctxpct 同链（14px 加粗，v315 起 sans
-       * tabular-nums）；三档色沿用额度三色（用户规格 2026-10-28），crit 加 zupulse 呼吸
-       * （与 .zu-quota.zu-qbusy 同动画）；浅色档两条路并认——徽标自带 data-zusage-light（v517：
+       * tabular-nums）；三档色沿用额度三色（用户规格 2026-10-28）；呼吸闪烁 v824 起只挂在 zu-rst-pulse
+       * （最早到期的卡剩余 ≤ 3 分钟，clean 分叉；上游挂在 crit 档、<30 分钟全程闪；与 .zu-quota.zu-qbusy
+       * 同为 zupulse 动画）；浅色档两条路并认——徽标自带 data-zusage-light（v517：
        * syncResetBadge 随 bar 主题打标记，同额度 / Git / 系统状态 chip），或祖先带标记（按钮内挂载的
        * 旧位）。徽标 2026-10-28 迁出按钮后只有祖先一条路，真机上永不命中、浅色下一直是深色三色。 */
       ".zu-ctxrst{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;" +
@@ -437,7 +438,8 @@
       ".zu-ctxrst>svg{margin-right:3px}" +   // 图标↔数字间距（用户规格 2026-10-28 调优）
       ".zu-ctxrst.zu-rst-calm{color:#3ecf8e}" +
       ".zu-ctxrst.zu-rst-mid{color:#f5b944}" +
-      ".zu-ctxrst.zu-rst-crit{color:#ff6b57;animation:zupulse 1s ease-in-out infinite}" +
+      ".zu-ctxrst.zu-rst-crit{color:#ff6b57}" +
+      ".zu-ctxrst.zu-rst-pulse{animation:zupulse 1s ease-in-out infinite}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-calm,.zu-ctxrst[data-zusage-light].zu-rst-calm{color:#0f9d6c}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-mid,.zu-ctxrst[data-zusage-light].zu-rst-mid{color:#b6791a}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-crit,.zu-ctxrst[data-zusage-light].zu-rst-crit{color:#d8482f}" +

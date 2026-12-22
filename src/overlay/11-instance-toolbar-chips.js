@@ -74,9 +74,9 @@
     /* ---------- v135 重置卡徽标（.zu-ctxrst，工具行内额度组左侧） ----------
      * 数据：快照 quota.resets（独立 reset 链，账号族级，与额度 chip 开关无关）。
      * 内容：单族「重置 · N」，多族各账号张数 + 连接（重置 · 2+3）；两族未到期卡逐张相同即同一账号
-     * 的镜像族，只计一次、只展示一组（issue #658）；剩余 < 阈值
-     * （state.resetCdh 小时，默认 24）追加倒计时（取全局最早到期卡）。三档色按剩余时间：
-     * >3h 绿 / 3h–30min 黄 / <30min 红+呼吸。挂载点随用户规格两次迁移：按钮内 → wrapper 内
+     * 的镜像族，只计一次、只展示一组（issue #658）；三档色按剩余时间：
+     * >3h 绿 / 3h–30min 黄 / <30min 红，呼吸闪烁只在最后 RST_PULSE_MS（3 分钟）——v824 起闪烁是单独的
+     * zu-rst-pulse 类，不再随红色档全程闪（clean 分叉）。挂载点随用户规格两次迁移：按钮内 → wrapper 内
      * 按钮右侧 → 工具行内、wrapper（额度 chip+上下文按钮组）左侧（2026-10-28 定稿）。
      * 工具行插入与 Git chip 同属 React 兄弟区（外来节点不复用不清理），位置由双 reapply 兜回；
      * 卡到期但数据未刷新（expireAt<=now）按无卡处理，绝不显示过期倒计时。 */
@@ -130,8 +130,10 @@
       var countdown = "";
       var cdh = state.resetCdh >= 1 ? state.resetCdh : 24;
       if (rem < cdh * 3600 * 1000) countdown = " · " + rstSpanText(rem);
+      /* v824：呼吸闪烁单独判（≤ RST_PULSE_MS，与档位判定的 ≤ 同口径）；切片沙箱里常量缺席时不闪 */
+      var pulse = typeof RST_PULSE_MS === "number" && rem <= RST_PULSE_MS;
       return { fams: fams, text: counts.join("+"), countdown: countdown,
-        band: band, earliest: earliest, total: total };
+        band: band, pulse: pulse, earliest: earliest, total: total };
     }
     function rstSpanText(rem) {   // 时分秒全档恒显（用户规格 2026-10-28：精确到秒、实时逐秒跳动）；中文紧邻、英文数字单位紧邻+时段间空格
       var segGap = L("", " ");
@@ -181,7 +183,7 @@
         el.__zuSig = html;
       }
       el.setAttribute("aria-label", L("额度重置卡 ", "Quota reset cards ") + txt);
-      var cls = "zu-ctxrst " + v.band + (v.countdown ? " zu-rst-cd" : "");
+      var cls = "zu-ctxrst " + v.band + (v.pulse ? " zu-rst-pulse" : "") + (v.countdown ? " zu-rst-cd" : "");   // v824：呼吸闪烁类只在最后 3 分钟
       if (el.className !== cls) el.className = cls;
       syncCtxLite(el, bar.classList.contains("zu-light"));   // v517：徽标自带浅色标记（迁出按钮后祖先标记够不着，浅色规则另认自带标记）
       el.__zuR = v;

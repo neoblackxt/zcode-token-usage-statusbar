@@ -3738,9 +3738,12 @@ function zuPctOf(a, b) {
   }
   
 
+
+
+  var RST_PULSE_MS = 3 * 60 * 1000;
   var RST_BANDS = [
     { cls: "zu-rst-crit", max: 30 * 60 * 1000, dotCls: "zu-rdot-crit",
-      text: L("<30 分钟（呼吸闪烁）", "<30 min (pulsing)") },
+      text: L("<30 分钟（<", "<30 min (pulses under ") + (RST_PULSE_MS / 60000) + L(" 分钟呼吸闪烁）", " min)") },
     { cls: "zu-rst-mid", max: 3 * 3600 * 1000, dotCls: "zu-rdot-mid",
       text: L("30 分钟–3 小时", "30 min–3 h") },
     { cls: "zu-rst-calm", max: Infinity, dotCls: "zu-rdot-calm",
@@ -65877,7 +65880,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   
-    var VERSION = "v823";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）
+    var VERSION = "v824";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）→ v824 new（clean 分叉：重置卡徽标只在最后 3 分钟呼吸闪烁）
     
 
 
@@ -66305,6 +66308,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
 
 
+
       ".zu-ctxrst{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;" +
       "height:1.75rem;padding:0 3px;border-radius:.5rem;cursor:default;" +    
       "font-family:var(--font-sans,system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif);font-size:calc(var(--text-ui-base,var(--ui-font-size,14px)) - 1px);font-weight:700;font-variant-numeric:tabular-nums}" +
@@ -66312,7 +66316,8 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
       ".zu-ctxrst>svg{margin-right:3px}" +   
       ".zu-ctxrst.zu-rst-calm{color:#3ecf8e}" +
       ".zu-ctxrst.zu-rst-mid{color:#f5b944}" +
-      ".zu-ctxrst.zu-rst-crit{color:#ff6b57;animation:zupulse 1s ease-in-out infinite}" +
+      ".zu-ctxrst.zu-rst-crit{color:#ff6b57}" +
+      ".zu-ctxrst.zu-rst-pulse{animation:zupulse 1s ease-in-out infinite}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-calm,.zu-ctxrst[data-zusage-light].zu-rst-calm{color:#0f9d6c}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-mid,.zu-ctxrst[data-zusage-light].zu-rst-mid{color:#b6791a}" +
       "[data-zusage-light] .zu-ctxrst.zu-rst-crit,.zu-ctxrst[data-zusage-light].zu-rst-crit{color:#d8482f}" +
@@ -83711,8 +83716,10 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var countdown = "";
       var cdh = state.resetCdh >= 1 ? state.resetCdh : 24;
       if (rem < cdh * 3600 * 1000) countdown = " · " + rstSpanText(rem);
+       
+      var pulse = typeof RST_PULSE_MS === "number" && rem <= RST_PULSE_MS;
       return { fams: fams, text: counts.join("+"), countdown: countdown,
-        band: band, earliest: earliest, total: total };
+        band: band, pulse: pulse, earliest: earliest, total: total };
     }
     function rstSpanText(rem) {   
       var segGap = L("", " ");
@@ -83762,7 +83769,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         el.__zuSig = html;
       }
       el.setAttribute("aria-label", L("额度重置卡 ", "Quota reset cards ") + txt);
-      var cls = "zu-ctxrst " + v.band + (v.countdown ? " zu-rst-cd" : "");
+      var cls = "zu-ctxrst " + v.band + (v.pulse ? " zu-rst-pulse" : "") + (v.countdown ? " zu-rst-cd" : "");   
       if (el.className !== cls) el.className = cls;
       syncCtxLite(el, bar.classList.contains("zu-light"));   
       el.__zuR = v;

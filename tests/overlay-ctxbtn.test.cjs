@@ -653,7 +653,7 @@ test('issue #658: the status line describes the displayed group only', () => {
   b.listeners.get('mouseleave')[0].call(b);
 });
 
-test('urgency bands: >3h calm green, 3h-30min mid yellow, <30min crit red with pulse class', () => {
+test('urgency bands: >3h calm green, 3h-30min mid yellow, <30min crit red; v824 pulses only in the last 3 minutes', () => {
   const h = harness(), ui = resetComposer(h);
   h.inject(); h.boot(); h.tick();
   h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(3 * 3600e3 + 60e3) }));
@@ -661,8 +661,44 @@ test('urgency bands: >3h calm green, 3h-30min mid yellow, <30min crit red with p
   h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(3 * 3600e3 - 60e3) }));
   assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-mid zu-rst-cd');
   h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(29 * 60e3) }));
-  assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-crit zu-rst-cd');
-  assert.match(source, /\.zu-ctxrst\.zu-rst-crit\{color:#ff6b57;animation:zupulse 1s ease-in-out infinite\}/);
+  assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-crit zu-rst-cd');   // 红，但不闪（v824：闪烁类只在最后 3 分钟）
+  assert.match(source, /\.zu-ctxrst\.zu-rst-crit\{color:#ff6b57\}/);
+  assert.match(source, /\.zu-ctxrst\.zu-rst-pulse\{animation:zupulse 1s ease-in-out infinite\}/);
+  /* v824（clean 分叉）：呼吸闪烁从红色档里拆出来。上游红色档（<30 分钟）全程闪烁，图例写「<30 分钟（呼吸闪烁）」；
+   * 这里红色仍从 30 分钟起，闪烁类 zu-rst-pulse 只在最早到期的卡剩余 ≤ 3 分钟时出现 */
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(3 * 60e3 + 1000) }));
+  assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-crit zu-rst-cd', '3 分零 1 秒：红，还不闪');
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(3 * 60e3) }));
+  assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-crit zu-rst-pulse zu-rst-cd', '不到 3 分钟：红 + 呼吸闪烁');
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(30e3) }));
+  assert.equal(rst(ui.btn).className, 'zu-ctxrst zu-rst-crit zu-rst-pulse zu-rst-cd', '剩 30 秒：仍闪');
+  /* 黄档、绿档从不闪（闪烁阈值远小于红档下沿） */
+  for (const rem of [29 * 60e3 + 1000, 2 * 3600e3, 4 * 3600e3]) {
+    h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(rem) }));
+    assert.doesNotMatch(rst(ui.btn).className, /zu-rst-pulse/, '剩余 ' + rem + 'ms 不闪：' + rst(ui.btn).className);
+  }
+});
+
+test('v824: the minutes in the legend equal the minutes the badge actually starts pulsing at', () => {
+  /* 图例文字由 RST_PULSE_MS 拼出；这里从悬停明细的成品 HTML 里把分钟数读回来，再拿它当探针去量徽标——
+   * 文案与行为只要有一边被改坏（阈值改了文案没跟上，或反之），这里必红 */
+  const h = harness(), ui = resetComposer(h);
+  h.inject(); h.boot(); h.tick();
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(29 * 60e3) }));
+  const b = rst(ui.btn);
+  b.listeners.get('mouseenter')[0].call(b);
+  const tip = h.document.body.children.find(e => e.className.indexOf('zusage-quota-tip') >= 0 && e.style.display === 'block');
+  assert.ok(tip, '悬停明细打开');
+  const m = /rst-dot zu-rdot-crit"><\/i>&lt;30 分钟（&lt;(\d+) 分钟呼吸闪烁）/.exec(tip.innerHTML);
+  assert.ok(m, '图例写明「<30 分钟（<N 分钟呼吸闪烁）」：' + tip.innerHTML.slice(0, 400));
+  assert.doesNotMatch(tip.innerHTML, /&lt;30 分钟（呼吸闪烁）/, '旧图例（红色档全程闪）不残留');
+  b.listeners.get('mouseleave')[0].call(b);
+  const min = Number(m[1]);
+  assert.equal(min, 3, '呼吸闪烁阈值是 3 分钟');
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(min * 60e3 + 1000) }));
+  assert.doesNotMatch(rst(ui.btn).className, /zu-rst-pulse/, '比图例多 1 秒：不闪');
+  h.window.__zusageUpdate(payloadWithResets(h.payload, { bigmodel: rstEntry(min * 60e3) }));
+  assert.match(rst(ui.btn).className, /zu-rst-crit zu-rst-pulse/, '图例说的那一刻：红且闪');
 });
 
 test('expired cards (expireAt <= now, data not yet refreshed) render nothing', () => {
@@ -909,14 +945,15 @@ test('reset tooltip retains recently expired cards returned by the server with �
   b.listeners.get('mouseleave')[0].call(b);
 });
 
-test('reset badge styles exist: font chain, three-band palette with light variants, crit pulse', () => {
+test('reset badge styles exist: font chain, three-band palette with light variants, pulse only in the last 3 minutes (v824)', () => {
   assert.match(source, /\.zu-ctxrst\{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;/);
   assert.match(source, /"height:1\.75rem;padding:0 3px;border-radius:\.5rem;cursor:default;"/);   // v209 左右 3px（用户规格 2026-11-02）
   assert.match(source.slice(source.indexOf('".zu-ctxrst{'), source.indexOf('".zu-ctxrst{') + 700),
     /font-size:calc\(var\(--text-ui-base,var\(--ui-font-size,14px\)\) - 1px\);font-weight:700;font-variant-numeric:tabular-nums\}/);
   assert.match(source, /\.zu-ctxrst\.zu-rst-calm\{color:#3ecf8e\}/);
   assert.match(source, /\.zu-ctxrst\.zu-rst-mid\{color:#f5b944\}/);
-  assert.match(source, /\.zu-ctxrst\.zu-rst-crit\{color:#ff6b57;animation:zupulse 1s ease-in-out infinite\}/);
+  assert.match(source, /\.zu-ctxrst\.zu-rst-crit\{color:#ff6b57\}/);   // 红色档只管颜色
+  assert.match(source, /\.zu-ctxrst\.zu-rst-pulse\{animation:zupulse 1s ease-in-out infinite\}/);   // v824：呼吸闪烁是单独的类（最后 3 分钟）
   /* v517：浅色档两条路并认——祖先带标记（按钮内挂载的旧位）或徽标自带标记（迁出按钮后的现挂载位）。
    * 只认祖先的那一版规则串断言一直是绿的，真机上却永不命中（徽标不在按钮内）。 */
   assert.match(source, /\[data-zusage-light\] \.zu-ctxrst\.zu-rst-calm,\.zu-ctxrst\[data-zusage-light\]\.zu-rst-calm\{color:#0f9d6c\}/);
