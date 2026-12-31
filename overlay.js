@@ -34901,6 +34901,11 @@ var zuPetCompanion = (function () {
 
 
 
+
+
+
+
+
 var ZU_PILLPOS_SLOT_CLS = "zu-pillpos-slot";
 var ZU_PILLPOS_WRAP_CLS = "zu-pillpos-wrap";
 var ZU_PILLPOS_ALONE_CLS = "zu-pillpos-alone";    
@@ -34915,6 +34920,7 @@ var ZU_PILLPOS_HWM_DECAY_PX = 80;
 var ZU_PILLPOS_HWM_DECAY_MS = 300000;   
 var ZU_PILLPOS_GRACE_MS = 1200;         
 var zuPillPosMem = new WeakMap();    
+var ZU_PILLPOS_BAND_PROP = "min-height";    
 
 
 
@@ -34983,6 +34989,47 @@ function zuPillPosWrapRestore(mem) {
 
 
 
+
+
+
+function zuPillPosBandSync(mem) {
+  var row = mem.row, slot = mem.slot;
+  if (!row || !slot || !slot.isConnected || !row.isConnected || !row.getClientRects || !row.getClientRects().length) return;
+  var band = row.parentElement;
+  if (!band || !band.style || typeof band.style.getPropertyValue !== "function") return;
+  var h = Math.ceil(row.getBoundingClientRect().height - 0.01);
+  if (!(h > 0)) return;
+  if (mem.band !== band) { zuPillPosBandRestore(mem); mem.band = band; mem.bandH = 0; }    
+  var want = h + "px";
+  if (mem.bandH === h && band.style.getPropertyValue(ZU_PILLPOS_BAND_PROP) === want) return;
+  try { band.style.setProperty(ZU_PILLPOS_BAND_PROP, want); mem.bandH = h; } catch (e) { }
+}
+ 
+function zuPillPosBandRestore(mem) {
+  var band = mem.band;
+  if (band && mem.bandH && band.isConnected && band.style && band.style.getPropertyValue(ZU_PILLPOS_BAND_PROP) === mem.bandH + "px") {
+    try { band.style.removeProperty(ZU_PILLPOS_BAND_PROP); } catch (e) { }
+  }
+  mem.band = null; mem.bandH = 0;
+}
+
+
+
+function zuPillPosBandArm(mem) {
+  zuPillPosBandDisarm(mem);
+  if (typeof ResizeObserver !== "function" || !mem.row || !mem.row.isConnected) return;
+  try {
+    var ro = new ResizeObserver(function () { if (mem.ro === ro) zuPillPosBandSync(mem); });
+    ro.observe(mem.row);
+    mem.ro = ro;
+  } catch (e) { mem.ro = null; }
+}
+function zuPillPosBandDisarm(mem) {
+  if (mem && mem.ro) { try { mem.ro.disconnect(); } catch (e) { } mem.ro = null; }
+}
+
+
+
 function zuPillPosAttach(bar, row) {
   if (!bar || !row) return null;
   try {
@@ -35034,6 +35081,8 @@ function zuPillPosDetach(bar) {
   var mem = zuPillPosMem.get(bar);
   if (!mem) return;
   zuPillPosWrapRestore(mem);
+  zuPillPosBandDisarm(mem);
+  zuPillPosBandRestore(mem);
   zuPillPosSetCompact(bar, mem, false);    
   if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));    
   if (mem.slot) {
@@ -35194,6 +35243,8 @@ function zuPillPosMeasure(bar, mem, now, measure) {
   if (typeof measure === "function") {
     try { measure(bar, slot.getBoundingClientRect().width); } catch (eM) { }
   }
+   
+  zuPillPosBandSync(mem);
   return true;
 }
 
@@ -35207,11 +35258,12 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
     if (mem && (mem.slot || mem.wrapRow)) zuPillPosDetach(bar);    
     mem = { slot: null, row: null, composer: composer, holdUntil: 0, measuredAt: 0,
       mode: "single", hwm: 0, lowSince: 0, wrapRow: null, wrapPrev: null, wrapPrevPri: "", availSig: null, availPad: 0, compact: false, roomyW: 0, compactW: 0,
-      foldLock: false, okAt: 0, graceUntil: 0, mo: null };
+      foldLock: false, okAt: 0, graceUntil: 0, mo: null, band: null, bandH: 0, ro: null };
     zuPillPosMem.set(bar, mem);
   }
   if (!wantAbove) {
     zuPillPosMoDisarm(mem);
+    zuPillPosBandDisarm(mem);
     mem.graceUntil = 0; mem.okAt = 0;
     if (mem.slot || mem.wrapRow) zuPillPosDetach(bar);
     return false;
@@ -35226,6 +35278,9 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
       if (now - mem.measuredAt >= ZU_PILLPOS_MEASURE_MS) {
         mem.measuredAt = now;
         if (typeof measure === "function") { try { measure(bar, 0); } catch (eMs) { } }
+        
+
+        zuPillPosBandSync(mem);
       }
       return true;
     }
@@ -35284,6 +35339,7 @@ function zuPillPosMount(bar, mem, row, now, measure) {
   mem.okAt = now; mem.graceUntil = 0;
   zuPillPosWrapOpen(mem, row);
   zuPillPosMoArm(bar, mem, row);
+  zuPillPosBandArm(mem);
   zuPillPosMeasure(bar, mem, now, measure);
   mem.measuredAt = now;
   return bar.parentElement === mem.slot;
@@ -35299,6 +35355,7 @@ function zuPillPosRehome(bar, mem, row, now) {
     mem.measuredAt = 0;           
     zuPillPosWrapOpen(mem, row);
     zuPillPosMoArm(bar, mem, row);
+    zuPillPosBandArm(mem);        
     return true;
   } catch (e) { return false; }
 }
@@ -35334,9 +35391,9 @@ function zuPillPosMoDisarm(mem) {
  
 function zuPillPosTeardown(bar) {
   var mem = zuPillPosMem.get(bar);
-  if (mem) { zuPillPosMoDisarm(mem); mem.graceUntil = 0; mem.okAt = 0; }
+  if (mem) { zuPillPosMoDisarm(mem); zuPillPosBandDisarm(mem); mem.graceUntil = 0; mem.okAt = 0; }
   if (mem && mem.slot) zuPillPosDetach(bar);
-  else if (mem) zuPillPosWrapRestore(mem);
+  else if (mem) { zuPillPosWrapRestore(mem); zuPillPosBandRestore(mem); }
   try { if (bar.style.visibility === "hidden") bar.style.visibility = ""; } catch (eV) { }    
   zuPillPosMem.delete(bar);
 }
@@ -65880,7 +65937,7 @@ var ZU_THEME_THUMBNAIL_SNOWTALE = "data:image/webp;base64,UklGRpgCAABXRUJQVlA4II
 
   function spawnInstance(pid, slot) {
     var visInterval = typeof createVisibleInterval === "function" ? createVisibleInterval : setInterval;   
-    var VERSION = "v824";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）→ v824 new（clean 分叉：重置卡徽标只在最后 3 分钟呼吸闪烁）
+    var VERSION = "v825";   // v816 old → v817 new（clean 分叉：药丸位置，可挂进原生状态胶囊行）→ v818 new（clean 分叉：胶囊布局，多胶囊拆分）→ v819 new（clean 分叉：排序卡统一布局编辑器）→ v820 new（clean 分叉：齿轮锚位与监听委托）→ v821 new（clean 分叉：齿轮位置粒度到项目级；缺省并入、行级折叠、自愈贴回、原生胶囊显隐）→ v822 new（clean 分叉：拆分态格子宽度高水位，原生胶囊不随内容微移）→ v823 new（clean 分叉：自动用卡的临期保底分钟数可配置）→ v824 new（clean 分叉：重置卡徽标只在最后 3 分钟呼吸闪烁）→ v825 new（clean 分叉：状态行外容器下限高度，两行态不再被输入卡盖住）
     
 
 

@@ -316,6 +316,9 @@ svg { display: block; }
   .composer-status-row { display: flex; min-width: 0; max-width: 100%; align-items: center;
     justify-content: center; gap: 8px; padding-bottom: 16px; }
   .composer-status-row:empty { display: none; }
+  /* 状态行外容器（ZCode 4.2.3：定高——有原生胶囊 48px、没有 0px——并纵向裁剪；两行态可见靠浮层给容器写 min-height） */
+  .composer-status-band { container-type: inline-size; height: 0; overflow-y: clip; overflow-clip-margin: 8px; transition: height 220ms ease-out; }
+  .composer-status-band:has([data-status-capsule]:not([inert])) { height: 48px; }
   .composer-status-row .capsule { display: inline-grid; grid-template-columns: auto minmax(0, 1fr);
     align-items: center; height: 32px; min-width: 0; max-width: 16rem; border-radius: 9999px;
     border: 0.5px solid var(--color-border, rgba(128,128,128,.35)); background: var(--color-background-secondary, rgba(128,128,128,.12));
@@ -343,7 +346,7 @@ svg { display: block; }
             <div data-testid="v4-composer" class="chat-composer-region">
               <!-- clean 分叉：原生状态胶囊行近似（真机为 React 组件，类名按 app.asar 渲染包取的
                    Tailwind 原文近似；药丸位置 QA 用，data-status-capsule 属性语义与真机一致） -->
-              <div class="@container min-w-0 max-w-full px-3">
+              <div class="@container min-w-0 max-w-full px-3 composer-status-band">
                 <div data-testid="composer-status-row" class="composer-status-row">
                   <button type="button" class="capsule" data-status-capsule="todo">
                     <span class="cap-ic" aria-hidden="true"></span>

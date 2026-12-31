@@ -3,16 +3,21 @@
  * 排在原生胶囊右侧；药丸档缺省就在这里，浮层偏好 zusage3.pillPos 显式存 "below" 才留在
  * 输入框下方（fixed 跟随；读取在 00 分片）。
  *
- * 真机（ZCode 4.2.0）宿主事实与本分片的对应设计：
+ * 真机（ZCode 4.2.0 / 4.2.3）宿主事实与本分片的对应设计：
  * - 行是 flex / items-center / justify-center / gap-2 / pb-4，原生胶囊居中：挂入后「胶囊 + 药丸」作为一组整体排布。
  *   原生胶囊因此左移——行宽上限 1128、原生胶囊 400~427、药丸 688~720，不让出居中位置药丸就放不进这一行。
- * - 宿主自己就有 has-[[data-capsule-keep-label=true]]:flex-wrap：挂载期间内联打开 flex-wrap，
- *   单行放不下时槽落到第二行（两行态：胶囊一行、药丸一行）——主区被挤压时宁可多占一行，也不裁药丸或原生胶囊。
+ * - 挂载期间给行内联打开 flex-wrap，单行放不下时槽落到第二行（两行态：胶囊一行、药丸一行）——主区被挤压时
+ *   宁可多占一行，也不裁药丸或原生胶囊（ZCode 4.2.0 宿主自带 has-[[data-capsule-keep-label=true]]:flex-wrap，
+ *   4.2.3 起这个条件类已不在，换行只由本分片的内联值承担）。
  * - 样式表基础规则 .zusage-root{position:fixed}：挂入时必须用内联 static 盖掉（in-card 形态靠
  *   .zu-in 类是同一回事），否则条脱离文档流、不受槽约束并盖住原生胶囊（真机实测缺陷）。
  * - 行带 empty:hidden：没有胶囊时行因无子元素而隐藏——仍视为可用，挂入后行自然显形、药丸独占一行；
  *   胶囊出现 / 消失不让药丸在上下两种形态之间跳。
  * - 宿主对行挂了 subtree 级 MutationObserver，溢出折叠只按原生胶囊总宽 vs 行宽计算，不计入本槽。
+ * - 行外有一层宿主自己的容器（v825，ZCode 4.2.3 真机与 app.asar 实证）：定高——行里有原生胶囊时 48px、没有时 0px——
+ *   并 overflow-y:clip（裁剪边距 8px）；宿主自己的胶囊放不下时改为压缩标签，既不换行也不再把这层撑高。
+ *   折到第二行的胶囊壳 / 药丸 / 齿轮因此落在容器之外，被排在它后面的输入卡盖住。挂载期间按行的内容高度给容器写
+ *   内联 min-height（zuPillPosBandSync：测量拍、拆分态对账拍、行上的 ResizeObserver 三处同步），摘槽时还原。
  *
  * 槽宽 = 高水位：只增不减（条变宽超过历史最宽才放大，持续窄 80px 以上满 5 分钟才落回），
  * 原生胶囊的位置因此不随条内容逐拍微移；行的余量不够放下高水位时槽先让出自己的富余（不窄于条）。
@@ -44,7 +49,8 @@ var ZU_PILLPOS_HWM_MARGIN = 8;         /* 高水位槽宽在条自然宽度外�
 var ZU_PILLPOS_HWM_DECAY_PX = 80;      /* 条比高水位窄出这么多…… */
 var ZU_PILLPOS_HWM_DECAY_MS = 300000;  /* ……且持续这么久，才把高水位落回（原生胶囊因此只在条变宽时移动） */
 var ZU_PILLPOS_GRACE_MS = 1200;        /* 行被宿主重建后新行晚到的宽限期：期间条藏着等行，不翻到输入框下方 */
-var zuPillPosMem = new WeakMap();   /* bar -> { slot, row, composer, holdUntil, measuredAt, mode, hwm, lowSince, wrapRow, wrapPrev, wrapPrevPri, availSig, availPad, compact, roomyW, compactW, foldLock, okAt, graceUntil, mo } */
+var zuPillPosMem = new WeakMap();   /* bar -> { slot, row, composer, holdUntil, measuredAt, mode, hwm, lowSince, wrapRow, wrapPrev, wrapPrevPri, availSig, availPad, compact, roomyW, compactW, foldLock, okAt, graceUntil, mo, band, bandH, ro } */
+var ZU_PILLPOS_BAND_PROP = "min-height";   /* 写进行外容器的那一个内联属性（v825，见文首宿主事实） */
 
 /* 节点或其祖先是否在宿主的隐藏 / 失活壳里：设置页打开时底层工作区带 inert + aria-hidden、宿主的离屏探针副本同样
  * inert + aria-hidden（带着一样的 testid）、未激活的页签带 data-state=inactive。这些壳里的行副本不该被当成挂载目标。 */
@@ -111,6 +117,47 @@ function zuPillPosWrapRestore(mem) {
   mem.wrapRow = null; mem.wrapPrev = null; mem.wrapPrevPri = "";
 }
 
+/* 行外容器的下限高度（v825）：宿主把这层写成定高（有原生胶囊 48px、没有 0px）并 overflow-y:clip，折到第二行的
+ * 胶囊壳 / 药丸 / 齿轮落在容器之外，被排在后面的输入卡盖住（ZCode 4.2.3 真机实测：第二行只露出顶上 8px）。
+ * 输入区是底部停靠的，容器长高时整块向上长、输入卡不动（真机实测：容器 48 → 88，输入区 154 → 194，卡片位置不变）。
+ * 写 min-height 而不是 height：宿主自己要的更高值不被压低。取值 = 行的内容高度（向上取整）；
+ * 只在挂载期间有效（槽在文档里才写），摘槽还原。稳态帧不调：测量拍、拆分态对账拍与行上的 ResizeObserver 调。 */
+function zuPillPosBandSync(mem) {
+  var row = mem.row, slot = mem.slot;
+  if (!row || !slot || !slot.isConnected || !row.isConnected || !row.getClientRects || !row.getClientRects().length) return;
+  var band = row.parentElement;
+  if (!band || !band.style || typeof band.style.getPropertyValue !== "function") return;
+  var h = Math.ceil(row.getBoundingClientRect().height - 0.01);
+  if (!(h > 0)) return;
+  if (mem.band !== band) { zuPillPosBandRestore(mem); mem.band = band; mem.bandH = 0; }   /* 行被宿主连容器一起重建：旧的还原、新的重记 */
+  var want = h + "px";
+  if (mem.bandH === h && band.style.getPropertyValue(ZU_PILLPOS_BAND_PROP) === want) return;
+  try { band.style.setProperty(ZU_PILLPOS_BAND_PROP, want); mem.bandH = h; } catch (e) { }
+}
+/* 还原行外容器的下限高度：只摘仍是我们写进去的那一次（宿主或别的代码后来改过内联值、或容器已脱离文档，就不动它）。 */
+function zuPillPosBandRestore(mem) {
+  var band = mem.band;
+  if (band && mem.bandH && band.isConnected && band.style && band.style.getPropertyValue(ZU_PILLPOS_BAND_PROP) === mem.bandH + "px") {
+    try { band.style.removeProperty(ZU_PILLPOS_BAND_PROP); } catch (e) { }
+  }
+  mem.band = null; mem.bandH = 0;
+}
+/* 行上的 ResizeObserver：行的内容高度一变（拆分态的胶囊壳随窗口宽度自己换行 / 展回，不经测量拍）就在同一帧里
+ * 同步容器，不等下一个测量拍（最多 500ms 被盖住）。行的内容高度不由容器的 min-height 决定，写回不会自激。
+ * 没有 ResizeObserver 的环境（VM 桩）整段跳过，由测量拍兜底。挂载 / 贴回时装、摘槽 / 销毁时断。 */
+function zuPillPosBandArm(mem) {
+  zuPillPosBandDisarm(mem);
+  if (typeof ResizeObserver !== "function" || !mem.row || !mem.row.isConnected) return;
+  try {
+    var ro = new ResizeObserver(function () { if (mem.ro === ro) zuPillPosBandSync(mem); });
+    ro.observe(mem.row);
+    mem.ro = ro;
+  } catch (e) { mem.ro = null; }
+}
+function zuPillPosBandDisarm(mem) {
+  if (mem && mem.ro) { try { mem.ro.disconnect(); } catch (e) { } mem.ro = null; }
+}
+
 /* 把条挂进胶囊行：建槽（幂等）→ 剥下方形态的内联定位（并以内联 static 盖掉样式表的 fixed）→
  * 条进槽 → 槽补到行末 → 行打开换行。返回槽节点；异常返回 null（调用方保持下方形态）。 */
 function zuPillPosAttach(bar, row) {
@@ -158,12 +205,14 @@ function zuPillPosSetCompact(bar, mem, on) {
   try { bar.classList.toggle(ZU_PILLPOS_COMPACT_CLS, mem.compact); } catch (e) { }
 }
 
-/* 摘槽：还原宿主行的换行设置 → 条从槽里摘出 → 条回 body、还原下方形态需要的 fixed 定位基线
+/* 摘槽：还原宿主行的换行设置与行外容器的下限高度 → 条从槽里摘出 → 条回 body、还原下方形态需要的 fixed 定位基线
  * （left/top 由下方几何下一帧重写）。holdUntil 不在这里清：迟滞窗要跨摘槽存活。 */
 function zuPillPosDetach(bar) {
   var mem = zuPillPosMem.get(bar);
   if (!mem) return;
   zuPillPosWrapRestore(mem);
+  zuPillPosBandDisarm(mem);
+  zuPillPosBandRestore(mem);
   zuPillPosSetCompact(bar, mem, false);   /* 紧凑态只属于上方形态：下方形态恢复常规宽度 */
   if (typeof zuPillSplitTeardown === "function") zuPillSplitTeardown(bar, bar.querySelector(".zu-main"));   /* v818：退回下方先拆壳还原（幂等） */
   if (mem.slot) {
@@ -324,6 +373,8 @@ function zuPillPosMeasure(bar, mem, now, measure) {
   if (typeof measure === "function") {
     try { measure(bar, slot.getBoundingClientRect().width); } catch (eM) { }
   }
+  /* v825：形态对账与行级折叠（上面的回调）都可能改了行的行数，容器的高度在本拍收尾同步——与改类同一任务，不出帧 */
+  zuPillPosBandSync(mem);
   return true;
 }
 
@@ -337,11 +388,12 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
     if (mem && (mem.slot || mem.wrapRow)) zuPillPosDetach(bar);   /* 换输入框：旧行的槽作废 */
     mem = { slot: null, row: null, composer: composer, holdUntil: 0, measuredAt: 0,
       mode: "single", hwm: 0, lowSince: 0, wrapRow: null, wrapPrev: null, wrapPrevPri: "", availSig: null, availPad: 0, compact: false, roomyW: 0, compactW: 0,
-      foldLock: false, okAt: 0, graceUntil: 0, mo: null };
+      foldLock: false, okAt: 0, graceUntil: 0, mo: null, band: null, bandH: 0, ro: null };
     zuPillPosMem.set(bar, mem);
   }
   if (!wantAbove) {
     zuPillPosMoDisarm(mem);
+    zuPillPosBandDisarm(mem);
     mem.graceUntil = 0; mem.okAt = 0;
     if (mem.slot || mem.wrapRow) zuPillPosDetach(bar);
     return false;
@@ -356,6 +408,9 @@ function zuPillPosTick(bar, composer, wantAbove, now, measure) {
       if (now - mem.measuredAt >= ZU_PILLPOS_MEASURE_MS) {
         mem.measuredAt = now;
         if (typeof measure === "function") { try { measure(bar, 0); } catch (eMs) { } }
+        /* v825：拆分态的换行由行的 flex-wrap 自己发生、测量拍整段跳过——行外容器的下限高度在这一拍对账
+         * （行上的 ResizeObserver 在换行当帧已先同步过；没有它的环境靠这一拍）。折叠对账可能改了行数，所以放在回调之后 */
+        zuPillPosBandSync(mem);
       }
       return true;
     }
@@ -414,6 +469,7 @@ function zuPillPosMount(bar, mem, row, now, measure) {
   mem.okAt = now; mem.graceUntil = 0;
   zuPillPosWrapOpen(mem, row);
   zuPillPosMoArm(bar, mem, row);
+  zuPillPosBandArm(mem);
   zuPillPosMeasure(bar, mem, now, measure);
   mem.measuredAt = now;
   return bar.parentElement === mem.slot;
@@ -429,6 +485,7 @@ function zuPillPosRehome(bar, mem, row, now) {
     mem.measuredAt = 0;          /* 下一帧立刻量一次：新行的宽度与首行内容都可能变了 */
     zuPillPosWrapOpen(mem, row);
     zuPillPosMoArm(bar, mem, row);
+    zuPillPosBandArm(mem);       /* v825：新行（连同它的新容器）重新观察；旧容器的下限在首次同步时还原 */
     return true;
   } catch (e) { return false; }
 }
@@ -464,9 +521,9 @@ function zuPillPosMoDisarm(mem) {
 /* 实例销毁/切档清理（12 分片 dispose 与 applyBarTheme 调）：幂等。 */
 function zuPillPosTeardown(bar) {
   var mem = zuPillPosMem.get(bar);
-  if (mem) { zuPillPosMoDisarm(mem); mem.graceUntil = 0; mem.okAt = 0; }
+  if (mem) { zuPillPosMoDisarm(mem); zuPillPosBandDisarm(mem); mem.graceUntil = 0; mem.okAt = 0; }
   if (mem && mem.slot) zuPillPosDetach(bar);
-  else if (mem) zuPillPosWrapRestore(mem);
+  else if (mem) { zuPillPosWrapRestore(mem); zuPillPosBandRestore(mem); }
   try { if (bar.style.visibility === "hidden") bar.style.visibility = ""; } catch (eV) { }   /* 宽限期的持住隐藏不带出上方形态 */
   zuPillPosMem.delete(bar);
 }

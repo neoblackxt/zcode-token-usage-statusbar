@@ -4,7 +4,9 @@
  * 覆盖：缺省下方不动；显式 above 以文档流内（内联 static 盖掉样式表 fixed）挂进胶囊行末位并打开行换行；
  * 槽宽高水位（条变宽才放大、变窄不动、持续变窄才落回）；单行 / 两行带回差；浏览器自动换行的识别；
  * React 挤走补挂；行缺失 / 被隐藏退回并把条救回 body；宿主空行可用；挂载失败迟滞；换 composer 重挂；
- * 摘槽还原宿主行的换行设置；#517 整幅裁剪护栏；读取只认显式 "above"；各分片挂接点的源码契约锁。 */
+ * 摘槽还原宿主行的换行设置；#517 整幅裁剪护栏；读取只认显式 "above"；各分片挂接点的源码契约锁；
+ * v825 状态行外容器的下限高度（宿主 4.2.3 起定高并纵向裁剪）：挂载期间按行的内容高度写内联 min-height，
+ * 两行态 / 拆分态对账拍 / 行上的 ResizeObserver 三处同步，摘槽还原，别人的内联值不动。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -805,6 +807,108 @@ test('core: switching back to below detaches and restores the row', () => {
   assert.equal(bar.parentElement === s.document.body, true);
   assert.equal(h.row.style.getPropertyValue('flex-wrap'), '');
   assert.equal(h.row.children.length, 3);
+});
+
+/* ---------- v825：状态行外容器的下限高度（宿主 4.2.3 起把容器写成定高——有原生胶囊 48px、没有 0px——并纵向裁剪） ----------
+ * 行的内容比容器高时，多出来的那一行落在容器之外，被排在后面的输入卡盖住（真机：两行态只露出顶上 8px）。 */
+const bandMin = h => h.wrap.style.getPropertyValue('min-height');
+test('core v825 band: the band gets an inline min-height equal to the row content while mounted — 48 on one line, 88 on two — and it is restored on detach', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  h.row._height = 48;   /* 单行：药丸 32 + 行的下内边距 16（宿主给的是 48；没有原生胶囊时是 0，药丸被裁剩 8px） */
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  assert.equal(bandMin(h), '48px', 'mounted: the band is lifted to the row content in the mount beat itself');
+  h.row._height = 88;   /* 两行态：32 + 8 + 32 + 16 */
+  h.row._clientWidth = 900;   /* 余量 900 − 382 − 24 = 494 < 680：紧凑后也放不下 → 两行 */
+  tick(s, bar, h, 1500);
+  assert.equal(slotOf(bar).classList.contains('zu-pillpos-wrap'), true, 'sanity: two-line form');
+  assert.equal(bandMin(h), '88px', 'two lines: the band follows the row content on the same beat as the fold');
+  h.row._clientWidth = 1128; h.row._height = 48;   /* 余量 722 ≥ 680 + 40：展回常规单行 */
+  tick(s, bar, h, 2500);
+  assert.equal(slotOf(bar).classList.contains('zu-pillpos-wrap'), false, 'sanity: back to one line');
+  assert.equal(bandMin(h), '48px', 'one line again: the band follows back down to the row content');
+  assert.equal(tick(s, bar, h, 3000, false), false);
+  assert.equal(bandMin(h), '', 'detach restores the band: the host rule takes over again');
+  assert.equal(tick(s, bar, h, 4000), true);
+  assert.equal(bandMin(h), '48px', 're-mount writes it again');
+  s.zuPillPosTeardown(bar);
+  assert.equal(bandMin(h), '', 'teardown restores the band too');
+});
+test('core v825 band: split mode skips the measure beat, so each reconciliation beat syncs the band itself', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  h.row._height = 48;
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  assert.equal(bandMin(h), '48px');
+  /* 拆分态：胶囊壳随行宽自己换行、不经测量拍——行的内容高度变了，由对账拍同步容器 */
+  s.zuPillSplitIsApplied = () => true;
+  h.row._height = 88;
+  assert.equal(tick(s, bar, h, 1100), true);
+  assert.equal(bandMin(h), '48px', 'between beats nothing is written (steady frames do pointer reads only)');
+  assert.equal(tick(s, bar, h, 1600), true);
+  assert.equal(bandMin(h), '88px', 'the beat synced the band');
+  assert.equal(h.measures.length, 2, 'the fold measure callback still fires once per beat');
+});
+test('core v825 band: a ResizeObserver on the row syncs the band the moment the row content changes, and is disarmed on detach', () => {
+  const s = loadCore();
+  const armed = [];
+  s.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = 0; armed.push(this); }
+    observe(el) { this.observed.push(el); }
+    disconnect() { this.disconnected++; }
+  };
+  const h = makeHost(s);
+  h.row._height = 48;
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  assert.equal(armed.length, 1, 'one observer armed at mount');
+  assert.deepEqual(armed[0].observed, [h.row], 'it observes the row');
+  h.row._height = 88;   /* 拆分态的胶囊壳换行：行内容变高，观察器在同一帧回调，不等测量拍 */
+  armed[0].cb();
+  assert.equal(bandMin(h), '88px', 'synced from the observer callback');
+  /* 摘槽后观察器已断：残留的回调不再动容器 */
+  assert.equal(tick(s, bar, h, 2000, false), false);
+  assert.equal(armed[0].disconnected >= 1, true, 'observer disconnected on detach');
+  assert.equal(bandMin(h), '');
+  const before = bandMin(h);
+  h.row._height = 88;
+  armed[0].cb();
+  assert.equal(bandMin(h), before, 'a late callback after detach writes nothing');
+});
+test('core v825 band: a row rebuilt inside a new band — the old band is restored, the new one follows the new row', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  h.row._height = 48;
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  assert.equal(bandMin(h), '48px');
+  const oldWrap = h.wrap;
+  /* 宿主换代把行连同容器一起重建：旧行先摘掉，新容器（带着新行）稍后到位——走宽限期后的重新挂载 */
+  h.wrap.removeChild(h.row);
+  assert.equal(tick(s, bar, h, 2000), true);
+  assert.equal(bandMin({ wrap: oldWrap }), '', 'the old band (still in the document) is restored when the slot is detached');
+  const wrap2 = makeEl('DIV', { className: '@container' });
+  const row2 = newRowWithCaps();
+  row2._height = 88;
+  wrap2.appendChild(row2);
+  h.scope.insertBefore(wrap2, h.card);
+  h.row = row2; h.caps = row2.children.slice(); h.wrap = wrap2;
+  assert.equal(tick(s, bar, h, 2600), true, 're-mounted into the new row');
+  assert.equal(slotOf(bar).parentElement, row2);
+  assert.equal(bandMin(h), '88px', 'the new band follows the new row content');
+});
+test('core v825 band: a min-height someone else wrote on the band is not mistaken for ours on detach', () => {
+  const s = loadCore();
+  const h = makeHost(s);
+  h.row._height = 48;
+  const bar = makeBar(s);
+  tick(s, bar, h, 1000);
+  assert.equal(bandMin(h), '48px');
+  h.wrap.style.setProperty('min-height', '120px');   /* 宿主或别的代码后来改了内联值 */
+  assert.equal(tick(s, bar, h, 2000, false), false);
+  assert.equal(bandMin(h), '120px', 'no longer ours: left alone');
 });
 
 /* ---------- #517 时间线裁剪护栏（10 分片的裁剪函数原样切片求值） ---------- */

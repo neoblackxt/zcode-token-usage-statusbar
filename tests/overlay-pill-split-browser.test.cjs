@@ -6,7 +6,8 @@
  * - 偏好经夹具 reset 的 ls 注入（zusage3.pillPos=above + zusage3.pillSplit）；
  * - 排序卡交互走公开路径：⚙ 面板里的合成拖拽（dragstart/dragover/drop + DataTransfer）与按钮点击。
  * 断言核心：胶囊壳成为原生行的 flex 子项（display:contents 链）、CSS order 括号排布、document 序不变、
- * 剪刀拖入即切边界、✕ 并回、↑↓ 序列交换（含 native/gear 行）、数据泵重建齿轮幸存、退下方整链还原。 */
+ * 剪刀拖入即切边界、✕ 并回、↑↓ 序列交换（含 native/gear 行）、数据泵重建齿轮幸存、退下方整链还原；
+ * v825（ZCode 4.2.3 的定高行外容器）：胶囊壳换到第二行时容器跟着长、第二行与 ⚙ 不被输入卡盖住，退下方还原。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -24,7 +25,9 @@ function buildHost(paneId, cardId, left, width) {
   if (!document.getElementById('ps-host-style')) {
     const st = document.createElement('style');
     st.id = 'ps-host-style';
-    st.textContent = '.ps-row{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:center;gap:8px;padding-bottom:16px}'
+    st.textContent = '.ps-band{container-type:inline-size;min-width:0;max-width:100%;padding:0 12px;height:0;overflow-y:clip;overflow-clip-margin:8px;transition:height 220ms ease-out}'
+      + '.ps-band:has([data-status-capsule]:not([inert])){height:48px}'   /* ZCode 4.2.3：宿主把行外容器写成定高并纵向裁剪 */
+      + '.ps-row{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:center;gap:8px;padding-bottom:16px}'
       + '.ps-row:empty{display:none}'
       + '.ps-cap{box-sizing:border-box;flex:0 0 auto;height:32px;max-width:256px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:9999px;'
       + 'border:1px solid rgba(13,13,13,.12);background:#fff;font:13px/1 system-ui,sans-serif;white-space:nowrap;color:#333}';
@@ -39,7 +42,7 @@ function buildHost(paneId, cardId, left, width) {
   region.className = 'chat-composer-region';
   region.style.cssText = 'position:sticky;left:0;right:0;bottom:0;padding-bottom:48px';
   const box = document.createElement('div');
-  box.style.cssText = 'container-type:inline-size;min-width:0;max-width:100%;padding:0 12px';
+  box.className = 'ps-band';
   const row = document.createElement('div');
   row.id = 'ps-row-' + paneId;
   row.className = 'ps-row';
@@ -70,13 +73,18 @@ function probeSplit(slotIndex) {
   const disp = e => getComputedStyle(e).display;
   const r2 = x => Math.round(x * 100) / 100;
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: r2(r.left), t: r2(r.top), r: r2(r.right), b: r2(r.bottom), w: r2(r.width), h: r2(r.height) }; };
+  const slot = bar.parentElement && bar.parentElement.classList.contains('zu-pillpos-slot') ? bar.parentElement : null;
+  const gear = bar.querySelector('.zu-gear');
+  const band = row.parentElement;
+  const card = document.querySelector('#pane-a .card');
+  /* 命中测试：盒子中心点的最上层是否落在这个盒子自己身上（被输入卡盖住 / 被容器裁掉时为 false） */
+  const selfHit = el => { if (!el) return null; const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!top && el.contains(top); };
   const wraps = [...document.querySelectorAll('.zu-pillpos-grp')].map(w => ({
     order: w.style.order,
     keys: [...w.querySelectorAll(':scope .it')].map(c => c.dataset.zuKey || 'system'),
     rect: R(w),
+    hit: selfHit(w),
   }));
-  const slot = bar.parentElement && bar.parentElement.classList.contains('zu-pillpos-slot') ? bar.parentElement : null;
-  const gear = bar.querySelector('.zu-gear');
   return {
     mounted: !!slot && bar.parentElement === slot,
     slotDisplay: slot ? disp(slot) : null,
@@ -85,6 +93,8 @@ function probeSplit(slotIndex) {
     wraps: wraps,
     caps: [...row.querySelectorAll('[data-status-capsule]')].map(R),
     row: R(row),
+    band: R(band), bandMin: band.style.getPropertyValue('min-height'), card: R(card),   /* v825：行外容器与输入卡 */
+    gearHit: selfHit(gear),
     docOrderKeys: main ? [...main.querySelectorAll('.it')].map(c => c.dataset.zuKey || 'system') : [],
     cutSeps: main ? main.querySelectorAll('[data-zu-grp-cut]').length : 0,
     gearIn: gear && gear.parentElement === bar ? 'bar' : (gear ? 'wrap' : 'gone'),
@@ -176,6 +186,11 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
   assert.ok(g.wraps[0].rect.r + 7 <= firstCap.l, 'left capsule sits before the native capsules');
   assert.ok(g.wraps[1].rect.l >= lastCap.r + 7, 'right capsule sits after the native capsules');
   for (const w of g.wraps) assert.ok(Math.abs(w.rect.h - firstCap.h) <= 2, 'shell height matches the native capsule');
+  /* v825（ZCode 4.2.3）：行外容器是定高 48px 并纵向裁剪的；挂入期间容器带内联 min-height、不矮于行的内容，胶囊与 ⚙ 不被输入卡盖住 */
+  assert.equal(g.bandMin, '48px', 'the band carries an inline min-height equal to the one-line row content');
+  assert.ok(g.band.h >= g.row.h - 0.5 && Math.abs(g.band.h - 48) <= 0.5, 'the band is one line tall: ' + JSON.stringify([g.band, g.row]));
+  for (const w of g.wraps) assert.equal(w.hit, true, 'a capsule is hit-testable on its line: ' + JSON.stringify(w.rect));
+  assert.equal(g.gearHit, true, 'the gear is hit-testable');
 
   await t.test('gear delegation is registered once: running frames do not keep adding listeners to the bar', async () => {
     /* 药丸形态逐帧都是整帧；委托若在整帧尾段逐帧登记，条上的监听器每秒新增 360 个（悬停卡顿、内存无界增长）。 */
@@ -400,6 +415,7 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
     assert.equal(gb.cutSeps, 0, 'no cut markers left behind');
     assert.equal(gb.gearIn, 'bar', 'gear back as a bar child');
     assert.equal(gb.gearOrder, '', 'gear inline order removed in the below form');
+    assert.equal(gb.bandMin, '', 'v825: the band min-height is removed in the below form (the host rule rules)');
     await withSettings(b, 0, () => b.evaluate(`(() => {
       const radio = document.querySelector('.zu-settings .zu-pillpos-choice[value="above"]');
       if (!radio) throw new Error('above radio missing');
@@ -408,6 +424,53 @@ test('pill split: the order card is the unified layout editor (isolated fixture)
     await b.waitFor(`document.querySelectorAll('.zu-pillpos-grp').length === 2`, 'split did not re-engage on returning above');
     const ga = await geo();
     assert.deepEqual(ga.wraps.map(w => w.order), ['-1', '1'], 'same bracket layout after the round trip');
+    assert.equal(ga.bandMin, '48px', 'v825: the band min-height is written again on re-attaching above');
+  });
+
+  await t.test('v825: a capsule shell that wraps onto a second line stays visible — the fixed-height host band grows with the row (ZCode 4.2.3)', async () => {
+    /* ZCode 4.2.3：行外容器定高 48px 并纵向裁剪；拆分态的换行由行的 flex-wrap 自己发生、不经测量拍——容器不跟着长，
+     * 第二行的胶囊壳与 ⚙ 就落在输入卡底下（真机：只露出顶上 8px）。真机数字：容器 48 → 88，输入区向上长 40，输入卡不动。 */
+    const MORE = `document.querySelector('.zusage-root[data-zusage-slot="0"] .zu-more')`;
+    const wrapped = `[...document.querySelectorAll('.zu-pillpos-grp')].length === 2 && document.querySelectorAll('.zu-pillpos-grp')[1].getBoundingClientRect().top >= document.querySelectorAll('.zu-pillpos-grp')[0].getBoundingClientRect().bottom`;
+    try {
+      await b.evaluate(`(() => {
+        const shells = [...document.querySelectorAll('.zu-pillpos-grp')];
+        const row = document.querySelector('[data-testid="composer-status-row"]');
+        const natives = [...row.querySelectorAll('[data-status-capsule]')].map(c => c.getBoundingClientRect());
+        const capSpan = natives.length ? Math.max(...natives.map(c => c.right)) - Math.min(...natives.map(c => c.left)) : 0;
+        const firstLine = shells[0].getBoundingClientRect().width + 8 + capSpan;   /* 首行：左壳 + 间距 + 原生胶囊 */
+        const right = shells[1].getBoundingClientRect().width;
+        /* 行宽放到「右壳独占一行放得下、但挤不进首行」：右壳换到第二行，且不触发行级折叠 */
+        const target = Math.round(Math.max(firstLine, right) + 60);
+        const pane = document.getElementById('pane-a');
+        pane.style.width = Math.round(pane.getBoundingClientRect().width + target - row.getBoundingClientRect().width) + 'px';
+        return { firstLine, right, target };
+      })()`);
+      await b.waitFor(wrapped, 'the right capsule did not wrap onto the second line');
+      await b.evaluate(raf2);
+      const p = await geo();
+      assert.equal(p.wraps.length, 2, 'still two capsules');
+      assert.ok(p.wraps[1].rect.t >= p.wraps[0].rect.b, 'the right capsule is on the second line: ' + JSON.stringify(p.wraps.map(w => w.rect)));
+      assert.notEqual(await b.evaluate(MORE + `.dataset.zuVisible`), '1', 'nothing folded: the row-level fold is not what keeps it visible');
+      assert.ok(Math.abs(p.row.h - 88) <= 1, 'the row is two lines tall (32 + 8 + 32 + 16): ' + JSON.stringify(p.row));
+      assert.equal(p.bandMin, Math.round(p.row.h) + 'px', 'the band carries an inline min-height equal to the row content: ' + p.bandMin);
+      assert.ok(p.band.h >= p.row.h - 0.5, 'the band is at least as tall as the row: ' + JSON.stringify([p.band, p.row]));
+      assert.ok(p.row.b <= p.card.t + 0.5, 'the row does not run under the composer card: ' + JSON.stringify([p.row, p.card]));
+      for (const w of p.wraps) assert.equal(w.hit, true, 'a capsule on either line is hit-testable, not covered: ' + JSON.stringify(w.rect));
+      assert.equal(p.gearHit, true, 'the gear is hit-testable too');
+      /* 放宽回去：右壳回到首行，容器跟着落回一行的高度 */
+      await b.evaluate(`document.getElementById('pane-a').style.width = '1500px'`);
+      await b.waitFor(`!(${wrapped})`, 'the right capsule did not return to the first line');
+      await b.evaluate(raf2);
+      const q = await geo();
+      assert.ok(Math.abs(q.row.h - 48) <= 1, 'the row is one line tall again: ' + JSON.stringify(q.row));
+      assert.equal(q.bandMin, '48px', 'the band min-height follows back down: ' + q.bandMin);
+      assert.ok(Math.abs(q.band.h - 48) <= 0.5, 'the band is one line tall: ' + JSON.stringify(q.band));
+      for (const w of q.wraps) assert.equal(w.hit, true, 'capsules still hit-testable after unfolding');
+    } finally {
+      await b.evaluate(`document.getElementById('pane-a').style.width = '1500px'`);   /* 不论成败都把 pane 放回去：后面的子测试按 1500 宽断言 */
+      await b.waitFor(`[...document.querySelectorAll('.zu-pillpos-grp')].length === 2`, 'pane restored: split shells back');
+    }
   });
 
   await t.test('data-pump rebuild with an independent gear capsule: the gear shell survives (real-device regression)', async () => {

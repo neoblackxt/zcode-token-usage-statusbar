@@ -1,12 +1,14 @@
 /* clean 分叉：药丸位置＝输入框上方（specs/pill-position.md）的真浏览器行为测试。
- * 夹具按 ZCode 4.2.0 真机结构重建输入区：pane-shell › [data-testid="v4-timeline"]（滚动容器）›
- * [data-testid="v4-composer"]（sticky 停靠）› 容器（container-type）› [data-testid="composer-status-row"]
- * （flex / items-center / justify-center / gap-2 / pb-4 / empty:hidden），输入卡是状态行容器的兄弟；
- * 原生胶囊 108 / 176 / 98（真机实测）。全部走公开路径：真实 overlay.js + ⚙ 面板里的单选项。
+ * 夹具按真机结构重建输入区（ZCode 4.2.0 量测，4.2.3 补上行外容器）：pane-shell › [data-testid="v4-timeline"]（滚动容器）›
+ * [data-testid="v4-composer"]（sticky 停靠）› 容器（.pp-band：container-type、定高——有原生胶囊 48px、没有 0px——并 overflow-y:clip，
+ * 裁剪边距 8px）› [data-testid="composer-status-row"]（flex / items-center / justify-center / gap-2 / pb-4 / empty:hidden），
+ * 输入卡是状态行容器的兄弟；原生胶囊 108 / 176 / 98（真机实测）。全部走公开路径：真实 overlay.js + ⚙ 面板里的单选项。
  *
  * 真机第一轮实测暴露的四个缺陷各有一条行为级断言守住：
  * ① 条保持 fixed（样式表基础规则）→ 槽高塌成 0、条盖住原生胶囊；② 原生胶囊居中，条挂在行末把胶囊整体推偏；
- * ③ 固定 300px 的槽裁掉 665~697px 的条；④ 时间线被写成整幅裁剪，对话与输入框一起消失。 */
+ * ③ 固定 300px 的槽裁掉 665~697px 的条；④ 时间线被写成整幅裁剪，对话与输入框一起消失。
+ * ⑤（v825，ZCode 4.2.3）行外容器是定高并纵向裁剪的：折到第二行的条、没有原生胶囊时独占一行的条落在容器之外，
+ *    被输入卡盖住——assertSingleLine / assertTwoLines 里的 assertBandCovers 守住。 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -26,7 +28,9 @@ function buildHost(paneId, cardId, left, width) {
   if (!document.getElementById('pp-host-style')) {
     const st = document.createElement('style');
     st.id = 'pp-host-style';
-    st.textContent = '.pp-row{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:center;gap:8px;padding-bottom:16px}'
+    st.textContent = '.pp-band{container-type:inline-size;min-width:0;max-width:100%;padding:0 12px;height:0;overflow-y:clip;overflow-clip-margin:8px;transition:height 220ms ease-out}'
+      + '.pp-band:has([data-status-capsule]:not([inert])){height:48px}'   /* ZCode 4.2.3：宿主把行外容器写成定高并纵向裁剪 */
+      + '.pp-row{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:center;gap:8px;padding-bottom:16px}'
       + '.pp-row:empty{display:none}'
       + '.pp-cap{box-sizing:border-box;flex:0 0 auto;height:32px;max-width:256px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:9999px;'
       + 'border:1px solid rgba(13,13,13,.12);background:#fff;font:13px/1 system-ui,sans-serif;white-space:nowrap;color:#333}';
@@ -41,7 +45,7 @@ function buildHost(paneId, cardId, left, width) {
   region.className = 'chat-composer-region';
   region.style.cssText = 'position:sticky;left:0;right:0;bottom:0;padding-bottom:48px';   // 原生底部留白：下方形态的条浮在这里
   const box = document.createElement('div');
-  box.style.cssText = 'container-type:inline-size;min-width:0;max-width:100%;padding:0 12px';
+  box.className = 'pp-band';
   const row = document.createElement('div');
   row.id = 'pp-row-' + paneId;
   row.className = 'pp-row';
@@ -73,6 +77,9 @@ function probeHost(paneId, slotIndex) {
   const R = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: r2(r.left), t: r2(r.top), r: r2(r.right), b: r2(r.bottom), w: r2(r.width), h: r2(r.height) }; };
   const slot = bar.parentElement && bar.parentElement.classList.contains('zu-pillpos-slot') ? bar.parentElement : null;
   const card = pane.querySelector('.card');
+  const cardBox = card.closest('.highspeed-composer-surface') || card;   /* 输入卡（pane-b 的卡包在高速输入面里）：状态行容器的兄弟 */
+  const barR = bar.getBoundingClientRect();
+  const hit = document.elementFromPoint(barR.left + barR.width / 2, barR.top + barR.height / 2);
   return {
     mounted: !!slot, inBody: bar.parentElement === document.body,
     position: getComputedStyle(bar).position, display: getComputedStyle(bar).display,
@@ -81,6 +88,8 @@ function probeHost(paneId, slotIndex) {
     owner: slot ? slot.getAttribute('data-zusage-slot-owner') : null,
     rowWrap: row.style.getPropertyValue('flex-wrap'),
     row: R(row), bar: R(bar), slot: R(slot), caps: [...row.querySelectorAll('[data-status-capsule]')].map(R),
+    band: R(row.parentElement), bandMin: row.parentElement.style.getPropertyValue('min-height'), card: R(cardBox),
+    hitBar: !!hit && bar.contains(hit),   /* 条中心点的最上层是不是条自己（被输入卡盖住 / 被容器裁掉时为 false） */
     slotsInDoc: document.querySelectorAll('.zu-pillpos-slot').length,
     cardPad: card.style.marginBottom, cardPadAttr: card.hasAttribute('data-zu-card-pad'),
     clip: pane.querySelector('[data-testid="v4-timeline"]').style.clipPath,
@@ -110,6 +119,15 @@ const center = r => (r.l + r.r) / 2;
 const midY = r => (r.t + r.b) / 2;
 const boxInside = (inner, outer, tol) => inner.l >= outer.l - tol && inner.r <= outer.r + tol && inner.t >= outer.t - tol && inner.b <= outer.b + tol;
 
+/* v825（ZCode 4.2.3）：行外容器是宿主写死的定高（有原生胶囊 48px、没有 0px）并 overflow-y:clip，输入卡是它的下一个兄弟、
+ * 背景不透明。挂入期间容器必须至少和行的内容一样高（内联 min-height），行才不会伸到输入卡底下、条才不会被盖住：
+ * 两行态的第二行、没有原生胶囊时独占一行的条都靠这一条。 */
+function assertBandCovers(g, note) {
+  assert.ok(g.band.h >= g.row.h - 0.5, note + ': the band is at least as tall as the row content: ' + JSON.stringify({ band: g.band, row: g.row, bandMin: g.bandMin }));
+  assert.ok(g.row.b <= g.card.t + 0.5, note + ': the row does not run under the composer card: ' + JSON.stringify({ row: g.row, card: g.card }));
+  assert.equal(g.hitBar, true, note + ': the pill centre is hit-testable — not covered by the card, not clipped by the band');
+}
+
 /* 单行态：条在行末槽内、文档流内、不裁不溢出、不压原生胶囊；行换行开着；时间线不裁；输入卡无让位带。
  * 没有原生胶囊时（宿主 empty:hidden 行）跳过与胶囊相对位置的判定。 */
 function assertSingleLine(g, note) {
@@ -130,6 +148,7 @@ function assertSingleLine(g, note) {
   assert.equal(g.clip, '', note + ': timeline is not clipped in the above form');
   assert.equal(g.cardPad, '', note + ': no pad band below the composer card');
   assert.equal(g.cardPadAttr, false, note + ': no pad band attribute');
+  assertBandCovers(g, note);
 }
 /* 两行态：胶囊一行（恢复宿主自己的居中）、药丸独占下一行且整行居中、条不被钳窄。
  * 首行还带着别的宿主子项时（它们和胶囊一起作为一行整体居中）跳过「胶囊单独居中」的判定。 */
@@ -146,6 +165,7 @@ function assertTwoLines(g, note, opts) {
     assert.ok(Math.abs(center({ l: g.caps[0].l, r: last.r }) - center(g.row)) <= 1, note + ': native capsules are centred again on their own line');
   }
   assert.equal(g.clip, '', note + ': timeline is not clipped');
+  assertBandCovers(g, note);
 }
 
 test('pill position: above form rides in the native status capsule row (isolated fixture)', { skip: skipReason, timeout: 240000 }, async t => {
@@ -196,6 +216,7 @@ test('pill position: above form rides in the native status capsule row (isolated
   assert.equal(below.mounted, false);
   assert.equal(below.slotsInDoc, 0, 'no slot anywhere in the below form');
   assert.equal(below.rowWrap, '', 'host row untouched in the below form');
+  assert.equal(below.bandMin, '', 'the band carries no inline min-height in the below form (the host rule rules)');
   assert.equal(below.pillPos, 'below', 'the stored value is the explicit "below"');
   assert.deepEqual(below.caps.map(c => c.w), [108, 176, 98]);
   assert.ok(Math.abs(center({ l: below.caps[0].l, r: below.caps[2].r }) - center(below.row)) <= 1, 'host: native capsules are centred without the pill');
@@ -669,6 +690,8 @@ test('pill position: above form rides in the native status capsule row (isolated
     const d = await geo();
     assert.equal(d.slotsInDoc, 0, 'slot removed on theme switch');
     assert.equal(d.rowWrap, '', 'row restored on theme switch');
+    assert.equal(d.bandMin, '', 'band min-height removed on theme switch: the host rule rules again');
+    assert.ok(Math.abs(d.band.h - 48) <= 0.5, 'band back at the host height: ' + JSON.stringify(d.band));
     assert.ok(Math.abs(center({ l: d.caps[0].l, r: d.caps[2].r }) - center(d.row)) <= 1, 'native capsules centred again');
     await choose(b, 'pill', 0);
     await b.waitFor(mountedAbove, 'pill theme did not re-attach into the row');
