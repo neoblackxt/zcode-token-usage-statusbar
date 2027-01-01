@@ -186,11 +186,14 @@ async function setHealSecondJumpEnabled(enabled, wc, requestId) {
 }
 
 /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键；键白名单与
- * patch_units.py 的 UNIT_REGISTRY 手工同步，新增单元在此登记；安装器只认显式 true）。
- * 开关先落 config 再 spawn patch_install.py enhance-apply 同步 zcode.cjs 单元；子进程退出码
- * 非 0 或 spawn 失败时把 config 回滚到开关前的布尔态并回执 ok:false，保证 config、界面勾选与
- * 文件里的补丁三者一致。execFile 服务已由监督核登记 trackChild，这里再经 scope.track 登记
- * 整个 Promise：换代排水（quiesce -> scope.idle）等子进程走完，释放时随作用域收割。 */
+ * patch_units.py UNIT_REGISTRY、patch_units_asar.py ASAR_UNIT_REGISTRY 的 config_key 对应，
+ * 新增单元在此登记；安装器只认显式 true）。
+ * 开关先落 config 再 spawn patch_install.py enhance-apply --only <unitId>：zcode.cjs 单元即时
+ * 同步落盘；纯 asar 单元只读预检目标锚点与语法可达（归档改动在下次安装/更新时并入，imm-guide
+ * 界面半同样在下次安装时写入），预检失败退出码非 0。退出码非 0 或 spawn 失败时把 config 回滚到
+ * 开关前的布尔态并回执 ok:false，保证 config、界面勾选与已落盘补丁不脱节。execFile 服务已由
+ * 监督核登记 trackChild，这里再经 scope.track 登记整个 Promise：换代排水（quiesce -> scope.idle）
+ * 等子进程走完，释放时随作用域收割。 */
 const ENHANCE_PATCH_UNIT_KEYS = {
   "cron-title": "enhance_patch_cron_title",
   "watch-storm": "enhance_patch_watch_storm",
@@ -199,11 +202,12 @@ const ENHANCE_PATCH_UNIT_KEYS = {
   "imm-guide": "enhance_patch_imm_guide",
 };
 
-function runEnhanceApplyChild(python) {
+function runEnhanceApplyChild(python, unitId) {
   const exe = python && typeof python === "object" && python !== null ? python.exe : python;
   const pre = python && typeof python === "object" && python !== null && Array.isArray(python.pre) ? python.pre : [];
   const asar = path.join(process.resourcesPath || "", "app.asar");
   const args = [...pre, path.join(HERE, "patch_install.py"), "enhance-apply", "--asar", asar, "--runtime", HERE];
+  if (unitId) args.push("--only", unitId);
   return new Promise((resolve, reject) => {
     execFile(exe, args, { windowsHide: true, timeout: 25000, maxBuffer: 1024 * 1024 }, (error, _stdout, stderr) => {
       if (error) {
@@ -228,7 +232,7 @@ async function setEnhancePatchUnit(unitId, enabled, wc, requestId) {
     await updateConfig(HERE, { [key]: enabled }, pythonArgv());
     invalidateCfgCache();
     try {
-      const work = runEnhanceApplyChild(pythonArgv());
+      const work = runEnhanceApplyChild(pythonArgv(), unitId);
       scope.track(work);
       await work;
     } catch (applyError) {
@@ -244,7 +248,7 @@ async function setEnhancePatchUnit(unitId, enabled, wc, requestId) {
       return;
     }
     broadcastPluginState();
-    deliverPluginRequest(wc, requestId, { ok: true });
+    deliverPluginRequest(wc, requestId, unitId === "cron-title" ? { ok: true } : { ok: true, asarDeferred: true });
   } catch (e) {
     LOG(key, "toggle failed:", e.message);
     deliverPluginRequest(wc, requestId, { ok: false, error: e.message });

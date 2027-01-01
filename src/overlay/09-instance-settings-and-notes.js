@@ -442,10 +442,11 @@
       ];
       for (var epI = 0; epI < epUnitDefs.length; epI++) {
         var epBox = panel.querySelector("." + epUnitDefs[epI][0]);
-        if (epBox) { epBox.checked = state.enhancePatchUnits[epUnitDefs[epI][1]] === true; epBox.disabled = !state.enhancePatchUnitsSupported; }
+        if (epBox) { epBox.checked = !!(state.enhancePatchUnits && state.enhancePatchUnits[epUnitDefs[epI][1]] === true); epBox.disabled = !state.enhancePatchUnitsSupported; }
         var epSt = panel.querySelector("." + epUnitDefs[epI][0] + "-status");
+        var epNote = (state.epUnitNotes || {})[epUnitDefs[epI][1]];
         if (epSt) epSt.textContent = !state.enhancePatchUnitsSupported
-          ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
+          ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : (epNote || "");
       }
       var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
       if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
@@ -5802,7 +5803,18 @@
         showSettingsFeedback(false, true);
         pluginRequest("host-patch-toggle", { unit: epHit, enabled: requestedEpu }, function (result) {
           if (inactive()) return;
-          if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
+          if (!state.epUnitNotes) state.epUnitNotes = {};
+          if (result && result.ok === true) {
+            state.epUnitNotes[epKey] = result.asarDeferred === true
+              ? (epHit === "imm-guide"
+                ? L("运行时半已应用；界面半将在下次插件安装 / 更新并完全重启 ZCode 后生效", "Runtime half applied; UI-archive half takes effect after next plugin install/update and a full ZCode restart")
+                : L("开关已保存并通过预检；界面归档改动在下次插件安装 / 更新并重启 ZCode 后生效", "Switch saved and pre-checked; archive change applies on next plugin install/update and restart"))
+              : "";
+            showSettingsFeedback(false, false);
+            syncUpdate();
+            return;
+          }
+          state.epUnitNotes[epKey] = L("预检未通过：补丁锚点或语法在当前版本不满足，开关已还原", "Pre-check failed: patch anchors or syntax unsupported on this build; switch reverted");
           state.enhancePatchUnits[epKey] = previousEpu;
           syncUpdate();
           showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));

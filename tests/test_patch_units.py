@@ -342,14 +342,18 @@ class ManifestAndWiringGuards(unittest.TestCase):
         ds = (ROOT / "domain-settings.cjs").read_text(encoding="utf-8")
         pairs = re.findall(r'"([a-z-]+)"\s*:\s*"(enhance_patch_[a-z_]+)"', ds)
         registry = {u["id"]: u["config_key"] for u in patch_units.UNIT_REGISTRY}
-        try:
-            import patch_units_asar
-            registry.update({item.key: item.config_key for item in patch_units_asar.ASAR_UNIT_REGISTRY})
-        except ImportError:
-            pass   # 旧运行目录副本可能没有 asar 单元模块：退回运行时单表对照
+        import patch_units_asar
+        self.assertTrue((ROOT / "plugins/zcode-token-usage-statusbar/patch_units_asar.py").is_file(),
+                        "patch_units_asar.py 插件副本必须随根文件一起入库")
+        import release_unpack as _ru
+        self.assertIn("plugins/zcode-token-usage-statusbar/patch_units_asar.py", _ru.ALLOWED_FILES)
+        asar_cfg_keys = {item.config_key for item in patch_units_asar.ASAR_UNIT_REGISTRY}
+        all_cfg_keys = {u["config_key"] for u in patch_units.UNIT_REGISTRY} | asar_cfg_keys
         # 对照口径：config 键集合一致（imm-guide 一开关联动两半——域键 id 与注册表 id 不同层，按键集合对照）
-        self.assertEqual({ck for ck in dict(pairs).values()}, set(registry.values()),
+        self.assertEqual(set(dict(pairs).values()), all_cfg_keys,
                          "主进程域白名单的 config 键集合与两张单元注册表（运行时+asar）的并集必须一致")
+        self.assertEqual(dict(pairs).get("cron-title"), "enhance_patch_cron_title")
+        self.assertEqual(len(dict(pairs)), len(set(dict(pairs).values())), "域白名单 unit id 与 config 键均不得重复映射")
         inj = (ROOT / "inject-main.cjs").read_text(encoding="utf-8")
         m = re.search(r'\{ id: "settings", files: \["domain-settings\.cjs"\], services: \[([^\]]+)\]', inj)
         self.assertIsNotNone(m, "MAIN_DOMAINS settings 组声明锚点")
@@ -532,3 +536,228 @@ class InstallStagingAndLockOrderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImmGuideRuntimeOwnershipAndUndoTests(unittest.TestCase):
+    """imm-guide 运行时半：抽取完整性、归属标记隔离外部工具、逆变换精确边界、界面半联动门。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        (self.base / "glm").mkdir()
+        self.asar = self.base / "app.asar"
+        self.asar.write_bytes(b"not-a-real-asar")
+        self.zfile = self.base / "glm" / "zcode.cjs"
+        self.rt = self.base / "rt"
+        self.rt.mkdir()
+
+    @staticmethod
+    def pristine():
+        return (
+            b'function turnSteer(k){return (this.list.push(1),this.pendingInputs.push(k),0);}\n'
+            b'async function loop(stream){try{'
+            b'for await(let ev of stream)switch(ev.type){case"start":console.log(ev);break;'
+            b'case"finish":{await finText(),q=X.finishReason,u=X.usage,p=X.providerMetadata,s=X.signedReasoningReset===!0,'
+            b'await flush(),await enq({assistantMessageId:o.assistantMessageId,delta:"",done:!0,kind:"finish"})}}}'
+            b'catch(e){f({...tr(o.traceContext),event:"model.runtime.stream.provider_tool_settle_failed"})}}\n'
+            b'async function dfr(e){let t=typeof e=="string"?{input:e}:e,u=log("Deferred input queued",t);return t;}\n'
+        )
+
+    def test_ig_constants_and_balanced_span_complete(self):
+        self.assertEqual(patch_units.DEFERRED_LOG, b"Deferred input queued")
+        self.assertEqual(patch_units._balanced_span(b"{a:{b:1}}", 0), len(b"{a:{b:1}}") - 1)
+        self.assertEqual(patch_units._balanced_span(b"{unclosed", 0), -1)
+
+    def test_own_tagged_roundtrip_byte_identical_and_syntax_ok(self):
+        orig = self.pristine()
+        self.zfile.write_bytes(orig)
+        with mock.patch.object(patch_units, "_imm_guide_ui_half_ready", return_value=True):
+            r_on = patch_units.apply_runtime_units(
+                str(self.asar), flags={"enhance_patch_imm_guide": True}, runtime_dir=str(self.rt))
+            self.assertTrue(r_on["ok"], r_on)
+            data_on = self.zfile.read_bytes()
+            self.assertEqual(data_on.count(patch_units.IG_OWN_TAG), 3)
+            self.assertEqual(patch_units._imm_guide_rt_status(data_on), "applied")
+            st = patch_units.units_status(str(self.asar), flags={"enhance_patch_imm_guide": True},
+                                          runtime_dir=str(self.rt))
+            self.assertTrue(st["in_sync"])
+            # 重打幂等：仍字节一致不叠加
+            patch_units.apply_runtime_units(str(self.asar), flags={"enhance_patch_imm_guide": True},
+                                            runtime_dir=str(self.rt))
+            self.assertEqual(self.zfile.read_bytes(), data_on)
+        r_off = patch_units.apply_runtime_units(str(self.asar), flags={}, runtime_dir=str(self.rt))
+        self.assertTrue(r_off["ok"], r_off)
+        self.assertEqual(self.zfile.read_bytes(), orig)
+
+    def test_external_untagged_imm_guide_never_stripped(self):
+        ext, note = patch_units.imm_guide_patch(self.pristine())
+        self.assertIsNotNone(note)
+        self.assertNotIn(patch_units.IG_OWN_TAG, ext)
+        self.zfile.write_bytes(ext)
+        r = patch_units.apply_runtime_units(str(self.asar), flags={}, runtime_dir=str(self.rt))
+        self.assertTrue(r["ok"])
+        self.assertFalse(r["units"]["imm-guide-rt"]["applied_by_us"])
+        self.assertEqual(self.zfile.read_bytes(), ext, "默认关不得剥掉外部工具的 imm-guide 补丁")
+        rr = patch_units.restore_runtime_units(str(self.asar), runtime_dir=str(self.rt))
+        self.assertTrue(rr["ok"])
+        self.assertEqual(self.zfile.read_bytes(), ext, "卸载不得剥掉外部工具的 imm-guide 补丁")
+
+    def test_ui_half_anchor_failure_blocks_runtime_half_and_rolls_back_cli(self):
+        orig = self.pristine()
+        self.zfile.write_bytes(orig)
+        cfg = self.rt / "config.json"
+        cfg.write_text(json.dumps({"enhance_patch_imm_guide": True}), encoding="utf-8")
+        with mock.patch.object(patch_units, "_imm_guide_ui_half_ready", return_value=False):
+            r = patch_units.apply_runtime_units(str(self.asar), flags={"enhance_patch_imm_guide": True},
+                                                runtime_dir=str(self.rt))
+            self.assertFalse(r["ok"])
+            self.assertEqual(self.zfile.read_bytes(), orig, "界面半锚点失效时运行时半不得单独写入")
+            rc = patch_install.main(["enhance-apply", "--asar", str(self.asar), "--runtime", str(self.rt),
+                                     "--only", "imm-guide"])
+            self.assertFalse(rc)
+        # 顺带验证 units_status 在外部半截标记下不抛错、不改文件
+        partial = b"x;" + patch_units.MARKER_IG_ADMIT + b";y;"
+        self.zfile.write_bytes(partial)
+        st = patch_units.units_status(str(self.asar), flags={}, runtime_dir=str(self.rt))
+        self.assertEqual(st["units"]["imm-guide-rt"]["status"], "unknown")
+        self.assertEqual(self.zfile.read_bytes(), partial)
+
+
+class _FakeAsarUnitImpl:
+    key = "watch-storm"
+    marker = b"/*fake-marker*/"
+    end_marker = b"/*fake-end*/"
+    check_syntax = False
+    path = "out/host/index.js"
+
+    @staticmethod
+    def fingerprint(data):
+        return b"ANCHOR" in data
+
+    def applied(self, data):
+        return self.marker in data and self.end_marker in data
+
+    def forward(self, data):
+        if not self.fingerprint(data) or self.applied(data):
+            raise ValueError("cannot forward")
+        return data.replace(b"ANCHOR", b"ANCHOR/*fake-marker*/PATCHED/*fake-end*/", 1)
+
+    def backward(self, data):
+        return data.replace(b"/*fake-marker*/PATCHED/*fake-end*/", b"", 1)
+
+
+class AsarUnitsPlanAndWiringTests(unittest.TestCase):
+    """asar 单元计划表与接线：开关关闭写回剥离字节、外部预装补丁保留、修改表来自 patch_units_asar。"""
+
+    def setUp(self):
+        import patch_units_asar as pua
+        from tests.helpers.py_test_support import make_asar
+        self.pua = pua
+        self.make_asar = make_asar
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.asar = self.base / "app.asar"
+        self.record = self.base / "owned.json"
+        self.flags_key = "enhance_patch_watch_storm"
+        self.item = pua.AsarUnit(_FakeAsarUnitImpl(), self.flags_key)
+        self._patcher = mock.patch.object(pua, "ASAR_UNIT_REGISTRY", (self.item,))
+        self._patcher.start()
+        self.addCleanup(self._patcher.stop)
+
+    def _write_archive(self, content):
+        self.make_asar(self.asar, files={"out/host/index.js": content})
+
+    def test_enable_then_disable_writes_stripped_bytes_to_modify(self):
+        self._write_archive(b"HEAD ANCHOR TAIL")
+        p_on = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: True},
+                                        record_path=str(self.record))
+        self.assertTrue(p_on["report"]["watch-storm"]["ok"])
+        self.assertIn("out/host/index.js", p_on["entries"])
+        # 模拟重打包换包后落到归档里
+        self._write_archive(p_on["entries"]["out/host/index.js"])
+
+        p_off = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: False},
+                                         record_path=str(self.record))
+        self.assertIn("out/host/index.js", p_off["entries"],
+                      "关闭开关必须把剥离后的字节放进 modify 表（不得误比 stripped 而漏写）")
+        self.assertEqual(p_off["entries"]["out/host/index.js"], b"HEAD ANCHOR TAIL")
+        self.assertTrue(p_off["report"]["watch-storm"]["ok"])
+
+        # remove_only 同样必须产出剥离字节
+        p_off2 = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: False},
+                                          record_path=str(self.record))
+        self.assertIn("out/host/index.js", p_off2["entries"])
+        self._write_archive(p_off2["entries"]["out/host/index.js"])
+        self._write_archive(self.pua.asar_units_plan(
+            str(self.asar), flags={self.flags_key: True}, record_path=str(self.record))["entries"]["out/host/index.js"])
+        p_rm = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: True}, remove_only=True,
+                                        record_path=str(self.record))
+        self.assertEqual(p_rm["entries"].get("out/host/index.js"), b"HEAD ANCHOR TAIL")
+
+    def test_external_pre_applied_kept_on_disable_and_remove_only(self):
+        fake = _FakeAsarUnitImpl()
+        ext_bytes = fake.forward(b"HEAD ANCHOR TAIL")
+        self._write_archive(ext_bytes)
+        for remove_only in (False, True):
+            p = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: False},
+                                         remove_only=remove_only, record_path=str(self.record))
+            self.assertEqual(p["entries"], {}, "外部工具预先打好的补丁不得被本模块代剥")
+            self.assertTrue(p["report"]["watch-storm"]["ok"])
+            self.assertEqual(p["report"]["watch-storm"]["status"], "applied")
+            self.assertFalse(p["report"]["watch-storm"]["owned_by_us"])
+
+    def test_half_marker_reported_unknown_and_untouched(self):
+        self._write_archive(b"HEAD ANCHOR /*fake-marker*/ BROKEN TAIL")
+        p = self.pua.asar_units_plan(str(self.asar), flags={self.flags_key: True},
+                                     record_path=str(self.record))
+        self.assertEqual(p["entries"], {})
+        self.assertEqual(p["report"]["watch-storm"]["status"], "unknown")
+        self.assertFalse(p["report"]["watch-storm"]["ok"])
+
+    def test_enhance_asar_modifications_reads_patch_units_asar_and_filters_paths(self):
+        fake_entries = {"out/host/index.js": b"NEW", "missing.js": b"BAD", "out/main/index.js": b"ENTRY"}
+        fake_plan = {
+            "entries": fake_entries,
+            "report": {"watch-storm": {"enabled": True, "ok": True}},
+        }
+        fake_mod = mock.Mock()
+        fake_mod.asar_units_plan.return_value = fake_plan
+        with mock.patch.object(patch_install, "_enhance_asar_mod", return_value=fake_mod), \
+                mock.patch.object(patch_install, "ASAR", self.asar), \
+                mock.patch("builtins.open", mock.mock_open(read_data=b"")), \
+                mock.patch.object(patch_install, "read_header", return_value=({"files": {}}, 0)), \
+                mock.patch.object(patch_install, "iter_files", return_value=[
+                    ("/out/host/index.js", {"size": 3, "offset": 0}),
+                    ("/out/main/index.js", {"size": 5, "offset": 0}),
+                ]):
+            out = patch_install._enhance_asar_modifications()
+        self.assertEqual(out, {"/out/host/index.js": b"NEW"},
+                         "asar 修改表必须取自 patch_units_asar 且过滤不存在条目与主入口")
+        self.assertIsNotNone(fake_mod.asar_units_plan.call_args.kwargs.get("record_path"))
+
+    def test_enhance_apply_only_asar_prechecks_without_touching_zcode_cjs(self):
+        fake_mod = mock.Mock()
+        fake_mod.ASAR_UNIT_REGISTRY = (self.item,)
+        fake_mod.check_asar_unit_applicable.return_value = (False, "anchor drift")
+        with mock.patch.object(patch_install, "_enhance_asar_mod", return_value=fake_mod), \
+                mock.patch.object(patch_install, "_enhance_units_mod") as rt_mod_fn, \
+                mock.patch.object(patch_install, "_read_flags", create=True):
+            rt_mod = mock.Mock()
+            rt_mod._read_flags.return_value = {self.flags_key: True}
+            rt_mod_fn.return_value = rt_mod
+            rc = patch_install.main(["enhance-apply", "--asar", str(self.asar), "--runtime", str(self.base),
+                                     "--only", "watch-storm"])
+            self.assertFalse(rc)
+            rt_mod.apply_runtime_units.assert_not_called()
+        # 预检通过则退出 True
+        fake_mod.check_asar_unit_applicable.return_value = (True, "")
+        with mock.patch.object(patch_install, "_enhance_asar_mod", return_value=fake_mod):
+            rt_mod = mock.Mock()
+            rt_mod._read_flags.return_value = {}
+            with mock.patch.object(patch_install, "_enhance_units_mod", return_value=rt_mod):
+                rc2 = patch_install.main(["enhance-apply", "--asar", str(self.asar), "--runtime", str(self.base),
+                                          "--only", "watch-storm"])
+        self.assertTrue(rc2)
+        fake_mod.check_asar_unit_applicable.assert_called_with(patch_install.ASAR, "watch-storm", enabled=False)

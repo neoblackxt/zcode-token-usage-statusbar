@@ -12,9 +12,11 @@ HostWatchStorm（目录监视风暴）、PreviewWatch（预览面板自动刷新
   remove）并入原子替换；因此 asar 单元不支持 enhance-apply 即时应用，开关变更在下次
   插件安装 / 更新 / 修复安装时生效，生效需完全退出并重启 ZCode。
 - 界面半与运行时半的联动：imm-guide-ui（本模块）与 imm-guide-rt（patch_units，目标
-  zcode.cjs）共用 config 键 enhance_patch_imm_guide，开关联动；各自独立报告状态。
-- 外部工具（zcode-local-patches 的 asar_patch.py）打的同 key 补丁：标记与插入段逐字节
-  同源，applied 判定直接识别为已应用；两侧不可同时维护，归一后另一方退役。
+  zcode.cjs）共用 config 键 enhance_patch_imm_guide；运行时半仅在界面半已就位或锚点可用时启用，
+  任一半锚点失效则两半均不新写入。
+- 外部工具（zcode-local-patches 的 asar_patch.py）打的同 key 补丁：标记与插入段逐字节同源，
+  applied 判定直接识别为已应用。本模块只撤除自己写入的补丁（归属登记在运行目录
+  .zusage-asar-units-owned.json）；外部工具预先打好的同名补丁原样保留，开关关闭与卸载均不代剥。
 
 Python 3.8+ 标准库。
 """
@@ -200,34 +202,6 @@ _AC_PATCHED_USE = re.compile(rb'\.botGroupSource\?null:\(0,[$\w]+\.jsx\)\(' + re
                              + rb',\{references:[$\w]+,contentAlign:`end`\}\)')
 AC_ROW_TOKEN = b'"data-v4-user-input-attachment-pills":`true`'
 
-# 补丁 19 [quota-off]：不让「套餐额度剩余」提示条触发。两处改动都在界面主包里：
-#   ① 额度状态计算函数（决定「当前有没有额度告警、是哪一种」）前面插入一个过滤器 __zlpQuotaState；
-#   ② 会话面板里调用它的那一句，把调用整个包进过滤器：算出来的告警属于要压掉的那几种时，换成官方的「无告警」常量。
-#   于是提示条、它的曝光上报、「提示条可见就不画状态胶囊」的切换，全都走额度充足时的原路，胶囊照常显示。
-#   要压掉的种类写死在 QB_HIDE_KINDS 里：套餐额度还剩一点（personal-low）、额度用完但在自动用加油包（personal-credits）、
-#   start plan（入门套餐）启用时某模型额度快用完（model-very-low，「今日 / 活动 / 套餐额度剩余 N%」三种文案都是它）。
-#   额度用完又没有加油包（personal-exhausted）、start plan 额度已用完（model-exhausted / daily-exhausted，得换模型或订阅）照旧显示。
-QB_TOKENS = (b"v4-session-quota-banner", b'"personal-low":`chat.quota.credits.low`', b"session quota banner dismissed")
-QB_NAMES = (b"__zlpQuotaState",)
-QB_MARKER = b"/*zlp:quota-off*/"
-QB_END_MARKER = b"/*end zlp:quota-off*/"
-QB_HIDE_KINDS = (b"personal-low", b"personal-credits", b"model-very-low")
-# ① 额度状态计算函数的头：function w6(e){let t=e.snapshot,n=!!(e.activeProviderId&&Tr(e.activeProviderId)&&…（4.2.3 里叫 S6，bn）
-#    「无告警」常量：4.2.1 叫 C6，4.2.3 叫 x6，名字从函数里的 return 取。
-_QB_CALC_HEAD = re.compile(rb"function (?P<calc>[$\w]+)\(e\)\{let t=e\.snapshot,n=!!\(e\.activeProviderId&&")
-#    官方「无告警」常量： C6={visible:!1,kind:null,…,dismissible:!1,blocksSubmit:!1,priority:0};（名字在计算函数里取，这里只认右半边）
-_QB_HIDDEN_TAIL = (rb"=\{visible:!1,kind:null,concurrentLimitBusinessCode:null,concurrentLimitReason:null,"
-                  rb"providerLimitedBusinessCode:null,providerLimitedMessage:null,modelName:null,mcpServerName:null,"
-                  rb"mcpNoticeRowId:null,remainingTokens:null,remainingPercent:null,dismissible:!1,blocksSubmit:!1,priority:0\}")
-# ② 会话面板里调用计算函数的那一句的头与尾（它是 let 声明链里的一项，所以不能再追加一项赋值——只能把调用整个包起来）：
-#    …,C=w6({activeProviderId:t,snapshot:g.snapshot,…:{}}),w=ALn(C,u?e.errorKey:null),T=(0,Q.useRef)(void 0);
-#    应用后：…,C=__zlpQuotaState(w6({activeProviderId:t,snapshot:g.snapshot,…:{}}),C6),w=ALn(C,u?e.errorKey:null),…
-_QB_CALL_HEAD = rb"(?<![$\w])(?P<st>[$\w]+)=%s\(\{activeProviderId:(?P<pid>[$\w]+),snapshot:"      # %s = 计算函数名
-_QB_CALL_TAIL = re.compile(
-    rb"\}\}\),(?P<dk>[$\w]+)=(?P<key>[$\w]+)\((?P<st>[$\w]+),(?P<takes>[$\w]+)\?(?P<err>[$\w]+)\.errorKey:null\),"
-    rb"(?P<ref>[$\w]+)=\(0,(?P<react>[$\w]+)\.useRef\)\(void 0\);")
-
-
 class AsarError(Exception):
     """结构不符或无法安全完成：不写入，提示人工确认。"""
 
@@ -235,9 +209,8 @@ class AsarError(Exception):
 class HostWatchStorm:
     """补丁 12：目录监视服务遇到「被监视目录自身被删除」的事件风暴时，主动关闭该监视。
 
-    落点固定是宿主主包 out/host/index.js（scan 只对这个文件检查本单元）。锚点按结构定位、名字从匹配
-    里取；几处结构必须依次出现在路径解析函数登记名之后 window 字节内，否则视为形态不符、不应用。
-    实测数字与官方防护为什么不生效见模块说明的补丁 12 一节。"""
+    落点固定是宿主主包 out/host/index.js。锚点按结构定位、名字从匹配里取；几处结构必须依次
+    出现在路径解析函数登记名之后 window 字节内，否则视为形态不符、不应用。"""
     key = "watch-storm"
     patch = "watch-storm"
     title = "被监视目录删除后自动关闭监视"
@@ -905,8 +878,7 @@ class AsarUnit:
         self.desc_zh = desc_zh
 
     def enabled(self, flags):
-        value = flags.get(self.config_key)
-        return value if isinstance(value, bool) else self.default
+        return flags.get(self.config_key) is True
 
     def locate(self, asar_path):
         """目标 entry 路径：固定 path 直取；无 path 的按指纹扫 out/renderer/assets/（恰 1 个命中）。"""
@@ -921,9 +893,6 @@ class AsarUnit:
             raise LookupError("%s 指纹命中 %d 个文件（应为 1）" % (self.key, len(hits)))
         return hits[0]
 
-    def target_bytes(self, asar_path, entry):
-        return asar_entry_bytes(asar_path, entry)
-
 
 ASAR_UNIT_REGISTRY = (
     AsarUnit(HostWatchStorm(), "enhance_patch_watch_storm",
@@ -935,6 +904,15 @@ ASAR_UNIT_REGISTRY = (
     AsarUnit(AnnoCards(), "enhance_patch_anno_cards",
              desc_zh="已发送消息上的注释直接摊开成卡片显示，不再只画胶囊"),
 )
+
+
+def _has_any_marker(unit, data):
+    markers = list(getattr(unit, "markers", ()) or ())
+    for attr in ("marker", "end_marker"):
+        value = getattr(unit, attr, None)
+        if value:
+            markers.append(value)
+    return any(m in data for m in markers)
 
 
 def asar_units_status(asar_path, flags=None, log=None):
@@ -960,66 +938,218 @@ def asar_units_status(asar_path, flags=None, log=None):
     return report
 
 
-def asar_units_plan(asar_path, flags=None, remove_only=False, log=None):
-    """计算 asar 单元的重打包修改表。只读归档、不写任何文件——modify 表由 patch_install
-    的 install / supplement / remove 流程并入原子替换；因此开关变更在下次安装时生效。
+def _asar_syntax_runner(asar_path):
+    import os
+    try:
+        import patch_install
+        exe = patch_install.ui_element_exe_for(patch_install.zcode_exe_for(Path(asar_path)))
+        if exe and patch_install._safe_is_file(exe):
+            return str(exe), dict(os.environ, ELECTRON_RUN_AS_NODE="1")
+    except Exception:
+        pass
+    import shutil
+    node = shutil.which("node")
+    return (node, dict(os.environ)) if node else (None, {})
 
-    返回 {"entries": {归档内路径: 新字节}, "report": {单元 id: {status, enabled, ok, detail}}}。
-    定位失败（指纹 0 或多命中）只跳过该单元并告警；变换异常（AsarError）同款 fail-soft。"""
+
+def syntax_ok(original, patched, asar_path):
+    """用 ZCode 自带 Electron（Node 模式）或 PATH 上的 node 对改写后的 .mjs 做 --check。
+
+    改写后通过解析、或原文件本身也过不了同一解析器、或本机无可用解析器时不拦截；只有
+    原文件能过而改写后过不了才抛 AsarError（与来源工具 syntax_ok 同口径）。"""
+    import os
+    import subprocess
+    from runtime_lock import bounded_tempdir
+    runner, env = _asar_syntax_runner(asar_path)
+    if not runner:
+        return True
+    detail = ""
+    with bounded_tempdir(prefix="zusage-asar-syntax-") as tmpdir:
+        rcs = []
+        for label, blob in (("original", original), ("patched", patched)):
+            tmp = os.path.join(tmpdir, label + ".mjs")
+            with open(tmp, "wb") as stream:
+                stream.write(blob)
+            try:
+                proc = subprocess.run([runner, "--check", tmp], capture_output=True, text=True,
+                                      timeout=60, env=env)
+            except (OSError, subprocess.SubprocessError):
+                return True
+            rcs.append(proc.returncode)
+            if label == "patched" and proc.returncode != 0:
+                detail = (proc.stderr or "").strip()[:200]
+    if rcs[1] != 0 and rcs[0] == 0:
+        raise AsarError("改写后的文件语法检查未通过，放弃写入：%s" % detail)
+    return True
+
+
+def check_asar_unit_applicable(asar_path, key, enabled=True):
+    """只读校验某 asar 单元的开关目标是否可在当前归档上达成（供 enhance-apply --only 预检）。"""
+    if not enabled:
+        return True, ""
+    item = next((it for it in ASAR_UNIT_REGISTRY if it.key == key), None)
+    if item is None:
+        return False, "unknown asar unit: %s" % key
+    try:
+        if not Path(asar_path).is_file():
+            return False, "app.asar 不存在"
+        entry = item.locate(asar_path)
+        original = asar_entry_bytes(asar_path, entry)
+        unit = item.unit
+        if unit.applied(original):
+            return True, ""
+        if _has_any_marker(unit, original):
+            return False, "%s 标记不完整或插入段形态异常，需人工确认" % key
+        patched = unit.forward(original)
+        if unit.check_syntax:
+            syntax_ok(original, patched, asar_path)
+        return True, ""
+    except Exception as error:
+        return False, "%s" % error
+
+
+def _load_owned_map(record_path):
+    if not record_path:
+        return {}
+    try:
+        data = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+
+
+def _write_owned_map(record_path, mapping):
+    if not record_path:
+        return
+    import os
+    from runtime_lock import bounded_mkstemp
+    target = Path(record_path)
+    if not mapping and not target.exists():
+        return
+    if mapping == _load_owned_map(record_path) and target.exists():
+        return
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = bounded_mkstemp(prefix=target.name + ".", dir=str(target.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(mapping, stream, ensure_ascii=False, sort_keys=True)
+            os.replace(tmp, target)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError:
+        # 归属记录写失败时宁可下次把补丁当外部补丁保留（少剥），绝不因记录失败误剥外部补丁
+        pass
+
+
+def asar_units_plan(asar_path, flags=None, remove_only=False, log=None, record_path=None):
+    """计算 asar 单元的重打包修改表。只读归档、不写归档本身——modify 表由 patch_install
+    的 install / supplement / remove 流程并入原子替换；开关变更在下次安装 / 更新时生效。
+
+    返回 {"entries": {归档内路径: 新字节}, "report": {单元 key: {...}}, "present": bool}。
+    entries 只收录相对当前归档原字节确有变化的条目；开关关闭或卸载时仅撤除本模块自己写入
+    （record_path 归属表内有登记）的补丁，外部工具预先打好的同名补丁原样保留。"""
     say = log or (lambda msg: None)
-    from pathlib import Path as _P
-    if not _P(asar_path).is_file():
+    if not Path(asar_path).is_file():
         return {"entries": {}, "report": {}, "present": False}
     if flags is None:
-        import patch_install
         flags = patch_units_read_flags()
+    owned_before = _load_owned_map(record_path)
+    # 归属表跟随「归档里实际还在」的字节：只有当前归档已无该补丁（was_applied=False，说明换包已生效
+    # 或被官方升级覆盖）才清除旧归属；仅仅在计划表里排了剥离但归档尚未换包时绝不能提前删归属，
+    # 否则换包失败（磁盘满/权限）后下一次运行会把本模块未剥净的补丁误当外部补丁永久保留。
+    owned_next = dict(owned_before)
     entries = {}
     report = {}
+    try:
+        with open(asar_path, "rb") as stream:
+            header, _base = read_header_raw(stream)
+    except (OSError, ValueError, struct.error) as error:
+        return {"entries": {}, "report": {}, "present": False, "error": str(error)}
+
     for item in ASAR_UNIT_REGISTRY:
         enabled = False if remove_only else item.enabled(flags)
-        info = {"enabled": enabled, "ok": False, "status": "absent", "detail": None}
+        info = {"enabled": enabled, "ok": False, "status": "absent", "detail": None,
+                "was_applied": False, "owned_by_us": False}
+        report[item.key] = info
         try:
             entry = item.locate(asar_path)
-            data = asar_entry_bytes(asar_path, entry)
+            node = lookup_node(header, entry)
+            if node is None or "files" in node or node.get("unpacked") or "link" in node:
+                raise LookupError("%s 目标 entry 不在归档内或为外置/链接项" % item.key)
+            original = asar_entry_bytes(asar_path, entry)
         except (LookupError, KeyError, ValueError, OSError) as error:
             info["detail"] = "skip-unknown: %s" % error
-            report[item.key] = info
             say("[asar-units] %s: %s" % (item.key, info["detail"]))
             continue
+
+        unit = item.unit
+        was_applied = unit.applied(original)
+        if not was_applied:
+            owned_next.pop(item.key, None)
+        owned = owned_before.get(item.key) == entry and was_applied
+        info["was_applied"] = was_applied
+        info["owned_by_us"] = owned
+
+        if not was_applied and _has_any_marker(unit, original):
+            info["status"] = "unknown"
+            info["ok"] = False
+            info["detail"] = "skip-unknown: 标记在但插入段不自洽或只来了一部分，保留原样"
+            say("[asar-units] %s: %s" % (item.key, info["detail"]))
+            continue
+
         try:
-            unit = item.unit
-            was_applied = unit.applied(data)   # 进来时的状态（原始字节上判，供报告与撤除判定）
-            stripped = unit.backward(data) if was_applied else data
-            data = stripped
             if enabled:
-                data = unit.forward(data)
-            final_applied = unit.applied(data)
-            fingerprint_live = unit.fingerprint(stripped)
-            status = "applied" if final_applied else ("unavailable" if not fingerprint_live else "absent")
-            if enabled:
-                info["ok"] = final_applied or not fingerprint_live
+                if was_applied:
+                    planned = original
+                    info["detail"] = "no change (kept existing applied)"
+                else:
+                    planned = unit.forward(original)
+                    if planned == original:
+                        raise AsarError("正变换未产生变化（内部错误）")
+                    info["detail"] = "planned apply: %s" % entry
+                if planned != original and unit.check_syntax:
+                    syntax_ok(original, planned, asar_path)
+                info["status"] = "applied"
+                info["ok"] = unit.applied(planned)
+                if info["ok"] and (owned or not was_applied):
+                    # 只有从非已应用状态由本模块 forward 出来的，或本来就由本模块持有的，才记归属
+                    owned_next[item.key] = entry
             else:
-                info["ok"] = not final_applied
-            info["status"] = status
-            info["was_applied"] = was_applied
-            if data != stripped:
-                entries[entry] = data
-                info["detail"] = "planned: %s" % entry
-            else:
-                info["detail"] = "no change"
+                if was_applied and owned:
+                    planned = unit.backward(original)
+                    if planned != original and unit.check_syntax:
+                        syntax_ok(original, planned, asar_path)
+                    info["detail"] = "planned remove: %s" % entry
+                    info["status"] = "absent" if not unit.applied(planned) else "applied"
+                    info["ok"] = not unit.applied(planned)
+                else:
+                    planned = original
+                    info["status"] = "applied" if was_applied else (
+                        "unavailable" if not unit.fingerprint(original) else "absent")
+                    info["ok"] = True
+                    info["detail"] = ("external-applied (kept)" if was_applied else "no change")
         except Exception as error:
+            planned = original
             info["status"] = "absent"
             info["ok"] = False
             info["detail"] = "skip-unknown: %s" % error
-        report[item.key] = info
+
+        if planned != original:
+            entries[entry] = planned
         say("[asar-units] %s: %s" % (item.key, info["detail"]))
+
+    _write_owned_map(record_path, owned_next)
     return {"entries": entries, "report": report, "present": True}
 
 
 def patch_units_read_flags():
-    """兼容读取 config（复用 patch_units 的目录序）；独立于 patch_units 模块可用。"""
-    try:
-        import patch_units
-        return patch_units._read_flags(None)
-    except Exception:
-        return {}
+    """读取运行时 config（复用 patch_units 的目录序）。"""
+    import patch_units
+    return patch_units._read_flags(None)

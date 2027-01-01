@@ -1937,7 +1937,7 @@ def supplement_patches(plan_bridge=None, *, snapshot=None):
             if plan_bridge is not None:
                 report["bridge"], bridge_modify = plan_bridge(ASAR, stamp)
                 modify.update(bridge_modify)
-                modify.update(_enhance_asar_modifications())   # ⚙ → ZCode 增强：asar 单元并入补装
+            modify.update(_enhance_asar_modifications())   # ⚙ → ZCode 增强：asar 单元并入补装（不依赖 bridge 钩子）
             try:
                 relay_entry = transform_mobile_entry(entry, "apply", package=package)
                 try:
@@ -2039,15 +2039,19 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
         new_entry = ZUSAGE_LINE_RE.sub(b"", mobile_entry) + loader_line
         _same_stamp(ASAR, stamp)
         changed = new_entry != entry
-        reuse_pending = changed and _reusable_pending_install(new_entry)
-        source = _source_for_repack(inspection) if changed and not reuse_pending else None
+        asar_modify = _enhance_asar_modifications()
+        reuse_pending = changed and not asar_modify and _reusable_pending_install(new_entry)
+        source = _source_for_repack(inspection) if (changed or asar_modify) and not reuse_pending else None
     except (OSError, ValueError, AssertionError, KeyError, TypeError, OverflowError, struct.error) as e:
         print(L(f"来源校验失败：{e}", f"Source validation failed: {e}"))
         return False
-    if not changed:
+    if not changed and not asar_modify:
         print(L("已安装，注入行已指向当前目录。", "Already installed; the injection points at the current directory."))
         cleanup_legacy_bak()
         return True
+    if not changed:
+        print(L("注入行未变，但增强界面单元有变更，重打包并入界面归档。",
+                "Injection unchanged; repacking to apply enhance UI unit changes."))
 
     original_without_loader = ZUSAGE_LINE_RE.sub(b"", entry)
     if original_without_loader != entry and original_without_loader + loader_line != entry:
@@ -2068,7 +2072,7 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
                                 "entryHash": hashlib.sha256(new_entry).hexdigest()})
             modify = {"/" + ENTRY: new_entry}
             modify.update(_extra_modifications(extra_modify, source))
-            modify.update(_enhance_asar_modifications())   # ⚙ → ZCode 增强：asar 单元并入同一次重打包
+            modify.update(asar_modify)   # ⚙ → ZCode 增强：asar 单元并入同一次重打包
             _prepare_tmp(modify, source=source)
             # 本进程刚生成并完整校验过待替换包，目标锁也全程未放：把 sidecar 登记进本进程
             # 的校验缓存，紧随其后的替换只核对身份戳。读不回就按未校验处理，照常完整验包。
@@ -2193,20 +2197,48 @@ def _apply_enhance_units():
         return False
 
 
+def _enhance_asar_mod():
+    try:
+        import patch_units_asar
+        return patch_units_asar
+    except Exception as e:
+        print(L(f"（增强界面单元模块不可用，跳过：{e}）",
+                f"(enhance asar units module unavailable; skipped: {e})"))
+        return None
+
+
 def _enhance_asar_modifications(remove_only=False):
     """asar 单元的重打包修改表：{"/"+归档内路径: 新字节}。失败打印告警返回空表（不阻塞安装）。
 
     本函数只产出修改表——真正写入由调用方的重打包流程原子替换（install / supplement /
-    remove 三条路径共用）。因此 asar 单元不支持 enhance-apply 即时应用：开关变更在下次
-    安装 / 更新 / 修复安装时生效，生效需完全退出并重启 ZCode。"""
-    mod = _enhance_units_mod()
-    plan_mod = getattr(mod, "asar_units_plan", None)
-    if plan_mod is None:
+    remove 三条路径共用）。开关在 ⚙ 拨动时只做锚点与运行时预检，归档内改动在下次安装 /
+    更新 / 修复安装时写入，生效需完全退出并重启 ZCode。"""
+    asar_mod = _enhance_asar_mod()
+    if asar_mod is None:
         return {}
     try:
-        plan = plan_mod(ASAR, remove_only=remove_only, log=print)
-        entries = {("/" + key if not key.startswith("/") else key): value
-                   for key, value in plan.get("entries", {}).items()}
+        plan = asar_mod.asar_units_plan(
+            ASAR, remove_only=remove_only, log=print,
+            record_path=Path(RUNTIME) / ".zusage-asar-units-owned.json")
+        raw_entries = plan.get("entries", {}) if isinstance(plan, dict) else {}
+        failed = [uid for uid, info in (plan.get("report", {}) or {}).items()
+                  if info.get("enabled") and info.get("ok") is not True]
+        if failed:
+            print(L("增强界面单元未全部达成目标（不影响状态栏安装）：" + ", ".join(failed),
+                    "Some enhance UI units not satisfied (status bar install unaffected): " + ", ".join(failed)))
+        if not raw_entries:
+            return {}
+        with open(ASAR, "rb") as stream:
+            nodes = dict(iter_files(read_header(stream)[0]))
+        entries = {}
+        for key, value in raw_entries.items():
+            path = "/" + key if not key.startswith("/") else key
+            node = nodes.get(path)
+            if (path != "/" + ENTRY and node is not None and not node.get("unpacked")
+                    and "link" not in node and isinstance(value, bytes) and value):
+                entries[path] = value
+            else:
+                print(L(f"忽略不合法的界面单元修改项：{path}", f"Ignoring invalid asar unit entry: {path}"))
         return entries
     except Exception as e:
         print(L(f"增强界面单元修改表计算失败（不影响状态栏安装）：{e}",
@@ -2293,11 +2325,12 @@ def _remove(extra_modify=None):
                 return False
         stripped = ZUSAGE_LINE_RE.sub(b"", old)
         _same_stamp(ASAR, stamp)
-        source = _source_for_repack(inspection) if stripped != original else None
+        remove_asar_modify = _enhance_asar_modifications(remove_only=True)
+        source = _source_for_repack(inspection) if (stripped != original or remove_asar_modify) else None
     except (OSError, ValueError, AssertionError, KeyError, TypeError, OverflowError, struct.error) as e:
         print(L(f"卸载安全校验失败，未替换：{e}", f"Remove safety validation failed; not replaced: {e}"))
         return False
-    if stripped == original:
+    if stripped == original and not remove_asar_modify:
         print(L("当前 asar 未注入。", "The current asar is not injected."))
         cleanup_legacy_bak()
         return True
@@ -2308,7 +2341,7 @@ def _remove(extra_modify=None):
         # 剥桥等旁路改写与 loader 卸载并入同一份包：待收尾的卸载由监控收尾后同样不留桥（issue #860）
         modify = {"/" + ENTRY: stripped}
         modify.update(_extra_modifications(extra_modify, source))
-        modify.update(_enhance_asar_modifications(remove_only=True))   # ⚙ → ZCode 增强：卸载时 asar 单元全撤
+        modify.update(remove_asar_modify)   # ⚙ → ZCode 增强：卸载时撤除本模块写入的 asar 单元
         _prepare_tmp(modify, operation="remove", source=source)
         # 同 _install：本进程刚生成并完整校验过，替换前只核对身份戳
         try:
@@ -4442,13 +4475,35 @@ def main(argv=None):
     if cmd == "install":
         return install(finalize="--finalize" in args[1:])
     if cmd == "enhance-apply":
-        # ⚙ → ZCode 增强 的开关变更后由主进程域调用：按 config 开关即时同步 zcode.cjs 单元
-        # （开启打上、关闭精确剥离；zcode.cjs 是运行时文件，改完新会话即生效，无需重启桌面端）。
-        # 日志走 stderr，退出码如实反映开关目标是否全部落盘，供主进程域决定是否回滚开关。
+        # ⚙ → ZCode 增强 的开关变更后由主进程域调用（--only 指定本次拨动的单元 id）：
+        # - cron-title / imm-guide 等 zcode.cjs 单元按 config 即时同步（imm-guide 先过界面半锚点门）；
+        # - 纯 asar 单元不在开关时直接重打包 app.asar，这里只读预检目标锚点/语法是否可达，
+        #   归档改动留待下次 install / supplement / remove 原子并入；预检失败返回非零让主进程回滚开关。
+        # 日志走 stderr，退出码如实反映本次开关目标是否满足，供主进程域决定是否回滚开关。
+        only_arg, _rest = _consume_flag_arg(args, "only")
+        asar_unit_keys = ("watch-storm", "preview-watch", "anno-cards")
+        if only_arg in asar_unit_keys:
+            asar_mod = _enhance_asar_mod()
+            mod = _enhance_units_mod()
+            if asar_mod is None or mod is None:
+                return False
+            item = next((it for it in asar_mod.ASAR_UNIT_REGISTRY if it.key == only_arg), None)
+            if item is None:
+                print(f"[asar-units] 未注册的界面单元：{only_arg}", file=sys.stderr)
+                return False
+            cfg = mod._read_flags(ASAR, runtime_dir=RUNTIME)
+            ok, why = asar_mod.check_asar_unit_applicable(ASAR, only_arg, enabled=(cfg.get(item.config_key) is True))
+            if not ok:
+                print(f"[asar-units] {only_arg}: 目标状态在当前归档上不可达成：{why}", file=sys.stderr)
+            return bool(ok)
         mod = _enhance_units_mod()
         if mod is None:
             return False
-        report = mod.apply_runtime_units(ASAR, log=lambda m: print(m, file=sys.stderr), runtime_dir=RUNTIME)
+        only_ids = None
+        if only_arg in ("cron-title", "imm-guide", "imm-guide-rt"):
+            only_ids = {"imm-guide-rt" if only_arg == "imm-guide" else only_arg}
+        report = mod.apply_runtime_units(ASAR, log=lambda m: print(m, file=sys.stderr),
+                                         runtime_dir=RUNTIME, only_ids=only_ids)
         for uid, info in report.get("units", {}).items():
             if not info.get("ok"):
                 print(f"[units] {uid}: 未达目标状态（status={info.get('status')} detail={info.get('detail')}）", file=sys.stderr)

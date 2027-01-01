@@ -40,10 +40,9 @@ CONFIG_PREFIX = "enhance_patch_"
 
 
 
-# ---------- 单元二 [imm-guide-rt]：立即引导运行时半（三处改动，全有或全无）----------
-# 锚点常量与变换逐行取自 zcode-local-patches/reapply-patch.py（4.2.3 适配版），行段脚本化抽取。
+# ---------- 立即引导运行时半 [imm-guide-rt]：三处改动，全有或全无 ----------
+# 锚点常量与正变换逐行取自 zcode-local-patches/reapply-patch.py（4.2.3 适配版）。
 # 与界面半（patch_units_asar 的 imm-guide-ui）共用 config 键 enhance_patch_imm_guide，开关联动。
-# （finishReason="stop"），随后官方的引导消费逻辑在同一个回合里接着处理这条消息。
 IG_PREFIX = b"zlpig-"
 MARKERS_IG = (b"/*patch:imm-guide-admission (auto)*/", b"/*patch:imm-guide-stream (auto)*/",
               b"/*patch:imm-guide-deferred (auto)*/")
@@ -72,6 +71,9 @@ STREAM_TRACE_RE = re.compile(
 DEFERRED_HEAD_RE = re.compile(
     rb'async function ([$\w]+)\(([$\w]+)\)\{let ([$\w]+)=typeof \2=="string"\?\{input:\2\}:\2,'
 )
+DEFERRED_LOG = b"Deferred input queued"
+# 本模块写入的三处插入段在源标记后紧跟该归属标记，用于与外部工具的同名裸标记区分归属。
+IG_OWN_TAG = b"/*zusage:imm-guide-rt*/"
 
 
 
@@ -91,6 +93,7 @@ def _balanced_span(src, start_brace):
                 depth -= 1
                 if depth == 0: return k
         k += 1
+    return -1
 
 
 def imm_guide_patch(src):
@@ -226,52 +229,69 @@ def imm_guide_deferred_patch(src):
 
 
 
-def _ig_strip(src):
-    """三处插入段的精确逆变换（任一段形态不符即抛错，fail-closed）。
+def _ig_has_own(data):
+    """是否含本模块写入的归属标记（只读、不抛错）。"""
+    return any((m + IG_OWN_TAG) in data for m in MARKERS_IG)
 
-    - admission：push 右括号之后的 ,((…))(…,this)＋尾部标记 → 去掉整段
-    - stream：替换过的循环头 this.__zlpIGAt=…for await(…)...else switch(…)case"start" → 还原官方循环头
-    - deferred：函数体开括号后的 try{＋标记＋…}catch(_){} → 去掉整段
-    """
+
+def _ig_strip(src):
+    """三处插入段的精确逆变换（只剥带本模块归属标记的插入段；段边界逐段钉死，不符即抛错）。"""
     n_adm = src.count(MARKER_IG_ADMIT)
     n_str = src.count(MARKER_IG_STREAM)
     n_dfr = src.count(MARKER_IG_DEFERRED)
-    if (n_adm, n_str, n_dfr) not in ((0, 0, 0), (1, 1, 1)):
+    if (n_adm, n_str, n_dfr) != (1, 1, 1):
         raise RuntimeError("imm-guide 标记数不完整（adm=%d str=%d dfr=%d）" % (n_adm, n_str, n_dfr))
-    if (n_adm, n_str, n_dfr) == (0, 0, 0):
-        return src
-    if n_adm:
-        at = src.find(MARKER_IG_ADMIT)
-        start = max(src.rfind(b',!((', 0, at), src.rfind(b',((', 0, at))
-        if start == -1 or at - start > 400:
-            raise RuntimeError("imm-guide admission 插入段形态异常")
-        src = src[:start] + src[at + len(MARKER_IG_ADMIT):]
-    if n_str:
-        at = src.find(MARKER_IG_STREAM)
-        start = src.rfind(b'this.__zlpIGAt=Date.now();', 0, at)
-        close = src.find(b'case"start":', at)
-        if start == -1 or close == -1 or close - start > 2000:
-            raise RuntimeError("imm-guide stream 守卫段形态异常")
-        m = re.search(rb'for await\(let ([$\w]+) of ([$\w]+)\)', src[start:close])
-        if not m:
-            raise RuntimeError("imm-guide stream 守卫段取不到官方循环头")
-        original = b'for await(let ' + m.group(1) + b' of ' + m.group(2) + b')switch(' + m.group(1) + b'.type){case"start":'
-        src = src[:start] + original + src[close + len(b'case"start":'):]
-    if n_dfr:
-        at = src.find(MARKER_IG_DEFERRED)
-        start = src.rfind(b'try{', 0, at)
-        close = src.find(b'}catch(_){}', at)
-        if start == -1 or close == -1 or close - start > 400 or close < at:
-            raise RuntimeError("imm-guide deferred 插入段形态异常")
-        src = src[:start] + src[close + len(b'}catch(_){}'):]
+    for marker in MARKERS_IG:
+        if src.find(marker + IG_OWN_TAG) != src.find(marker):
+            raise RuntimeError("imm-guide 归属标记位置异常")
+    tag_len = len(IG_OWN_TAG)
+
+    # admission：,((<pi>,R)=>{...})(<pi>,this)/*marker*//*own*/，右括号紧邻标记前
+    at = src.find(MARKER_IG_ADMIT)
+    start = src.rfind(b",((", 0, at)
+    if start == -1 or not (0 < at - start <= 400) or src[at - 1:at] != b")":
+        raise RuntimeError("imm-guide admission 插入段边界形态异常")
+    src = src[:start] + src[at + len(MARKER_IG_ADMIT) + tag_len:]
+
+    # stream：this.__zlpIGAt=Date.now();for await(...)if(...){/*marker*//*own*/...break}else switch(ev.type){case"start":
+    at = src.find(MARKER_IG_STREAM)
+    start = src.rfind(b"this.__zlpIGAt=Date.now();", 0, at)
+    close = src.find(b'case"start":', at)
+    if start == -1 or close == -1 or not (0 < close - start <= 2000):
+        raise RuntimeError("imm-guide stream 守卫段边界形态异常")
+    m = re.search(rb'for await\(let ([$\w]+) of ([$\w]+)\)', src[start:close])
+    if not m:
+        raise RuntimeError("imm-guide stream 守卫段取不到官方循环头")
+    tail = b"}else switch(" + m.group(1) + b'.type){case"start":'
+    end_case = close + len(b'case"start":')
+    if src[end_case - len(tail):end_case] != tail:
+        raise RuntimeError("imm-guide stream 守卫段结尾 switch 形态异常")
+    original = b'for await(let ' + m.group(1) + b' of ' + m.group(2) + b')switch(' + m.group(1) + b'.type){case"start":'
+    src = src[:start] + original + src[end_case:]
+
+    # deferred：try{/*marker*//*own*/...Date.now()}}catch(_){}，标记前紧邻 try{、收尾前紧邻 Date.now()
+    at = src.find(MARKER_IG_DEFERRED)
+    close = src.find(b"}catch(_){}", at)
+    start = at - len(b"try{")
+    if (start < 0 or src[start:at] != b"try{" or close == -1 or not (0 < close - start <= 400)
+            or src[close - len(b"Date.now()}"):close] != b"Date.now()}"):
+        raise RuntimeError("imm-guide deferred 插入段边界形态异常")
+    src = src[:start] + src[close + len(b"}catch(_){}"):]
+    if IG_OWN_TAG in src:
+        raise RuntimeError("imm-guide 逆变换后仍残留归属标记")
     return src
 
 
 def _imm_guide_rt_apply(data):
-    """三处全有或全无（imm_guide_patch 的返回约定：失败返回原字节＋None/说明）。"""
+    """三处全有或全无应用并附加归属标记；已有外部同名裸标记时原样保留不重复打。"""
     new_data, note = imm_guide_patch(data)
     if new_data == data:
         return data, ("skip: %s" % note if note else None)
+    for marker in MARKERS_IG:
+        if new_data.count(marker) != 1:
+            return data, "skip-unknown: 应用后标记数异常"
+    for marker in MARKERS_IG:
+        new_data = new_data.replace(marker, marker + IG_OWN_TAG, 1)
     return new_data, ("applied: %s" % (note or ""))
 
 
@@ -281,18 +301,37 @@ def _imm_guide_rt_status(data):
     n_dfr = MARKER_IG_DEFERRED in data
     if n_adm and n_str and n_dfr:
         return "applied"
-    if n_adm or n_str or n_dfr:
-        return "unknown"   # 半截状态：人工确认，绝不重打也绝不剥离
-    has_anchor = (ADMIT_PUSH_RE.search(data) is not None or STREAM_LOOP_RE.search(data) is not None)
+    if n_adm or n_str or n_dfr or b"__zlpIG" in data:
+        return "unknown"   # 半截状态或残留变量：人工确认，绝不重打也绝不剥离
+    has_anchor = ADMIT_PUSH_RE.search(data) is not None and STREAM_LOOP_RE.search(data) is not None
     return "absent" if has_anchor else "unavailable"
 
 
 def _imm_guide_rt_strip(data):
-    if _imm_guide_rt_status(data) == "unknown":
-        raise RuntimeError("imm-guide 半截状态，拒绝剥离（需人工确认）")
+    """只剥离本模块带归属标记的三段；外部工具的同名裸标记（含其半截标记）一律原样保留。"""
+    if not _ig_has_own(data):
+        return data
     return _ig_strip(data)
 
-# ---------- 单元一 [cron-title]：CronCreate 后不再改写会话标题 ----------
+
+def _imm_guide_ui_half_ready(asar_path):
+    """立即引导界面半是否已就位或可在当前 app.asar 上无歧义应用（供运行时半联动门）。"""
+    try:
+        import patch_units_asar as pua
+        unit_ui = pua.ImmGuideUI()
+        item = next((it for it in pua.ASAR_UNIT_REGISTRY if it.key == "imm-guide-ui"), None)
+        if item is None or not Path(asar_path).is_file():
+            return False
+        entry = item.locate(asar_path)
+        data = pua.asar_entry_bytes(asar_path, entry)
+        if unit_ui.applied(data):
+            return True
+        return unit_ui.pending(data)
+    except Exception:
+        return False
+
+
+# ---------- [cron-title]：CronCreate 后不再改写会话标题 ----------
 
 # 锚点匹配与结构约束逐字节对齐 zcode-local-patches 补丁 1（reapply-patch.py cron_patch）。
 # 标记前缀与外部工具一致（其幂等判断只看该前缀），后缀负载携带原文 base64 供精确剥离。
@@ -366,6 +405,7 @@ UNIT_REGISTRY = (
         "default": False,
         "apply": _imm_guide_rt_apply,
         "strip": _imm_guide_rt_strip,
+        "owned": _ig_has_own,
         "status": _imm_guide_rt_status,
         "desc_zh": "立即引导运行时半（与界面半 patch_units_asar.imm-guide-ui 共用开关键）",
     },
@@ -464,7 +504,7 @@ def _syntax_check_runtime(tmp_path, asar_path):
     return True
 
 
-def _sync_target(asar_path, log=None, flags=None, remove_only=False, runtime_dir=None):
+def _sync_target(asar_path, log=None, flags=None, remove_only=False, runtime_dir=None, only_ids=None):
     """在目标锁内对当前字节先剥自身标记再按开关（或全撤）重建并原子替换，返回报告。
 
     flags 为 None 时在锁内现读 config：每次开关写都先于对应子进程启动，最后持锁者读到的
@@ -483,24 +523,40 @@ def _sync_target(asar_path, log=None, flags=None, remove_only=False, runtime_dir
         original = target.read_bytes()
         data = original
         units_report = {}
-        for unit in UNIT_REGISTRY:
-            data = unit["strip"](data)   # 先剥自身旧标记：禁用即撤、启用重打也不叠加
-        for unit in UNIT_REGISTRY:
+        strip_errors = {}
+        sync_units = [u for u in UNIT_REGISTRY if only_ids is None or u["id"] in only_ids]
+        for unit in sync_units:
+            try:
+                data = unit["strip"](data)   # 先剥自身旧标记：禁用即撤、启用重打也不叠加
+            except Exception as error:
+                strip_errors[unit["id"]] = str(error)
+        ig_ui_ready = None
+        for unit in sync_units:
             enabled = False if remove_only else _enabled(unit, flags)
             note = None
-            error_detail = None
-            if enabled:
-                try:
-                    data, note = unit["apply"](data)
-                except Exception as error:
-                    error_detail = str(error)
-                    note = "error: %s" % error
+            error_detail = strip_errors.get(unit["id"])
+            if error_detail is not None:
+                note = "error: 剥离本模块旧标记失败：%s" % error_detail
+            if enabled and error_detail is None:
+                if unit["id"] == "imm-guide-rt" and unit["status"](data) != "applied":
+                    if ig_ui_ready is None:
+                        ig_ui_ready = _imm_guide_ui_half_ready(asar_path)
+                    if not ig_ui_ready:
+                        error_detail = "界面半锚点不可用或处于半截状态，按联动约定运行时不启用"
+                        note = "skip-unknown: %s" % error_detail
+                if error_detail is None:
+                    try:
+                        data, note = unit["apply"](data)
+                    except Exception as error:
+                        error_detail = str(error)
+                        note = "error: %s" % error
             status = unit["status"](data)
-            own_applied = unit["strip"](data) != data
+            own_applied = unit["owned"](data) if "owned" in unit else (unit["strip"](data) != data)
             if enabled:
                 # 开启态：目标行为已不在文件里（本模块标记在位 applied，或外部工具已移除 applied，
                 # 或官方已无该逻辑 unavailable）算达成；结构漂移跳过（absent）或异常算未达成。
-                unit_ok = status in ("applied", "unavailable")
+                unit_ok = (status == "applied") if unit["id"] == "imm-guide-rt" else (
+                    status in ("applied", "unavailable"))
             else:
                 unit_ok = not own_applied
             if error_detail is not None:
@@ -557,9 +613,12 @@ def _sync_target(asar_path, log=None, flags=None, remove_only=False, runtime_dir
     return {"target": str(target), "present": True, "ok": ok, "units": units_report}
 
 
-def apply_runtime_units(asar_path, log=None, flags=None, runtime_dir=None):
-    """按 config 开关同步增强单元到 zcode.cjs（启用应用、禁用精确撤除，幂等）。"""
-    return _sync_target(asar_path, log=log, flags=flags, remove_only=False, runtime_dir=runtime_dir)
+def apply_runtime_units(asar_path, log=None, flags=None, runtime_dir=None, only_ids=None):
+    """按 config 开关同步增强单元到 zcode.cjs（启用应用、禁用精确撤除，幂等）。
+
+    only_ids 非 None 时只同步指定 id 的运行时单元，其余单元的现有字节原样不动。"""
+    return _sync_target(asar_path, log=log, flags=flags, remove_only=False,
+                        runtime_dir=runtime_dir, only_ids=only_ids)
 
 
 def restore_runtime_units(asar_path, log=None, flags=None, runtime_dir=None):
@@ -578,8 +637,10 @@ def units_status(asar_path, flags=None, runtime_dir=None):
     for unit in UNIT_REGISTRY:
         enabled = _enabled(unit, flags)
         status = unit["status"](data)
-        own = unit["strip"](data) != data
+        own = unit["owned"](data) if "owned" in unit else (unit["strip"](data) != data)
         in_sync = (status in ("applied", "unavailable")) if enabled else not own
+        if enabled and unit["id"] == "imm-guide-rt" and status != "applied":
+            in_sync = False
         if not in_sync:
             report["in_sync"] = False
         report["units"][unit["id"]] = {"status": status, "enabled": enabled,
