@@ -1937,6 +1937,7 @@ def supplement_patches(plan_bridge=None, *, snapshot=None):
             if plan_bridge is not None:
                 report["bridge"], bridge_modify = plan_bridge(ASAR, stamp)
                 modify.update(bridge_modify)
+                modify.update(_enhance_asar_modifications())   # ⚙ → ZCode 增强：asar 单元并入补装
             try:
                 relay_entry = transform_mobile_entry(entry, "apply", package=package)
                 try:
@@ -2067,6 +2068,7 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
                                 "entryHash": hashlib.sha256(new_entry).hexdigest()})
             modify = {"/" + ENTRY: new_entry}
             modify.update(_extra_modifications(extra_modify, source))
+            modify.update(_enhance_asar_modifications())   # ⚙ → ZCode 增强：asar 单元并入同一次重打包
             _prepare_tmp(modify, source=source)
             # 本进程刚生成并完整校验过待替换包，目标锁也全程未放：把 sidecar 登记进本进程
             # 的校验缓存，紧随其后的替换只核对身份戳。读不回就按未校验处理，照常完整验包。
@@ -2181,6 +2183,27 @@ def _apply_enhance_units():
         return False
 
 
+def _enhance_asar_modifications(remove_only=False):
+    """asar 单元的重打包修改表：{"/"+归档内路径: 新字节}。失败打印告警返回空表（不阻塞安装）。
+
+    本函数只产出修改表——真正写入由调用方的重打包流程原子替换（install / supplement /
+    remove 三条路径共用）。因此 asar 单元不支持 enhance-apply 即时应用：开关变更在下次
+    安装 / 更新 / 修复安装时生效，生效需完全退出并重启 ZCode。"""
+    mod = _enhance_units_mod()
+    plan_mod = getattr(mod, "asar_units_plan", None)
+    if plan_mod is None:
+        return {}
+    try:
+        plan = plan_mod(ASAR, remove_only=remove_only, log=print)
+        entries = {("/" + key if not key.startswith("/") else key): value
+                   for key, value in plan.get("entries", {}).items()}
+        return entries
+    except Exception as e:
+        print(L(f"增强界面单元修改表计算失败（不影响状态栏安装）：{e}",
+                f"Enhance UI unit plan failed (status bar install unaffected): {e}"))
+        return {}
+
+
 def remove_enhance_units():
     """卸载调度：剥离本模块在 zcode.cjs 上的全部单元标记（不按 config 重应用）。幂等，返回是否撤净。"""
     mod = _enhance_units_mod()
@@ -2275,6 +2298,7 @@ def _remove(extra_modify=None):
         # 剥桥等旁路改写与 loader 卸载并入同一份包：待收尾的卸载由监控收尾后同样不留桥（issue #860）
         modify = {"/" + ENTRY: stripped}
         modify.update(_extra_modifications(extra_modify, source))
+        modify.update(_enhance_asar_modifications(remove_only=True))   # ⚙ → ZCode 增强：卸载时 asar 单元全撤
         _prepare_tmp(modify, operation="remove", source=source)
         # 同 _install：本进程刚生成并完整校验过，替换前只核对身份戳
         try:

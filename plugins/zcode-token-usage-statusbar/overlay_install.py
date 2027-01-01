@@ -82,6 +82,7 @@ RUNTIME_FILES = [
     "zusage.py",
     "patch_install.py",
     "patch_units.py",
+    "patch_units_asar.py",
     "install_monitor.py",
     "plugin-updater.cjs",
     "plugin-release.cjs",

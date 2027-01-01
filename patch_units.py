@@ -38,6 +38,260 @@ BACKUP_SUFFIX = ".zusage.bak"   # 旧版整文件备份后缀：仅用于清理�
 CONFIG_PREFIX = "enhance_patch_"
 
 
+
+
+# ---------- 单元二 [imm-guide-rt]：立即引导运行时半（三处改动，全有或全无）----------
+# 锚点常量与变换逐行取自 zcode-local-patches/reapply-patch.py（4.2.3 适配版），行段脚本化抽取。
+# 与界面半（patch_units_asar 的 imm-guide-ui）共用 config 键 enhance_patch_imm_guide，开关联动。
+# （finishReason="stop"），随后官方的引导消费逻辑在同一个回合里接着处理这条消息。
+IG_PREFIX = b"zlpig-"
+MARKERS_IG = (b"/*patch:imm-guide-admission (auto)*/", b"/*patch:imm-guide-stream (auto)*/",
+              b"/*patch:imm-guide-deferred (auto)*/")
+MARKER_IG_ADMIT, MARKER_IG_STREAM, MARKER_IG_DEFERRED = MARKERS_IG
+MARKERS_IG_LEGACY = (b"/*patch:steer-break-admission (auto)*/", b"/*patch:steer-break-stream (auto)*/",
+                     b"/*patch:steer-break-deferred (auto)*/", b"SBRKDBG")
+TAG_IG = b"\\u3010zlp:imm-guide\\u3011"      # 日志消息里的标记，按包内习惯写成 \u 转义，整段保持 ASCII
+# 准入点：turnSteer 里全 bundle 唯一的 pendingInputs.push（逗号表达式序列里的一项）
+ADMIT_PUSH_RE = re.compile(rb'\.pendingInputs\.push\(([$\w]+)\)')
+# 模型流事件循环头（for await(let ev of stream)switch(ev.type){case"start":，唯一）
+STREAM_LOOP_RE = re.compile(
+    rb'for await\(let ([$\w]+) of ([$\w]+)\)switch\(\1\.type\)\{case"start":'
+)
+# 其 finish case（符号名发现源）。组：1=收尾前先做的「收掉未结束文本」调用（可缺） 2=finishReason 变量
+# 3=把攒着的工具输入增量全部落盘 4=事件入队 5=本步的选项对象（取 assistantMessageId）
+FINISH_CASE_RE = re.compile(
+    rb'case"finish":\{(?:await ([$\w]+)\(\),)?([$\w]+)=[$\w]+\.finishReason,[$\w]+=[$\w]+\.usage,'
+    rb'[$\w]+=[$\w]+\.providerMetadata,[$\w]+=[$\w]+\.signedReasoningReset===!0,'
+    rb'await ([$\w]+)\(\),await ([$\w]+)\(\{assistantMessageId:([$\w]+)\.assistantMessageId,'
+    rb'delta:"",done:!0,kind:"finish"\}\)'
+)
+# 流循环之后紧接的 catch 里那行日志：取「跟踪上下文 → 日志字段」的函数名，补丁的日志行也用它
+STREAM_TRACE_RE = re.compile(
+    rb'\{\.\.\.([$\w]+)\(([$\w]+)\.traceContext\),event:"model\.runtime\.stream\.provider_tool_settle_failed"')
+# deferred 准入函数头结构签名（"Deferred input queued" 唯一日志串自证）
+DEFERRED_HEAD_RE = re.compile(
+    rb'async function ([$\w]+)\(([$\w]+)\)\{let ([$\w]+)=typeof \2=="string"\?\{input:\2\}:\2,'
+)
+
+
+
+def _balanced_span(src, start_brace):
+    """从 start_brace（'{'位置）起做平衡大括号匹配，跳过字符串字面量。返回结尾 '}' 下标。"""
+    depth = 0; k = start_brace; instr = False; q = b""
+    while k < len(src):
+        c = src[k:k+1]
+        if instr:
+            if c == b"\\":
+                k += 2; continue
+            if c == q: instr = False
+        else:
+            if c in (b'"', b"'", b"`"): instr = True; q = c
+            elif c == b"{": depth += 1
+            elif c == b"}":
+                depth -= 1
+                if depth == 0: return k
+        k += 1
+
+
+def imm_guide_patch(src):
+    """补丁 8 的运行时部分（三处改动，全有或全无）。
+
+    链路：界面用 Ctrl+Shift+Enter 发消息时给命令号加 zlpig- 前缀并按 guide 投递 → 这里在消息被接纳进
+    当前回合时（pendingInputs.push）记时间戳 → 模型流每来一个事件核对一次，时间戳晚于本步开始就把流截断。
+    旧版补丁 8（steer-break：任何引导消息都截断）的内容还在、或本版的三个标记只来了一部分，都不动；
+    三处锚点缺任何一处也整体不应用（不留半截状态）。"""
+    tag = "imm-guide"
+    if any(m in src for m in MARKERS_IG_LEGACY):
+        print(f"[{tag}] 文件里还有旧版补丁 8（steer-break）的内容，两版不能混用，跳过，需人工确认")
+        return src, None
+    present = [m for m in MARKERS_IG if m in src]
+    if len(present) == len(MARKERS_IG):
+        return src, None
+    if present:
+        print(f"[{tag}] 本版的三个标记只来了一部分（{len(present)}/{len(MARKERS_IG)}），形态异常，跳过，需人工确认")
+        return src, None
+    if b"__zlpIG" in src:
+        print(f"[{tag}] 标记不在但补丁的变量名已在，形态异常，跳过，需人工确认")
+        return src, None
+    notes, cur = [], src
+    for fn in (imm_guide_admission_patch, imm_guide_stream_patch, imm_guide_deferred_patch):
+        cur, msg = fn(cur)
+        if msg is None:
+            print(f"[{tag}] 上面这一处没能应用，补丁 8 的运行时部分整体不应用（不留半截状态）")
+            return src, None
+        notes.append(msg)
+    return cur, "；".join(notes)
+
+
+def imm_guide_admission_patch(src):
+    """补丁 8 之一（运行时）：带「立即引导」前缀的消息被接纳进当前回合（pendingInputs.push）时，
+    在 globalThis.__zlpIGMap[会话] 记下时间戳，供模型流的守卫读取。失败全吞。只由 imm_guide_patch 调用。"""
+    if MARKER_IG_ADMIT in src:
+        return src, None
+    ms = list(ADMIT_PUSH_RE.finditer(src))
+    if len(ms) != 1:
+        print(f"[imm-guide-adm] pendingInputs.push 命中 {len(ms)} 处（应为 1），跳过，需人工确认")
+        return src, None
+    pi = ms[0].group(1)
+    # push 是逗号表达式序列里的一项（push(k),下一句…）：插入的必须是一个表达式，前面带逗号。
+    check = _ig_marked_expr(pi)
+    insert = (b',((' + pi + b',R)=>{try{if(' + check + b'){var M=globalThis.__zlpIGMap=globalThis.__zlpIGMap||{};'
+              b'M[R.sessionId||""]=Date.now()}}catch(_){}})(' + pi + b',this)' + MARKER_IG_ADMIT)
+    end = ms[0].end()  # push 右括号之后
+    print(f"[imm-guide-adm] 命中准入点（pendingInput={pi.decode()}）：命令号带 zlpig- 前缀的输入记时间戳")
+    return src[:end] + insert + src[end:], f"[imm-guide-adm] 立即引导准入标记（+{len(insert)}B）"
+
+
+def _ig_marked_expr(pi):
+    """JS 表达式：这个输入的 intent.sourceCommandId 是不是带「立即引导」前缀。任何异常都算不是。"""
+    return (b'(function(C){try{return typeof C=="string"&&C.slice(0,' + str(len(IG_PREFIX)).encode() + b')==="' + IG_PREFIX
+            + b'"}catch(_){return!1}})(' + pi + b'&&' + pi + b'.intent&&' + pi + b'.intent.sourceCommandId)')
+
+
+def imm_guide_stream_patch(src):
+    """补丁 8 之二（运行时）：模型流每来一个事件先核对——本步开始之后有过「立即引导」被接纳，就照官方
+    finish 的收尾把流截断（finishReason="stop"、把攒着的工具输入增量落盘、入队 finish 事件）并跳出循环。
+    官方的引导消费逻辑随后在同一个回合里处理这条消息并重发请求。截断本身出任何错也照样跳出。"""
+    if MARKER_IG_STREAM in src:
+        return src, None
+    loops = list(STREAM_LOOP_RE.finditer(src))
+    if len(loops) != 1:
+        print(f"[imm-guide-str] 流循环头命中 {len(loops)} 处（应为 1），跳过，需人工确认")
+        return src, None
+    fm = FINISH_CASE_RE.search(src)
+    if not fm:
+        print("[imm-guide-str] finish case 形态未找到（符号名发现源缺失），跳过，需人工确认")
+        return src, None
+    lm = loops[0]
+    if not (lm.end() <= fm.start() < lm.start() + 20000):
+        print("[imm-guide-str] finish case 不在流循环所在函数区域内，跳过，需人工确认")
+        return src, None
+    tm = STREAM_TRACE_RE.search(src, fm.end(), fm.end() + 3000)
+    if not tm or tm.group(2) != fm.group(5):
+        print("[imm-guide-str] 流循环之后的日志行形态不符（取不到跟踪上下文函数），跳过，需人工确认")
+        return src, None
+    fin, flush, enq, opts = (fm.group(i).decode() for i in (2, 3, 4, 5))
+    ev, stream = lm.group(1).decode(), lm.group(2).decode()
+    trace = tm.group(1).decode()
+    old = lm.group(0)
+    # 守卫：只看进程内的一张表（按会话分桶）。本步开始时刻记在 this.__zlpIGAt，
+    # 只截断「本步开始之后」到达的立即引导；上一步留下的时间戳不会误伤下一步。
+    helper = (b'function(R){try{var M=globalThis.__zlpIGMap;if(!M)return 0;var t=M[R.sessionId||""];'
+              b'return t>R.__zlpIGAt?1:0}catch(_){return 0}}')
+    new = b'this.__zlpIGAt=Date.now();'
+    new += b'for await(let ' + ev.encode() + b' of ' + stream.encode() + b')'
+    new += b'if((globalThis.__zlpIGCheck||(globalThis.__zlpIGCheck=' + helper + b'))(this)){' + MARKER_IG_STREAM
+    new += b'try{(globalThis.__zlpIGMap||{})[this.sessionId||""]=0'
+    if fm.group(1):
+        new += b',await ' + fm.group(1) + b'()'
+    new += b'}catch(_){}'
+    new += (b'try{' + fin.encode() + b'="stop",await ' + flush.encode() + b'(),await ' + enq.encode()
+            + b'({assistantMessageId:' + opts.encode() + b'.assistantMessageId,delta:"",done:!0,kind:"finish"})}catch(_){}')
+    new += (b'try{this.logger&&this.logger.info("Immediate guide: current model output cut ' + TAG_IG
+            + b'",{...' + trace.encode() + b'(' + opts.encode() + b'.traceContext),event:"zlp.imm_guide.cut"})}catch(_){}')
+    new += b'break}else switch(' + ev.encode() + b'.type){case"start":'
+    print(f"[imm-guide-str] 命中流循环（事件={ev}, 流={stream}; finish 符号 fin={fin} flush={flush} enq={enq} "
+          f"opts={opts} trace={trace}），插守卫截断")
+    return src[:lm.start()] + new + src[lm.end():], f"[imm-guide-str] 立即引导截断守卫（+{len(new) - len(old)}B）"
+
+
+def imm_guide_deferred_patch(src):
+    """补丁 8 之三（运行时）：deferred 准入路径（回合不可插话、或带附件时走这里）同样记时间戳。"""
+    if MARKER_IG_DEFERRED in src:
+        return src, None
+    heads = list(DEFERRED_HEAD_RE.finditer(src))
+    target = None
+    for h in heads:
+        brace = src.find(b"{", h.start())
+        end = _balanced_span(src, brace)
+        if end == -1:
+            continue
+        if DEFERRED_LOG in src[h.start():end + 1]:
+            if target is not None:
+                print("[imm-guide-dfr] 多处命中 deferred 准入函数，跳过，需人工确认")
+                return src, None
+            target = h
+    if target is None:
+        print("[imm-guide-dfr] deferred 准入函数（Deferred input queued 结构）未找到，跳过，需人工确认")
+        return src, None
+    h = target
+    p = h.group(2)
+    # 插入点：函数体开括号之后（语句级；正则锚尾是逗号，不能用 h.end()）
+    open_brace = src.find(b"{", h.start())
+    check = _ig_marked_expr(p)
+    insert = (b'try{' + MARKER_IG_DEFERRED + b'if(' + check + b'){'
+              b'var M=globalThis.__zlpIGMap=globalThis.__zlpIGMap||{};M[this.sessionId||""]=Date.now()}}catch(_){}')
+    print(f"[imm-guide-dfr] 命中 deferred 准入函数 {h.group(1).decode()}（参数 {p.decode()}），补准入标记")
+    return src[:open_brace + 1] + insert + src[open_brace + 1:], f"[imm-guide-dfr] 立即引导 deferred 准入标记（+{len(insert)}B）"
+
+
+
+def _ig_strip(src):
+    """三处插入段的精确逆变换（任一段形态不符即抛错，fail-closed）。
+
+    - admission：push 右括号之后的 ,((…))(…,this)＋尾部标记 → 去掉整段
+    - stream：替换过的循环头 this.__zlpIGAt=…for await(…)...else switch(…)case"start" → 还原官方循环头
+    - deferred：函数体开括号后的 try{＋标记＋…}catch(_){} → 去掉整段
+    """
+    n_adm = src.count(MARKER_IG_ADMIT)
+    n_str = src.count(MARKER_IG_STREAM)
+    n_dfr = src.count(MARKER_IG_DEFERRED)
+    if (n_adm, n_str, n_dfr) not in ((0, 0, 0), (1, 1, 1)):
+        raise RuntimeError("imm-guide 标记数不完整（adm=%d str=%d dfr=%d）" % (n_adm, n_str, n_dfr))
+    if (n_adm, n_str, n_dfr) == (0, 0, 0):
+        return src
+    if n_adm:
+        at = src.find(MARKER_IG_ADMIT)
+        start = max(src.rfind(b',!((', 0, at), src.rfind(b',((', 0, at))
+        if start == -1 or at - start > 400:
+            raise RuntimeError("imm-guide admission 插入段形态异常")
+        src = src[:start] + src[at + len(MARKER_IG_ADMIT):]
+    if n_str:
+        at = src.find(MARKER_IG_STREAM)
+        start = src.rfind(b'this.__zlpIGAt=Date.now();', 0, at)
+        close = src.find(b'case"start":', at)
+        if start == -1 or close == -1 or close - start > 2000:
+            raise RuntimeError("imm-guide stream 守卫段形态异常")
+        m = re.search(rb'for await\(let ([$\w]+) of ([$\w]+)\)', src[start:close])
+        if not m:
+            raise RuntimeError("imm-guide stream 守卫段取不到官方循环头")
+        original = b'for await(let ' + m.group(1) + b' of ' + m.group(2) + b')switch(' + m.group(1) + b'.type){case"start":'
+        src = src[:start] + original + src[close + len(b'case"start":'):]
+    if n_dfr:
+        at = src.find(MARKER_IG_DEFERRED)
+        start = src.rfind(b'try{', 0, at)
+        close = src.find(b'}catch(_){}', at)
+        if start == -1 or close == -1 or close - start > 400 or close < at:
+            raise RuntimeError("imm-guide deferred 插入段形态异常")
+        src = src[:start] + src[close + len(b'}catch(_){}'):]
+    return src
+
+
+def _imm_guide_rt_apply(data):
+    """三处全有或全无（imm_guide_patch 的返回约定：失败返回原字节＋None/说明）。"""
+    new_data, note = imm_guide_patch(data)
+    if new_data == data:
+        return data, ("skip: %s" % note if note else None)
+    return new_data, ("applied: %s" % (note or ""))
+
+
+def _imm_guide_rt_status(data):
+    n_adm = MARKER_IG_ADMIT in data
+    n_str = MARKER_IG_STREAM in data
+    n_dfr = MARKER_IG_DEFERRED in data
+    if n_adm and n_str and n_dfr:
+        return "applied"
+    if n_adm or n_str or n_dfr:
+        return "unknown"   # 半截状态：人工确认，绝不重打也绝不剥离
+    has_anchor = (ADMIT_PUSH_RE.search(data) is not None or STREAM_LOOP_RE.search(data) is not None)
+    return "absent" if has_anchor else "unavailable"
+
+
+def _imm_guide_rt_strip(data):
+    if _imm_guide_rt_status(data) == "unknown":
+        raise RuntimeError("imm-guide 半截状态，拒绝剥离（需人工确认）")
+    return _ig_strip(data)
+
 # ---------- 单元一 [cron-title]：CronCreate 后不再改写会话标题 ----------
 
 # 锚点匹配与结构约束逐字节对齐 zcode-local-patches 补丁 1（reapply-patch.py cron_patch）。
@@ -105,6 +359,16 @@ def _cron_status(data):
 # ---------- 注册表 ----------
 # 全部单元遵守 clean 分叉原则 5：引擎补丁缺省关、显式布尔 true 才启用（default 固定 False）。
 UNIT_REGISTRY = (
+    {
+        "id": "imm-guide-rt",
+        "target": "zcode.cjs",
+        "config_key": CONFIG_PREFIX + "imm_guide",
+        "default": False,
+        "apply": _imm_guide_rt_apply,
+        "strip": _imm_guide_rt_strip,
+        "status": _imm_guide_rt_status,
+        "desc_zh": "立即引导运行时半（与界面半 patch_units_asar.imm-guide-ui 共用开关键）",
+    },
     {
         "id": "cron-title",
         "target": "zcode.cjs",

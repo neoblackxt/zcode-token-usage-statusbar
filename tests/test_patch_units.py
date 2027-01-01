@@ -327,6 +327,9 @@ class ManifestAndWiringGuards(unittest.TestCase):
         self.assertIn("patch_units.py", ov.RUNTIME_FILES)
         self.assertIn("patch_units.py", rt.SYNC_FILES)
         self.assertIn("patch_units.py", ru.PLUGIN_FILES)
+        for manifest in (sync_plugin.FILES, sync_plugin.STANDALONE_RUNTIME_FILES, sync_plugin.PLUGIN_RUNTIME_FILES,
+                         inst.RUNTIME_FILES, ov.RUNTIME_FILES, rt.SYNC_FILES, ru.PLUGIN_FILES):
+            self.assertIn("patch_units_asar.py", manifest, "asar 单元模块必须与 patch_units.py 同单列管")
         self.assertIn("plugins/zcode-token-usage-statusbar/patch_units.py", ru.ALLOWED_FILES)
         for rel in (".zcode-plugin/plugin.json", ".claude-plugin/plugin.json"):
             data = json.loads((ROOT / "plugins/zcode-token-usage-statusbar" / rel).read_text(encoding="utf-8"))
@@ -339,7 +342,14 @@ class ManifestAndWiringGuards(unittest.TestCase):
         ds = (ROOT / "domain-settings.cjs").read_text(encoding="utf-8")
         pairs = re.findall(r'"([a-z-]+)"\s*:\s*"(enhance_patch_[a-z_]+)"', ds)
         registry = {u["id"]: u["config_key"] for u in patch_units.UNIT_REGISTRY}
-        self.assertEqual(dict(pairs), registry, "主进程域白名单键与 UNIT_REGISTRY 必须一一对应")
+        try:
+            import patch_units_asar
+            registry.update({item.key: item.config_key for item in patch_units_asar.ASAR_UNIT_REGISTRY})
+        except ImportError:
+            pass   # 旧运行目录副本可能没有 asar 单元模块：退回运行时单表对照
+        # 对照口径：config 键集合一致（imm-guide 一开关联动两半——域键 id 与注册表 id 不同层，按键集合对照）
+        self.assertEqual({ck for ck in dict(pairs).values()}, set(registry.values()),
+                         "主进程域白名单的 config 键集合与两张单元注册表（运行时+asar）的并集必须一致")
         inj = (ROOT / "inject-main.cjs").read_text(encoding="utf-8")
         m = re.search(r'\{ id: "settings", files: \["domain-settings\.cjs"\], services: \[([^\]]+)\]', inj)
         self.assertIsNotNone(m, "MAIN_DOMAINS settings 组声明锚点")
