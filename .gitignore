@@ -18,6 +18,7 @@ mobile-relay-diag.json
 !.zcode/skills/zcode-health-review/
 !.zcode/skills/source-feature-adaptation/
 !.zcode/skills/distill-project-memory/
+!.zcode/skills/zusage-maintainer-reference/
 !.zcode/agents/
 config.json
 enhance-provider.json
