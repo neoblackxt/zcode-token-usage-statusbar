@@ -2167,16 +2167,6 @@ def _enhance_units_mod():
         return None
 
 
-def _enhance_asar_mod():
-    try:
-        import patch_units_asar
-        return patch_units_asar
-    except Exception as e:
-        print(L(f"（界面单元模块不可用，跳过：{e}）",
-                f"(enhance UI units module unavailable; skipped: {e})"))
-        return None
-
-
 def _apply_enhance_units():
     """安装/重跑/收尾调度：按 config 开关同步增强单元到 zcode.cjs。不影响状态栏安装返回值。"""
     mod = _enhance_units_mod()
