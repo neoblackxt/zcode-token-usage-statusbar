@@ -937,6 +937,29 @@ ASAR_UNIT_REGISTRY = (
 )
 
 
+def asar_units_status(asar_path, flags=None, log=None):
+    """check 用只读状态：逐单元 applied/absent/unavailable/disabled 与目标 entry。"""
+    say = log or (lambda msg: None)
+    from pathlib import Path as _P
+    if not _P(asar_path).is_file():
+        return {"present": False, "units": {}}
+    if flags is None:
+        import patch_install
+        flags = patch_units_read_flags()
+    report = {"present": True, "units": {}}
+    for item in ASAR_UNIT_REGISTRY:
+        enabled = item.enabled(flags)
+        try:
+            entry = item.locate(asar_path)
+            data = asar_entry_bytes(asar_path, entry)
+            status = "applied" if item.unit.applied(data) else ("unavailable" if not item.unit.fingerprint(data) else "absent")
+            info = {"status": status, "enabled": enabled, "entry": entry}
+        except Exception as error:
+            info = {"status": "unknown", "enabled": enabled, "detail": str(error)}
+        report["units"][item.key] = info
+    return report
+
+
 def asar_units_plan(asar_path, flags=None, remove_only=False, log=None):
     """计算 asar 单元的重打包修改表。只读归档、不写任何文件——modify 表由 patch_install
     的 install / supplement / remove 流程并入原子替换；因此开关变更在下次安装时生效。
