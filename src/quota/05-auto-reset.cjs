@@ -9,7 +9,7 @@
 const AUTO_CARD_SAFETY_MS = 5000;          // 到期安全缓冲：剩余 ≤5s 的卡不选（防在途过期）
 const AUTO_MIN_USED_PERCENT = 50;          // 已用额度下限：一张卡至少换回半个窗口才值得主动核销
 const AUTO_END_MS = 3 * 60 * 1000;         // 窗口末尾收割：距自然重置 ≤3 分钟时，本窗已用就是峰值
-const AUTO_DEADLINE_MS = 30 * 60 * 1000;   // 临期兜底：卡只剩 30 分钟时不再等高水位
+const AUTO_DEADLINE_DEFAULT_MIN = 30;      // 临期兜底的默认分钟数（fallback_expire_min，填 0 关闭。clean 分叉：分钟数可配置，上游写死 30 分钟）
 const AUTO_MIN_GAIN_PERCENT = 1;           // 收割/兜底的最低已用（0% 用卡等于白烧）
 const AUTO_POLL_LEAD_MS = 10 * 60 * 1000;  // 提频提前量：收割/兜底窗口前 10 分钟转入快查
 const AUTO_POLL_FLOOR_MS = 30 * 1000;     // 高水位提频地板（= high_water_poll_sec 的配置下限，v621 起 60s→30s）
@@ -25,7 +25,7 @@ function clampAutoInt(v, lo, hi, def) {
 }
 
 /* config.json 顶层 auto_reset_card 规范化：缺省/非对象=全默认（关）。
- * 阈值两键（min_used_percent/max_card_expire_min）非法时
+ * 阈值三键（min_used_percent/max_card_expire_min/fallback_expire_min）非法时
  * thresholdsValid=false → 决策 fail-closed 暂停触发，绝不静默回退默认值替用户烧卡；
  * cooldown/high_water 越界按范围钳位。
  * min_used_percent 现在是「主动核销」门槛（已用达到即核销，不看卡还有多久到期），下限 50：
@@ -33,7 +33,7 @@ function clampAutoInt(v, lo, hi, def) {
  * 按阈值损坏 fail-closed 暂停并在面板提示，改到 50~100 保存即恢复。 */
 function normalizeAutoResetCfg(raw) {
   const out = { enabled: false, minUsedPercent: 98,
-    maxCardExpireMin: 30, expireGateMode: "and", cooldownMin: 10, highWaterPollSec: 60, thresholdsValid: true, configError: "" };   // 默认 98/30/and（默认且模式：只动 30 分钟内临期卡）
+    maxCardExpireMin: 30, fallbackExpireMin: AUTO_DEADLINE_DEFAULT_MIN, expireGateMode: "and", cooldownMin: 10, highWaterPollSec: 60, thresholdsValid: true, configError: "" };   // 默认 98/30/30/and（默认且模式：只动 30 分钟内临期卡）
   if (raw === null || raw === undefined) return out;
   if (typeof raw !== "object") return Object.assign(out, { configError: "auto_reset_card not an object", thresholdsValid: false });
   out.enabled = raw.enabled === true;
@@ -45,7 +45,10 @@ function normalizeAutoResetCfg(raw) {
    * 走 fail-closed 暂停并在状态行提示——绝不静默钳成 1 分钟（那会让卡只剩 <1 分钟才触发、功能悄悄失灵）。 */
   /* min_reset_remain_min（「距重置超过」）已整键移除（12-05 用户拍板）——存量配置里的残留键不读取、不判损坏（引擎直接无视），
    * 参数保存时由主进程写动作顺带清掉（同 dry_run 先例）。 */
-  if (bad(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100) || bad(raw.max_card_expire_min, 1, 43200) || badGate) {
+  /* fallback_expire_min（「临期保底」）：规则三的分钟数，0 = 关闭（卡到期作废也不动）。非法值同样按阈值损坏
+   * fail-closed——静默回退默认 30 分钟，会在用户想关掉这条规则时替用户烧卡（clean 分叉）。 */
+  if (bad(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100) || bad(raw.max_card_expire_min, 1, 43200) ||
+      bad(raw.fallback_expire_min, 0, 43200) || badGate) {
     out.thresholdsValid = false;
     out.configError = "threshold invalid";
   }
@@ -59,6 +62,7 @@ function normalizeAutoResetCfg(raw) {
   }
   out.minUsedPercent = clampAutoInt(raw.min_used_percent, AUTO_MIN_USED_PERCENT, 100, 98);
   out.maxCardExpireMin = clampAutoInt(raw.max_card_expire_min, 1, 43200, 30);
+  out.fallbackExpireMin = clampAutoInt(raw.fallback_expire_min, 0, 43200, AUTO_DEADLINE_DEFAULT_MIN);
   out.expireGateMode = raw.expire_gate_mode === "or" ? "or" : "and";
   out.cooldownMin = clampAutoInt(raw.cooldown_min, 1, 300, 10);
   out.highWaterPollSec = clampAutoInt(raw.high_water_poll_sec, 30, 600, 60);
@@ -103,6 +107,14 @@ function autoFirstCardRemainMs(cards, nowMs) {
   return min;
 }
 
+/* 临期兜底窗口的毫秒数（clean 分叉：读 fallback_expire_min，默认 30 分钟、0 = 关闭；上游是写死的常量）。
+ * cfg 缺这个字段或值非法时按 0 处理：调用方绕过归一化时的最后一道防线——宁可让卡到期作废，
+ * 也不按猜测的分钟数替用户烧卡。 */
+function autoFallbackMs(c) {
+  const m = c ? c.fallbackExpireMin : 0;
+  return typeof m === "number" && Number.isFinite(m) && m > 0 ? m * 60000 : 0;
+}
+
 /* 触发决策（纯函数）。input = {
  *   cfg, nowMs, quotaOn, resetOn,
  *   quota: {status, stale, credSource, isTeam, fiveHour:{percent,resetsAt}|null}|null,
@@ -115,7 +127,9 @@ function autoFirstCardRemainMs(cards, nowMs) {
  *   used     已用 ≥ min_used_percent：立即核销，不看卡还有多久到期（被限流时即刻解锁）；
  *   end      最早到期的卡进入盯盘窗口（剩余 < max_card_expire_min）且距自然重置 ≤ AUTO_END_MS：
  *            本窗已用是峰值，旧窗口反正要结束，此刻核销没有机会成本；
- *   deadline 最早到期的卡只剩 < AUTO_DEADLINE_MS：不再等高水位，先把卡用掉不让它作废。
+ *   deadline 最早到期的卡只剩不到「临期保底」分钟数（fallback_expire_min，默认 30，0 = 关闭；clean 分叉：
+ *            上游写死 30 分钟）：不再等高水位，先把卡用掉不让它作废；这条规则不受 max_card_expire_min 约束
+ *            （它只管上面两条的盯盘窗口）。
  *   end 与 deadline 都要求已用 ≥ AUTO_MIN_GAIN_PERCENT（0% 用卡等于白烧）。
  * 两条外部前提（仓库内不可证伪，依据如下）：「用卡后重置周期从使用时刻重新起算」见官方 FAQ；
  * 「服务端 /use 总是核销最早到期的一张」见宿主重置弹窗规格（ZCode 宿主源码 docs/coding-plan-quota-reset-ui.md，
@@ -148,11 +162,12 @@ function evaluateAutoReset(input) {
   const cardRemainMs = autoFirstCardRemainMs(r.cards, t);
   if (cardRemainMs === null) return { ok: false, reason: "no_card" };
   const inExpireGate = cardRemainMs < c.maxCardExpireMin * 60000;
+  const fallbackMs = autoFallbackMs(c);
   let via = "";
   if (fh.percent >= c.minUsedPercent && (c.expireGateMode !== "and" || inExpireGate)) via = "used";
   else if (fh.percent >= AUTO_MIN_GAIN_PERCENT) {
     if (inExpireGate && resetRemainMs <= AUTO_END_MS) via = "end";
-    else if (cardRemainMs < AUTO_DEADLINE_MS) via = "deadline";
+    else if (fallbackMs > 0 && cardRemainMs < fallbackMs) via = "deadline";
   }
   if (!via) return { ok: false, reason: "below_percent" };
   return { ok: true, decision: { percent: fh.percent, resetRemainMs, cardRemainMs, via } };
@@ -161,7 +176,7 @@ function evaluateAutoReset(input) {
 /* 提频（返回 bigmodel 源的缩短轮询间隔毫秒或 0）。实际节拍仍由主桥既有
  * 60s 兜底 tick 与活跃推送驱动，这里只调 nextAt，不新增常驻定时器。
  * 三种时机需要分钟级新鲜度：接近主动阈值（已用 ≥ 阈值 − 8）、窗口末尾收割前 AUTO_POLL_LEAD_MS、
- * 临期兜底前 AUTO_POLL_LEAD_MS；其余时间走套餐窗稳态节奏。 */
+ * 临期兜底前 AUTO_POLL_LEAD_MS（临期保底填 0 时这一种不提频）；其余时间走套餐窗稳态节奏。 */
 function autoHighWaterPollMs(cfg, nowMs, percent, cards, blocked, cooldownActive, resetsAt) {
   if (!cfg || !cfg.enabled || cfg.thresholdsValid === false || blocked || cooldownActive) return 0;
   if (typeof percent !== "number" || !Number.isFinite(percent)) return 0;
@@ -171,7 +186,9 @@ function autoHighWaterPollMs(cfg, nowMs, percent, cards, blocked, cooldownActive
   const inExpireGate = cardRemainMs < cfg.maxCardExpireMin * 60000;
   const nearUsed = (cfg.expireGateMode !== "and" || inExpireGate) && percent >= Math.max(0, cfg.minUsedPercent - 8);
   const nearEnd = resetRemainMs > 0 && resetRemainMs <= AUTO_END_MS + AUTO_POLL_LEAD_MS && inExpireGate;
-  if (!nearUsed && !nearEnd && cardRemainMs >= AUTO_DEADLINE_MS + AUTO_POLL_LEAD_MS) return 0;
+  const fallbackMs = autoFallbackMs(cfg);
+  const nearDeadline = fallbackMs > 0 && cardRemainMs < fallbackMs + AUTO_POLL_LEAD_MS;
+  if (!nearUsed && !nearEnd && !nearDeadline) return 0;
   return Math.max(AUTO_POLL_FLOOR_MS, Math.min(cfg.highWaterPollSec * 1000, TTL_MS));   // 地板须随配置下限：写死 60s 会让 30s 成为假开关
 }
 
