@@ -35,6 +35,10 @@ DEFAULT_OUT = ROOT / "dist" / "fastfetch-fixture-screens"
 
 
 def _chrome_candidates():
+    # 显式指定就只用它：找不到直接报错，不落到别的浏览器上
+    configured = os.environ.get("ZUSAGE_TEST_CHROME") or ""
+    if configured:
+        return [configured]
     cands = [
         # macOS
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -44,14 +48,16 @@ def _chrome_candidates():
         shutil.which("chrome") or "",
         shutil.which("msedge") or "",
     ]
-    # Windows（Edge 同为 Chromium 内核，作兜底）；env 缺失时不追加相对路径
-    for env_key, sub in (
+    # Windows（Edge 同为 Chromium 内核，作兜底）；env 缺失时不追加相对路径。Windows 上不在 CI 里时不追加——
+    # 安装路径上是日常在用的正式版 Chrome / Edge，自动化不得占用它
+    skip_installed = sys.platform == "win32" and not os.environ.get("CI")
+    for env_key, sub in (() if skip_installed else (
         ("ProgramFiles", r"Google\Chrome\Application\chrome.exe"),
         ("ProgramFiles(x86)", r"Google\Chrome\Application\chrome.exe"),
         ("LOCALAPPDATA", r"Google\Chrome\Application\chrome.exe"),
         ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
         ("ProgramFiles(x86)", r"Microsoft\Edge\Application\msedge.exe"),
-    ):
+    )):
         base = os.environ.get(env_key)
         if base:
             cands.append(os.path.join(base, sub))
@@ -85,6 +91,12 @@ def find_chrome():
     for c in CHROME_CANDIDATES:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return c
+    configured = os.environ.get("ZUSAGE_TEST_CHROME") or ""
+    if configured:
+        raise RuntimeError(f"ZUSAGE_TEST_CHROME 指向的浏览器不可用：{configured}")
+    if sys.platform == "win32" and not os.environ.get("CI"):
+        raise RuntimeError("未指定测试浏览器：Windows 上不自动使用已安装的 Chrome / Edge，"
+                           "请设环境变量 ZUSAGE_TEST_CHROME 指向测试用的浏览器（如 Chrome Dev）")
     raise RuntimeError("未找到本机 Chrome / Chromium 可执行文件")
 
 

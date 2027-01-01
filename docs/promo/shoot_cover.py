@@ -2,6 +2,7 @@
 
 Run with: uv run --with playwright python docs/promo/shoot_cover.py [output_directory]
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -23,10 +24,15 @@ def save_shot(page, target):
 
 
 with sync_playwright() as p:
-    try:
-        browser = p.chromium.launch()
-    except Exception:
-        browser = p.chromium.launch(channel='chrome')
+    if os.environ.get("ZUSAGE_TEST_CHROME"):   # 显式指定的测试浏览器（如 Chrome Dev）
+        browser = p.chromium.launch(executable_path=os.environ["ZUSAGE_TEST_CHROME"])
+    else:
+        try:
+            browser = p.chromium.launch()
+        except Exception:   # 未执行 playwright install 时改用本机 Google Chrome
+            if os.name == "nt" and not os.environ.get("CI"):   # Windows 上不回落到安装路径上的正式版（日常浏览器）
+                raise RuntimeError("Playwright 自带的 Chromium 不可用：请设环境变量 ZUSAGE_TEST_CHROME 指向测试用的浏览器（如 Chrome Dev）")
+            browser = p.chromium.launch(channel="chrome")
     page = browser.new_page(viewport={'width': 1280, 'height': 720}, device_scale_factor=2)
     for lang, name in [('zh', 'promo.webp'), ('en', 'promo.en.webp')]:
         page.goto((here / 'cover-live.html').as_uri() + '?lang=' + lang)

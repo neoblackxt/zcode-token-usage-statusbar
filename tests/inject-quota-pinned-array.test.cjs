@@ -38,6 +38,7 @@ function boot() {
     setInterval: (fn, delay) => { intervals.push({ fn, delay }); },
     setTimeout: () => 1, clearTimeout() {}, clearInterval() {}, module: { exports: {} },
     require(id) {
+      if (id === 'https' || id === 'http' || id === 'net' || id === 'tls') return require(id);   // clean 分叉的代理链在 inject-main 顶层 require 这四个模块（kernel-fixture 同款直通）
       if (id === "./account-core.cjs" || id === "./account-quota.cjs") return require(path.join(__dirname, "..", id));
       if (id === "./main-supervisor.cjs") return mainRuntime.supervisor();
       if (id === 'path') return path;

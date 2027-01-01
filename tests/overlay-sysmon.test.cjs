@@ -671,7 +671,7 @@ test('设置页：排序卡出现系统状态行、配置卡结构与双回填�
     sysFrame: null,
   };
   const seg = sliceText('    function barOrderSettingsHtml() {', '    /* 面板文案可随语言重建');
-  vm.runInNewContext(helpers + '\n' + seg + '\nglobalThis.h = barOrderSettingsHtml; globalThis.sys = sysmonSettingsHtml;', ctx);
+  vm.runInNewContext(getNamedSlice('iconFactory') + '\n' + helpers + '\n' + seg + '\nglobalThis.h = barOrderSettingsHtml; globalThis.sys = sysmonSettingsHtml;', ctx);
   const card = ctx.h();
   assert.match(card, /data-zu-layout-key="sysmon"/, '排序卡自动出现系统状态行');
   assert.match(card, /data-k="sysmon"/, '显示开关走既有 data-k 通道');
@@ -754,7 +754,7 @@ test('设置页：排序卡出现系统状态行、配置卡结构与双回填�
   const spA = source.indexOf('    function syncPanel() {');
   const spB = source.indexOf('    var relaunchAckTimer = 0;', spA);
   assert.ok(spA >= 0 && spB > spA, 'syncPanel 切片锚点');
-  vm.runInNewContext(source.slice(spA, spB) + '\nglobalThis.sp = syncPanel;', spCtx);
+  vm.runInNewContext(getNamedSlice('barOrderHelpers') + '\n' + source.slice(spA, spB) + '\nglobalThis.sp = syncPanel;', spCtx);
   spCtx.sp();
   assert.equal(panel.querySelectorAll('.zu-syscfg-m')[2].checked, true, '磁盘开关按 cfg 回填');
   assert.equal(panel.querySelectorAll('.zu-syscfg-th')[1].value, '90', '阈值按 cfg 回填');

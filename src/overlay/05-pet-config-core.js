@@ -21,7 +21,8 @@ var PC4_CFG_DEFAULTS = {
   sleep: { autoDoze: true, dreamMode: "normal", defaultPose: "random" },
   appearance: { placement: "composer", scalePercent: 100, freePositions: {} },
   environment: {
-    dayNight: true,   /* v729 恢复十一款昼夜摆件：默认开（恢复语义；旧版关过的用户在新开关关一次即写入本配置） */
+    dayNight: false,   /* clean 分叉：昼夜像素摆件默认关（上游缺省开）。开关＝宠物设置「环境」页签的「昼夜像素摆件」
+                        * （写的就是本配置的 environment.dayNight），要看得在那里显式打开 */
     weather: { enabled: false, city: null, consent: false, refreshMode: "manual", effectScope: "off", chatContextConsent: false },   /* v764 enabled=天气总开关，默认关（12-11 用户明令；与引擎 08 默认逐字镜像；存量文档缺席按关读，引擎读路径补显式 false） */
   },
   interaction: {

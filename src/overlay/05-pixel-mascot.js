@@ -55,7 +55,7 @@
 
   var ZU_MASCOT_STYLE =
     "." + ZU_MASCOT_STAGE_CLS + "{position:absolute;left:" + ZU_MASCOT_STAGE_INSET + "px;right:" + ZU_MASCOT_STAGE_INSET + "px;bottom:100%;height:" + ZU_MASCOT_STAGE_H + "px;" +
-    "pointer-events:none;overflow:visible;z-index:25;transform:translateZ(0);will-change:transform;-webkit-app-region:no-drag;user-select:none;transition:opacity 120ms ease}" +
+    "pointer-events:none;overflow:visible;z-index:25;-webkit-app-region:no-drag;user-select:none;transition:opacity 120ms ease}" +
     "." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"]{opacity:0;pointer-events:none}" +
     "." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"] .zu-mascot-actor,." + ZU_MASCOT_STAGE_CLS + "[data-polite=\"hide\"] .zu-mascot-hab-wrap{pointer-events:none}" +
     ".zu-mascot-hab-wrap{position:absolute;right:2px;bottom:0;width:28px;height:28px;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-app-region:no-drag;z-index:12}" +
@@ -72,9 +72,10 @@
     ".zu-mascot-actor.is-mini .zu-mascot-canvas{width:40px;height:36px}" +
     ".zu-mascot-fx{position:absolute;left:0;bottom:0;width:100%;height:72px;pointer-events:none;image-rendering:pixelated;z-index:10}" +
     // 自由停放窗口级舞台：覆盖同名单类的基础定位，全窗 fixed、不拦截指针；
-    // v779：z 25——高于 composer 区层链（chat-composer-region z-20/10，状态胶囊行所在层），宠物跳到
-    // 胶囊行上不再被盖；仍低于 dropdown/modal（30+），菜单/问答卡避让沿用 data-polite 机制（非 z 序）。
-    // 不用 --zu-ui-z-sticky 令牌：注册值 20 与 composer 区同层平级，DOM 序定胜负不可靠（活体实证）
+    // 层级低于 dropdown/popover/modal（--zu-ui-z-sticky=20），菜单/问答卡避让沿用 data-polite 机制
+    // clean 分叉：舞台层级统一 25——高于 composer 区层链（chat-composer-region z-20/10，状态胶囊行所在层），
+    // 宠物站到并入药丸的胶囊行顶上不再被盖；仍低于 dropdown/modal（30+），菜单/问答卡避让沿用 data-polite 机制（非 z 序）。
+    // 不用 --zu-ui-z-sticky 令牌：注册值 20 与 composer 区同层平级，DOM 序定胜负不可靠
     ".zu-mascot-free{position:fixed;left:0;top:0;right:0;bottom:auto;width:auto;height:auto;overflow:visible;z-index:" + ZU_MASCOT_STAGE_LIFT_Z + "}" +   /* 自由停放同在雪景前面（v850）；规则之间不能多留分号——下一条规则的选择子会被并进去、整条被丢弃 */
     /* 升层（v850）：停靠态舞台挂到 body、按宿主矩形镜像几何，层级高于主题图层（30）——否则舞台困在 composer 外壳的
      * z-10/z-20 层叠上下文里，自己的 z-index 调多高都在雪景之下，雪檐会盖住站在状态行上沿的伙伴下半截。 */
@@ -1228,11 +1229,16 @@
           }
         }
       }
-      if (visible && rr.height > 0 && rr.top < floorTop && rr.bottom > floorTop - 56) {
+      /* 状态条药丸并入原生胶囊行之后，行里即使一个原生胶囊都没有（被隐藏 / 还没出现）也有我们的一枚——
+         行占了输入卡上沿的带子，宠物照旧让位到行顶；停靠目标只在确有可见原生胶囊时才给 */
+      var pillInRow = !visible && !!(row.querySelector && row.querySelector('.zu-pillpos-slot'));
+      if ((visible || pillInRow) && rr.height > 0 && rr.top < floorTop && rr.bottom > floorTop - 56) {
         lift = Math.max(0, Math.ceil(hr.top - rr.top + 4));
         hidden = rr.top - 4 < 56;
-        targetLeft = Math.floor(minLeft - hr.left - 14);
-        targetRight = Math.ceil(maxRight - hr.left - 14);
+        if (visible) {
+          targetLeft = Math.floor(minLeft - hr.left - 14);
+          targetRight = Math.ceil(maxRight - hr.left - 14);
+        }
       }
     }
     /* v566 问询/权限确认面板让位：面板卡（data-elicitation-dialog-card，v408 锚点）弹出在输入卡上方时，
@@ -4165,11 +4171,6 @@
       if (zuMascotStepPhysics(zuMascotPreviewRec.actors, zuMascotStageW(zuMascotPreviewRec), now, sc)) keep = true;
       active += zuMascotPhysDynamicCount(zuMascotPreviewRec);
     }
-    /* v780 逐帧搭车钩子：胶囊行并入（12 域）需要跟随宠物地板变化即时让位舞台——借物理环节拍，
-     * 不新增定时器；dragging 标志传出供拖拽豁免（拖动中舞台不抬，防拖靶漂移） */
-    if (keep && typeof window !== "undefined" && window && typeof window.__zuCsMascotTick === "function") {
-      try { window.__zuCsMascotTick({ dragging: zuMascotAnyDragging() === true }); } catch (eCsT) { }
-    }
     zuMascotPhysDiag(keep ? 1 : 0, active);
     if (keep && typeof requestAnimationFrame === "function") {
       zuMascotPhysRaf = requestAnimationFrame(zuMascotPhysTick);
@@ -5742,9 +5743,8 @@
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       var onStorage = function (ev) {
         if (stale() || !ev || !ev.key) return;
-        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled" || ev.key === "zusage3.mascotHabitat") {
+        if (ev.key === "zusage3.mascotRoster" || ev.key === "zusage3.mascotMode" || ev.key === "zusage3.mascotEnabled") {
           try {
-            if (ev.key === "zusage3.mascotHabitat" && typeof state === "object" && state) state.mascotHabitat = ev.newValue === "0" ? 0 : 1;
             if (ev.key === "zusage3.mascotEnabled" && typeof state === "object" && state) {
               state.mascotEnabled = zuMascotMasterOf() ? 1 : 0;   // master 派生唯一入口（§5.1）：第三方在场不被另一窗误杀
             }

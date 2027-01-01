@@ -280,16 +280,15 @@ test('render：内容没变（同签名）不进重建段', () => {
 test('接线锁：条面 render 与速度格', () => {
   const s08 = readOverlayPart('08-instance-bridge-and-subrate.js');
   const render = sliceOverlay('    function render(d) {', '    /* ---------- 自绘 tooltip', { file: F.p08 });
-  assert.match(render, /var barMorphed = false;\s*if \(typeof zuDomMorph === "function"\) \{ try \{ barMorphed = zuDomMorph\(main, h\.s, zuBarKeepAttr\); \} catch \(e\) \{ barMorphed = false; \} \}\s*if \(!barMorphed\) main\.innerHTML = h\.s;\s*foldDirty = true;/,
+  /* clean 分叉：胶囊布局拆分态走整写（树同步会把胶囊壳整只摘掉），条件前多一个 !splitNow 守卫 */
+  assert.match(render, /var barMorphed = false;\s*if \((?:!splitNow && )?typeof zuDomMorph === "function"\) \{ try \{ barMorphed = zuDomMorph\(main, h\.s, zuBarKeepAttr\); \} catch \(e\) \{ barMorphed = false; \} \}\s*if \(!barMorphed\) main\.innerHTML = h\.s;\s*foldDirty = true;/,
     '条面内容变化：树同步（带折叠标注保留名单），同步不了才整写；同步抛错不外泄');
   assert.doesNotMatch(render, /\n\s*main\.innerHTML = h\.s;/, '不再无条件整写');
   assert.match(render, /var focusedChip = focusedIndex >= 0 \? main\.querySelectorAll\("\.it"\)\[focusedIndex\] : null;/, '同步前记下聚焦的节点本身');
   assert.match(render, /if \(didRebuild && focusedIndex >= 0\) \{[\s\S]*?var focusNodeKept = !!\(focusedChip && focusedChip\.parentNode === main && focusedChip\.isConnected !== false\);\s*if \(!focusNodeKept\) \{\s*var nextFocus = els\[focusedIndex\];/,
     '节点还在就不搬焦点；被摘除 / 整写换掉才走原来的搬焦点');
   assert.match(render, /if \(!restoreFocusTip && previousTip\) tipFor = previousTip;\s*\}\s*\}/, '搬焦点段的尾部（非焦点态 tooltip 的宿主还原）仍在分支内');
-  /* v779/v784（issue 903）：保留名单扩为「三个折叠标注恒保＋style 仅行态保」——行态格上的
-   * style.order（胶囊分界侧别）/合并内联不能被 morph 对齐掉；非行态不保 style（防行时代内联泄漏） */
-  assert.match(KEEP_ATTR, /if \(n === "data-zu-folded" \|\| n === "data-zu-endlead" \|\| n === "data-zu-speed-min"\) return true;\s*return n === "style" && typeof csMode !== "undefined" && csMode;/, '保留名单＝三个标注恒保＋style 仅行态保（typeof 守卫兼容 VM 切片沙箱）');
+  assert.match(KEEP_ATTR, /return n === "data-zu-folded" \|\| n === "data-zu-endlead" \|\| n === "data-zu-speed-min";/, '保留名单＝溢出对账段管的三个标注，且只有这三个');
   /* updateLive 相位切换：整格重写改树同步 */
   const phase = sliceOverlay('if (phaseSig !== livePhaseCur) {', 'liveEl = liveCell.querySelector(".zu-live");', { file: F.p08 });
   assert.match(phase, /if \(typeof zuHtmlSync === "function"\) zuHtmlSync\(liveCell, cellHtml\);\s*else liveCell\.innerHTML = cellHtml;/, '相位切换走 zuHtmlSync');

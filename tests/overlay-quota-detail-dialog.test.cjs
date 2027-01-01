@@ -1366,7 +1366,9 @@ test('记录页时间格：title 带完整时间（跨年记录在窄列里会�
   await tick();
   const td = openRoot(h).querySelector('.zu-qd-rtable tbody tr td');
   assert.ok(/^2026-11-15 09:05$/.test(td.title), 'title = 完整时间：' + td.title);
-  assert.ok(td.textContent.length <= 11, '格内是短格式：' + td.textContent);
+  /* 格内按 fmtDTShort 的规则：记录在今年省略年份（88px 窄列），不在今年带年份——期望值跟着当前年份走，跨年不变红 */
+  const sameYear = new Date().getFullYear() === 2026;
+  assert.equal(td.textContent, sameYear ? '11-15 09:05' : '2026-11-15 09:05', '格内是短格式（今年省略年份，跨年带年份）：' + td.textContent);
   h.ctx.ZuQuotaDetail.close();
 });
 

@@ -179,18 +179,36 @@ function makeCtx(c, errors) {
 
 function mapDiff(a, b) { const keys = new Set([...Object.keys(a), ...Object.keys(b)]); return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])); }
 
-/* 默认 Chrome：CHROME_PATH 显式指定时原样采用（指错了照旧报 NO_CHROME）；否则按固定安装位置依次探测——
+/* 默认 Chrome：CHROME_PATH / ZUSAGE_TEST_CHROME 显式指定时原样采用（指错了照旧报 NO_CHROME）；否则按固定安装位置依次探测——
  * macOS 应用包 → Windows 的 Program Files / Program Files (x86) / LocalAppData（不读注册表，Chrome 的安装器
- * 只落在这三处）；都不存在时回落 macOS 应用包路径，由 main 按既有口径报 NO_CHROME（视觉回归未验证，不是通过）。 */
+ * 只落在这三处）。Windows 上不在 CI 里时不探测安装位置——装在那里的是日常在用的正式版 Chrome，自动化不得
+ * 占用它；直接回落 macOS 应用包路径，由 main 按既有口径报 NO_CHROME（视觉回归未验证，不是通过）。 */
 const CHROME_MAC = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 function defaultChrome(env, exists) {
   env = env || process.env;
   if (env.CHROME_PATH) return env.CHROME_PATH;
+  if (env.ZUSAGE_TEST_CHROME) return env.ZUSAGE_TEST_CHROME;
   const candidates = [CHROME_MAC];
-  for (const base of [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA]) {
-    if (base) candidates.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+  if (!(process.platform === 'win32' && !env.CI)) {
+    for (const base of [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA]) {
+      if (base) candidates.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    }
   }
   return candidates.find((p) => (exists || fs.existsSync)(p)) || CHROME_MAC;
+}
+
+/* clean 分叉：调试口交给系统分配（--remote-debugging-port=0），再从 profile 里的 DevToolsActivePort 读回实际端口。
+ * 原先按进程号在 9400~9799 里挑端口：开发机上 9475~9774 可能被系统保留（Hyper-V/WSL 的动态预留），
+ * 进程号落在里面时 Chrome 开不了调试口。与 scripts/aqe_design_accept.cjs 同一做法。 */
+async function waitDevToolsPort(profile, tries = 240) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const n = Number(String(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
+      if (n > 0) return n;
+    } catch (e) { /* Chrome 还没写端口文件 */ }
+    await sleep(50);
+  }
+  return 0;
 }
 
 async function main(argv) {
@@ -204,15 +222,16 @@ async function main(argv) {
   if (!m) { console.error('docs/ui/ui-lab.html 里没有 ZU_LAB，先跑 python3 -B scripts/ui_lab_build.py'); return 2; }
   const frames = JSON.parse(m[1]).frames;
   fs.mkdirSync(path.join(opt.out, 'shots'), { recursive: true }); fs.mkdirSync(path.join(opt.out, 'diff'), { recursive: true });
-  const port = 9400 + (process.pid % 400), profile = fs.mkdtempSync(path.join(os.tmpdir(), 'zu-ui-visual-ud-'));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'zu-ui-visual-ud-'));
   const stageUrl = (ov) => 'file://' + path.join(ROOT, 'tests/speed-tooltip-host/host.html') + '?ov=' + encodeURIComponent('file://' + path.resolve(ov));
   const chrome = spawn(opt.chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--user-data-dir=' + profile,
-    '--remote-debugging-port=' + port, '--window-size=1200,800', '--allow-file-access-from-files', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
+    '--remote-debugging-port=0', '--window-size=1200,800', '--allow-file-access-from-files', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
   const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   const report = { tool: 'scripts/ui_visual_accept.cjs', at: new Date().toISOString(), chrome: opt.chrome, viewport: '1200x800@1x', before: { path: path.resolve(opt.before), sha256: sha(opt.before) }, after: { path: path.resolve(opt.after), sha256: sha(opt.after) },
     thresholds: { noiseMaxDelta: NOISE_MAX_DELTA }, cases: [], behaviors: {}, errors: 0 };
   let exit = 0;
   try {
+    const port = await waitDevToolsPort(profile);
     for (let i = 0; i < 40 && !(await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()).catch(() => null)); i++) await sleep(250);
     const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); report.browser = v.Browser;
     const run = async (ver, ov) => {

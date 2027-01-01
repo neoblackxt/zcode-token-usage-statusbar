@@ -822,6 +822,7 @@ test('[B03] 100 hot reloads in one document: listeners, timers, frames and obser
     const frozen = JSON.parse(JSON.stringify(exported));   // 认领会从 exported.instances 里摘走已认领的那条
     h.window.__zusageDispose();
     const rest = footprint(), staleNodes = stale().length, staleListeners = stale().reduce((sum, node) => sum + listenerCount(node), 0);
+    if (rest.attached > 0) { const walkA = (n, d) => { for (const c of n.children) { if (!page.has(c)) console.error('PROBE leftover:', c.tagName, String(c.className).slice(0, 60), 'listeners:', listenerCount(c)); walkA(c, d + 1); } }; walkA(h.body); walkA(h.root); }
     h.window.__zusagePendingState = exported;
     h.inject(); settle(h);
     /* 夹具不解析 innerHTML：新代面板里的输入面由用例挂上去，再让新代按同一份快照导入一遍（真实页面里输入面随面板一起建好） */

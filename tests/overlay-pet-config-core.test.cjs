@@ -20,7 +20,8 @@ function loadCore(extra) {
 /* vm 域对象的原型 ≠ Node 域：deepEqual 前先转 Node 域普通对象。 */
 const plain = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x));
 
-/* contracts/config.defaults.json 逐字镜像（冻结值；主进程 08-companion-config.pc4Defaults 同款）。 */
+/* contracts/config.defaults.json 逐字镜像（冻结值；主进程 08-companion-config.pc4Defaults 同款）。
+ * clean 分叉：environment.dayNight 缺省关（上游冻结值是 true）。 */
 const FROZEN_DEFAULTS = {
   schemaVersion: 2,
   revision: 0,
@@ -30,7 +31,7 @@ const FROZEN_DEFAULTS = {
   quietHours: { enabled: true, start: '23:00', end: '06:00' },
   sleep: { autoDoze: true, dreamMode: 'normal', defaultPose: 'random' },
   appearance: { placement: 'composer', scalePercent: 100, freePositions: {} },
-  environment: { dayNight: true, weather: { enabled: false, city: null, consent: false, refreshMode: 'manual', effectScope: 'off', chatContextConsent: false } },
+  environment: { dayNight: false, weather: { enabled: false, city: null, consent: false, refreshMode: 'manual', effectScope: 'off', chatContextConsent: false } },
   interaction: { hoverFeedback: true, lookAround: true, lookRadius: 220, physicsPreset: 'bouncy', slingshot: true, collide: true, freeThrow: false, freeGravity: false },
   chat: { mode: 'follow', providerId: null, modelId: null, historyRounds: 6, outputLimit: 512, dailyLimit: 20 },
   roster: { primaryPetKey: null, enabledKeys: ['native:g'] },

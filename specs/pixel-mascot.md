@@ -6,7 +6,7 @@
 
 ## 1. 功能定位
 
-在 ZCode 输入卡片顶缘渲染可交互的像素伙伴，支持 **单宠自由开关（GLM 小智 / Claude 蟹 / Gemini 猫 / GPT 白龙 / DeepSeek 蓝鲸 / 迷你小蟹角）** 与 **双宠经典 / 四宠同台 / 四宠+三蟹 / 五宠+三蟹 / 全员休息** 快捷预设（新用户默认仅开启 GLM 小智）：
+在 ZCode 输入卡片顶缘渲染可交互的像素伙伴，支持 **单宠自由开关（GLM 小智 / Claude 蟹 / Gemini 猫 / GPT 白龙 / DeepSeek 蓝鲸 / 迷你小蟹角）** 与 **双宠经典 / 四宠同台 / 四宠+三蟹 / 五宠+三蟹 / 全员休息** 快捷预设（上游为新用户默认仅开启 GLM 小智；clean 分叉默认全员休息）：
 - **Claude 蟹**（`clawd`）、**Gemini 猫**（`cat`）、**GPT 白龙**（`dragon`）、**DeepSeek 蓝鲸**（`whale`）：16×10 统一 Canvas 像素渲染；
 - **迷你小蟹角**（`cowboy` 牛仔 / `shades` 墨镜 / `wizard` 巫师）：3 只小巧像素蟹在走廊巡逻、碰钳、翻越与互动。
 
@@ -16,7 +16,7 @@
   - `localStorage["zusage3.mascotMode"]`：宠物配置模式，闭集 `"duo" | "quad" | "quad_crabs" | "five_crabs" | "custom" | "off"`，缺省 `"custom"`。
   - `localStorage["zusage3.mascotRoster"]`：6 项单宠开关 JSON（`{g,c,k,d,w,m}`），缺省仅 `g` 为 `1`；已有配置保持原样。
   - `localStorage["zusage3.mascotEnabled"]`：兼容开关，缺省 `"1"`（开启小智），仅显式开启或任一宠物启用时为 `"1"`。
-  - `localStorage["zusage3.mascotHabitat"]`：昼夜像素摆件开关，缺省为开启（`1`），显式 `"0"` 关闭。
+  - `localStorage["zusage3.mascotHabitat"]`：v729 起不再读取——昼夜像素摆件的开关改由宠物配置 `environment.dayNight` 承接（面板在「环境」页签）；上游缺省开，clean 分叉缺省关。
 - **设置入口**：⚙ 设置面板左侧导航独立分区「像素伙伴 / Pixel mascot」（`data-sec="mascot"`）：
   - 六张花名册卡（`.zu-mascot-card[data-roster=g|c|k|d|w|m]`，Claude 蟹 / Gemini 猫 / GPT 白龙 / DeepSeek 蓝鲸 / 迷你小蟹角）：点击切换单宠上场（`aria-pressed="true"`、显示「上场中」）与休息，圆点色固定；
   - 五个预设按钮（`.zu-mascot-preset-btn[data-mpreset=duo|quad|quad_crabs|five_crabs|off]`）：双宠经典 / 四宠同台 / 四宠+三蟹 / 五宠+三蟹 / 全员休息，一键写入花名册；面板按当前花名册反向派生高亮的预设（自由组合即「自定义」语义，无按钮高亮）；
@@ -90,7 +90,7 @@
 
 ## 4. 验收场景
 
-1. 无既有偏好时仅开启 GLM 小智；既有阵容与全员休息设置不变。
+1. 无既有偏好时仅开启 GLM 小智；既有阵容与全员休息设置不变。（clean 分叉：无既有偏好时全员休息，不补种。）
 2. 启用「四宠+三蟹」预设后，舞台渲染 7 只伙伴（4 主宠 + 3 迷你小蟹角）；切换 `duo`（2 只）、`quad`（4 只）、`off`（0 只）及单宠开关后立即生效。
 3. 19 套双层精灵图索引完整；单击左右触发 `poke-left` / `poke-right`，450ms 内 4 连击触发 `tickle`，拖拽可达框顶并回弹。
 4. 关闭总开关或调用 `zuMascotDispose()` 后，所有 `.zu-mascot-stage` 节点、样式表、事件监听与定时器全部清零。**预览舞台是样式表的借用方**：在「像素伙伴」分区里点「全员休息」时面板的预览仍在展示样例花名册（`zuMascotPopulatePreview` 对空花名册回退 `quad_crabs`），09 分片的点击处理器会在 `zuMascotSyncEnabled()` 之后重新 `zuMascotMountPreview` 并把样式表挂回；因此 `zuMascotStopPreview`（面板关闭 / 切离分区）是预览生命周期的终点，功能已关闭时必须在此归还样式表——否则「全员休息」后关面板会残留一张 `style.zu-mascot-style`（Windows 真机 ZCode 4.1.2 v530 实证）。 建舞台或首帧抛错时同样归还：`zuMascotMountPreview` 只归还本次借来的样式表（进入前样式表不在才移除，活着的舞台自己挂过样式时不碰），清理已建 actor 的 window 指针监听与节点，异常原样上抛（调用方的错误处理不变）。
@@ -99,7 +99,7 @@
 
 ## GLM 小智
 
-- 新增蓝紫色像素灵狐「GLM 小智」，以独立花名册键 `g` 控制，新用户默认开启；旧配置缺少该键时保持关闭。
+- 新增蓝紫色像素灵狐「GLM 小智」，以独立花名册键 `g` 控制，新用户默认开启；旧配置缺少该键时保持关闭。（clean 分叉：新用户不默认开启。）
 - 设置面板可单独开关，原有预设保持原阵容并关闭小智；新增「五宠+三蟹」开启全部角色。跨窗口同步和重启恢复保留开关。
 - 小智使用独立造型与配色，接入现有全部姿态、点击、四连击、拖拽、叠塔、睡眠、会话状态和预览机制。
 

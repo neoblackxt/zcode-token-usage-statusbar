@@ -3,6 +3,7 @@
 Run from the repo root: uv run --with playwright python docs/promo/shoot_features.py
 Pass an output directory to preview the whole set without touching the README assets.
 """
+import os
 import sqlite3
 import subprocess
 import sys
@@ -100,10 +101,15 @@ if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "features"
     failures = []
     with sync_playwright() as p:
-        try:
-            browser = p.chromium.launch()
-        except Exception:
-            browser = p.chromium.launch(channel="chrome")
+        if os.environ.get("ZUSAGE_TEST_CHROME"):   # 显式指定的测试浏览器（如 Chrome Dev）
+            browser = p.chromium.launch(executable_path=os.environ["ZUSAGE_TEST_CHROME"])
+        else:
+            try:
+                browser = p.chromium.launch()
+            except Exception:   # 未执行 playwright install 时改用本机 Google Chrome
+                if os.name == "nt" and not os.environ.get("CI"):   # Windows 上不回落到安装路径上的正式版（日常浏览器）
+                    raise RuntimeError("Playwright 自带的 Chromium 不可用：请设环境变量 ZUSAGE_TEST_CHROME 指向测试用的浏览器（如 Chrome Dev）")
+                browser = p.chromium.launch(channel="chrome")
         for lang, filename in (("zh", "promo.html"), ("en", "promo.en.html")):
             directory = out if lang == "zh" else out / "en"
             directory.mkdir(parents=True, exist_ok=True)

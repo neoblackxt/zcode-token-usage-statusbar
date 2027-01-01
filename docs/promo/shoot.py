@@ -6,6 +6,7 @@
 不传参数时默认 promo.html → promo-preview.png 1280x720 悬停第 3 项；传 none 跳过悬停（无 tooltip 的静态版式）。
 """
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -134,10 +135,15 @@ CHECK_JS = """() => {
 }"""
 
 with sync_playwright() as p:
-    try:
-        browser = p.chromium.launch()
-    except Exception:   # 未执行 playwright install 时改用本机 Google Chrome
-        browser = p.chromium.launch(channel="chrome")
+    if os.environ.get("ZUSAGE_TEST_CHROME"):   # 显式指定的测试浏览器（如 Chrome Dev）
+        browser = p.chromium.launch(executable_path=os.environ["ZUSAGE_TEST_CHROME"])
+    else:
+        try:
+            browser = p.chromium.launch()
+        except Exception:   # 未执行 playwright install 时改用本机 Google Chrome
+            if os.name == "nt" and not os.environ.get("CI"):   # Windows 上不回落到安装路径上的正式版（日常浏览器）
+                raise RuntimeError("Playwright 自带的 Chromium 不可用：请设环境变量 ZUSAGE_TEST_CHROME 指向测试用的浏览器（如 Chrome Dev）")
+            browser = p.chromium.launch(channel="chrome")
     page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=SCALE)
     page.goto(URL, wait_until="load")
     page.wait_for_function("window.__promoReady === true", timeout=20000)
