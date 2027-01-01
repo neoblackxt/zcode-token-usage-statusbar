@@ -13,8 +13,9 @@ zcode.cjs 上还有 engine-patch.cjs（自动压缩阈值/摘要模型）与外�
 字节编码在自身注释标记里，逆变换只还原这段字节，不影响文件其余部分；外部工具打的无负载
 同名标记归外部工具管理，本模块识别为已应用、不重复打也不代为剥离。
 
-接入点：patch_install.py install（含已注入重跑与 --finalize）与 enhance-apply CLI（⚙ 开关
-变更即时同步）调 apply_runtime_units；卸载调 restore_runtime_units 全撤（不读开关重应用）。
+接入点：install() 非收尾外层出口与 finalize_tmp() 成功换包出口统一调 apply_runtime_units；
+enhance-apply CLI（⚙ 开关变更即时同步）调 apply_runtime_units；卸载由 remove() 入口、
+remove() 收尾（finalize_tmp remove 成功出口）与 overlay_install 卸载段调 restore_runtime_units 全撤。
 安全原则：锚点与跨度结构不符即跳过并告警，写盘前语法检查不过则不替换原文件，单次原子替换。
 
 Python 3.8+ 标准库，无第三方依赖。
@@ -138,10 +139,12 @@ def runtime_path(asar_path):
     return candidates[0]
 
 
-def _read_flags(asar_path):
-    """读 config.json 的全部键（运行时目录优先，其次数据目录与 sudo 真实用户家目录）。"""
-    import patch_install
-    bases = [Path(patch_install.RUNTIME), Path.home() / ".zcode" / "zcode-token-usage-statusbar"]
+def _read_flags(asar_path, runtime_dir=None):
+    """读 config.json 的全部键（指定/运行时目录优先，其次数据目录与 sudo 真实用户家目录）。"""
+    if runtime_dir is None:
+        import patch_install
+        runtime_dir = patch_install.RUNTIME
+    bases = [Path(runtime_dir), Path.home() / ".zcode" / "zcode-token-usage-statusbar"]
     try:
         from runtime_lock import real_home, sudo_user
         user_home = real_home(lambda: sudo_user(sys.platform), Path.home)
@@ -160,8 +163,10 @@ def _read_flags(asar_path):
 
 
 def _units_lock_path(target, runtime_dir=None):
-    import patch_install
-    base = Path(runtime_dir) if runtime_dir is not None else Path(patch_install.RUNTIME)
+    if runtime_dir is None:
+        import patch_install
+        runtime_dir = patch_install.RUNTIME
+    base = Path(runtime_dir)
     digest = hashlib.sha256(str(target.resolve()).encode("utf-8")).hexdigest()[:16]
     return base / (".zusage-enhance-units-%s.lock" % digest)
 
@@ -195,21 +200,24 @@ def _syntax_check_runtime(tmp_path, asar_path):
     return True
 
 
-def _sync_target(asar_path, log=None, flags=None, remove_only=False):
-    """在目标锁内对当前字节先剥自身标记再按开关（或全撤）重建并原子替换，返回报告。"""
+def _sync_target(asar_path, log=None, flags=None, remove_only=False, runtime_dir=None):
+    """在目标锁内对当前字节先剥自身标记再按开关（或全撤）重建并原子替换，返回报告。
+
+    flags 为 None 时在锁内现读 config：每次开关写都先于对应子进程启动，最后持锁者读到的
+    必然不早于最后一次开关写入，避免锁外旧快照在后拿锁时覆盖新开关结果。
+    """
     import runtime_lock
     say = log or (lambda msg: None)
     target = runtime_path(asar_path)
     if not target.is_file():
         say("[units] %s 不存在（非标准布局？），增强单元整体跳过" % target.name)
         return {"target": str(target), "present": False, "ok": remove_only, "units": {}}
-    flags = flags if flags is not None else _read_flags(asar_path)
-    lock_path = _units_lock_path(target)
+    lock_path = _units_lock_path(target, runtime_dir=runtime_dir)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with runtime_lock.file_lock(lock_path, timeout=8.0):
+        flags = flags if flags is not None else _read_flags(asar_path, runtime_dir=runtime_dir)
         original = target.read_bytes()
         data = original
-        notes = {}
         units_report = {}
         for unit in UNIT_REGISTRY:
             data = unit["strip"](data)   # 先剥自身旧标记：禁用即撤、启用重打也不叠加
@@ -285,22 +293,22 @@ def _sync_target(asar_path, log=None, flags=None, remove_only=False):
     return {"target": str(target), "present": True, "ok": ok, "units": units_report}
 
 
-def apply_runtime_units(asar_path, log=None, flags=None):
+def apply_runtime_units(asar_path, log=None, flags=None, runtime_dir=None):
     """按 config 开关同步增强单元到 zcode.cjs（启用应用、禁用精确撤除，幂等）。"""
-    return _sync_target(asar_path, log=log, flags=flags, remove_only=False)
+    return _sync_target(asar_path, log=log, flags=flags, remove_only=False, runtime_dir=runtime_dir)
 
 
-def restore_runtime_units(asar_path, log=None, flags=None):
+def restore_runtime_units(asar_path, log=None, flags=None, runtime_dir=None):
     """卸载/修复回滚：从当前字节剥离全部已注册单元，不按开关重应用，不依赖整文件备份。"""
-    return _sync_target(asar_path, log=log, flags=flags, remove_only=True)
+    return _sync_target(asar_path, log=log, flags=flags, remove_only=True, runtime_dir=runtime_dir)
 
 
-def units_status(asar_path, flags=None):
+def units_status(asar_path, flags=None, runtime_dir=None):
     """check 用只读状态：逐单元文件三态、开关态、本模块标记在否与 in_sync。"""
     target = runtime_path(asar_path)
     if not target.is_file():
         return {"target": str(target), "present": False, "in_sync": False, "units": {}}
-    flags = flags if flags is not None else _read_flags(asar_path)
+    flags = flags if flags is not None else _read_flags(asar_path, runtime_dir=runtime_dir)
     data = target.read_bytes()
     report = {"target": str(target), "present": True, "in_sync": True, "units": {}}
     for unit in UNIT_REGISTRY:

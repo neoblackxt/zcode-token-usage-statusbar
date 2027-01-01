@@ -1778,7 +1778,12 @@ def _replace_pending(operation, verified=None, client_closed=None, loader=None):
 
 
 def finalize_tmp(operation="install", client_closed=None, verified=None):
-    """只收尾可信包且客户端已退出；OSError 可重试，PendingTmpError 须取消。"""
+    """只收尾可信包且客户端已退出；OSError 可重试，PendingTmpError 须取消。
+
+    换包成功后在 asar 目标锁外统一收尾增强单元（install 包按开关同步、remove 包撤净单元）：
+    install --finalize 与 install_monitor 收尾都经这里；直接调单元模块包装函数，不回调
+    install()/remove() 避免递归换包。单元同步失败不翻转 asar 已完成换包的结果。
+    """
     closed = client_closed if client_closed is not None else lambda: not client_running()
     if not closed():
         return False
@@ -1789,7 +1794,14 @@ def finalize_tmp(operation="install", client_closed=None, verified=None):
     with _target_lock():
         if not closed():
             return False
-        return _replace_pending(operation, verified=verified, client_closed=closed, loader=False)   # finalize：客户端必已退，loader 不在场（v684 终检 F2）
+        pkg_operation = _load_tmp_metadata().get("operation")   # 换包清理 sidecar 前取本次包类型
+        ok = _replace_pending(operation, verified=verified, client_closed=closed, loader=False)   # finalize：客户端必已退，loader 不在场（v684 终检 F2）
+    if ok:
+        if pkg_operation == "remove":
+            remove_enhance_units()
+        else:
+            _apply_enhance_units()
+    return ok
 
 
 # ---------- 安装 / 卸载 ----------
@@ -1977,17 +1989,20 @@ def supplement_patches(plan_bridge=None, *, snapshot=None):
 def install(finalize=False, before_publish=None, *, extra_modify=None):
     """Install the loader and available archive patches in a single package."""
     if finalize:
-        return _install(finalize=True)
+        return _install(finalize=True)   # 收尾经 finalize_tmp 成功出口统一同步单元，不重复调度
     assert LOADER.exists(), L(f"loader 缺失：{LOADER}", f"loader missing: {LOADER}")
     if not target_writable():
         sudo_hint()
         return False
     try:
         with _target_lock():
-            return _install(before_publish=before_publish, extra_modify=extra_modify)
+            ok = _install(before_publish=before_publish, extra_modify=extra_modify)
     except OSError as e:
         print(L(f"安装锁获取失败：{e}", f"Cannot acquire install lock: {e}"))
         return False
+    # 唯一非收尾安装出口：当场成功、已注入未变与排定待收尾统一按开关同步 zcode.cjs（不影响状态栏安装返回值）
+    _apply_enhance_units()
+    return ok
 
 
 def _install(finalize=False, before_publish=None, extra_modify=None):
@@ -2002,7 +2017,6 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
             return False
         if ok:
             cleanup_legacy_bak()
-            _apply_enhance_units()
         return ok
     assert LOADER.exists(), L(f"loader 缺失：{LOADER}", f"loader missing: {LOADER}")
     try:
@@ -2032,7 +2046,6 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
     if not changed:
         print(L("已安装，注入行已指向当前目录。", "Already installed; the injection points at the current directory."))
         cleanup_legacy_bak()
-        _apply_enhance_units()   # 官方升级可能只覆盖了 zcode.cjs：已注入重跑同样按开关补齐单元
         return True
 
     original_without_loader = ZUSAGE_LINE_RE.sub(b"", entry)
@@ -2086,7 +2099,6 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
             print(L("重启 ZCode 后悬浮条生效。若弹出了监控窗口，它会确认结果后自动关闭。",
                     "The floating bar activates after restarting ZCode. If a monitor window opened, it confirms the result and closes automatically."))
             cleanup_legacy_bak()
-            _apply_enhance_units()
             launch_monitor(time.time())
             return True
         except PendingTmpError as e:
@@ -2120,7 +2132,6 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
         return False
     print(L("完成。启动 ZCode 即可在窗口底部看到悬浮条。", "Done. Start ZCode and the floating bar appears at the bottom of the window."))
     cleanup_legacy_bak()
-    _apply_enhance_units()
     launch_monitor(time.time())
     return True
 
@@ -2151,13 +2162,15 @@ def _enhance_units_mod():
 
 
 def _apply_enhance_units():
-    """安装/重跑调度：按 config 开关同步增强单元到 zcode.cjs。返回是否同步达成；不阻断安装结果。"""
+    """安装/重跑/收尾调度：按 config 开关同步增强单元到 zcode.cjs。不影响状态栏安装返回值。"""
     mod = _enhance_units_mod()
     if mod is None:
         return False
     try:
-        report = mod.apply_runtime_units(ASAR, log=print)
-        ok = report.get("present") is True and report.get("ok") is True
+        report = mod.apply_runtime_units(ASAR, log=print, runtime_dir=RUNTIME)
+        if report.get("present") is not True:
+            return True   # 无 zcode.cjs 布局：整体跳过属正常降级，不打印失败告警
+        ok = report.get("ok") is True
         if not ok:
             print(L("增强补丁单元未全部生效（不影响状态栏安装；详情见上方 [units] 行）",
                     "Some enhance patch units did not apply (status bar install unaffected; see [units] lines)"))
@@ -2174,7 +2187,7 @@ def remove_enhance_units():
     if mod is None:
         return True   # 运行目录本无单元模块（从未带单元链）：无可撤内容，不阻塞状态栏卸载
     try:
-        report = mod.restore_runtime_units(ASAR, log=print)
+        report = mod.restore_runtime_units(ASAR, log=print, runtime_dir=RUNTIME)
         # 目标文件不存在视为无残留；存在时必须确认已撤净
         return report.get("ok") is True and (report.get("present") is True or not mod.runtime_path(ASAR).exists())
     except Exception as e:
@@ -2305,7 +2318,7 @@ def check():
     _mod = _enhance_units_mod()
     if _mod is not None:
         try:
-            for unit_id, info in _mod.units_status(ASAR).get("units", {}).items():
+            for unit_id, info in _mod.units_status(ASAR, runtime_dir=RUNTIME).get("units", {}).items():
                 print(L(f"增强单元 {unit_id}:", f"Enhance unit {unit_id}:"), info.get("status"),
                       L(f"（开关={'开' if info.get('enabled') else '关'}，本模块已应用={'是' if info.get('applied_by_us') else '否'}）",
                         f"(enabled={info.get('enabled')}, applied_by_us={info.get('applied_by_us')})"),
@@ -4392,7 +4405,7 @@ def main(argv=None):
         mod = _enhance_units_mod()
         if mod is None:
             return False
-        report = mod.apply_runtime_units(ASAR, log=lambda m: print(m, file=sys.stderr))
+        report = mod.apply_runtime_units(ASAR, log=lambda m: print(m, file=sys.stderr), runtime_dir=RUNTIME)
         for uid, info in report.get("units", {}).items():
             if not info.get("ok"):
                 print(f"[units] {uid}: 未达目标状态（status={info.get('status')} detail={info.get('detail')}）", file=sys.stderr)

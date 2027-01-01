@@ -6,15 +6,20 @@
 官方升级换文件后不降级、开关关断真实撤除、卸载不按 config 重应用、非布尔配置 fail-closed、
 语法检查不过拒写、并发锁与临时文件清理、分发清单与跨层配置键登记一致。
 """
+import contextlib
 import importlib.util
+import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -344,6 +349,175 @@ class ManifestAndWiringGuards(unittest.TestCase):
         self.assertIn("enhance_patch_cron_title === true", inj)
         config_example = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
         self.assertIs(config_example["enhance_patch_cron_title"], False)
+
+
+class InstallStagingAndLockOrderTests(unittest.TestCase):
+    """R2-2 排定/收尾统一调度与 R2-1 锁内读开关真值的端到端回归（真实 asar、真实换包、双真实子进程）。"""
+
+    def setUp(self):
+        from tests.helpers.py_test_support import make_asar
+        self.make_asar = make_asar
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        (self.base / "glm").mkdir()
+        self.pristine = make_pristine()
+        self.runtime = self.base / "glm" / "zcode.cjs"
+        self.runtime.write_bytes(self.pristine)
+        self.asar = self.base / "app.asar"
+        self.make_asar(self.asar)
+        self.rt = self.base / "runtime"
+        self.rt.mkdir()
+        (self.rt / "inject-main.cjs").write_text("// fixture", encoding="utf-8")
+        (self.rt / "config.json").write_text(json.dumps({"enhance_patch_cron_title": True}), encoding="utf-8")
+
+        self.old_rt_dir, self.old_asar = patch_install.RUNTIME, patch_install.ASAR
+        self.addCleanup(lambda: (patch_install.set_runtime(str(self.old_rt_dir)),
+                                 patch_install.set_target(str(self.old_asar))))
+        patch_install.set_target(str(self.asar))
+        patch_install.set_runtime(str(self.rt))
+        prev_mon = os.environ.get("ZUSAGE_NO_MONITOR")
+        prev_quiet = os.environ.get("ZUSAGE_MONITOR_QUIET")
+        def _restore_env():
+            for k, v in (("ZUSAGE_NO_MONITOR", prev_mon), ("ZUSAGE_MONITOR_QUIET", prev_quiet)):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.addCleanup(_restore_env)
+        os.environ["ZUSAGE_NO_MONITOR"] = "1"
+        os.environ["ZUSAGE_MONITOR_QUIET"] = ""
+
+    def _locked_tmp_os_replace(self):
+        real_replace = os.replace
+        tmp_path = patch_install.TMP
+
+        def locked(src, dst):
+            if Path(src) == tmp_path:
+                raise PermissionError("asar held by running client")
+            return real_replace(src, dst)
+        return mock.patch.object(patch_install.os, "replace", side_effect=locked)
+
+    def test_r22_staged_install_outer_and_monitor_finalize_both_sync(self):
+        with mock.patch.object(patch_install, "client_running", return_value=True), \
+                self._locked_tmp_os_replace(), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            ok = patch_install.install()
+        self.assertFalse(ok, "运行中换包失败应返回 False（排定待收尾）")
+        self.assertTrue(patch_install.TMP.is_file(), "待收尾 TMP 已排定")
+        self.assertTrue(json.loads(patch_install.TMP_META.read_text(encoding="utf-8"))["operation"] == "install")
+        self.assertIn(patch_units.CRON_MARKER, self.runtime.read_bytes(),
+                      "排定分支 install() 外层出口必须同步 zcode.cjs 单元")
+
+        # 模拟排定后官方升级又覆盖 zcode.cjs 清掉补丁：监控收尾 finalize_tmp 必须按 config 再同步
+        self.runtime.write_bytes(self.pristine)
+        self.assertNotIn(patch_units.CRON_MARKER, self.runtime.read_bytes())
+        with mock.patch.object(patch_install, "client_running", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fin = patch_install.finalize_tmp(operation=None, client_closed=lambda: True, verified={})
+        self.assertTrue(fin, "客户端退出后 finalize_tmp 完成换包")
+        self.assertTrue(patch_install.ZUSAGE_LINE_RE.search(patch_install.entry_bytes_of(self.asar)))
+        self.assertIn(patch_units.CRON_MARKER, self.runtime.read_bytes(),
+                      "监控收尾 finalize_tmp 完成后 zcode.cjs 补丁必须已按开关应用")
+        st = patch_units.units_status(self.asar, runtime_dir=str(self.rt))
+        self.assertTrue(st["units"]["cron-title"]["enabled"])
+        self.assertTrue(st["in_sync"])
+
+    def test_r22_staged_remove_finalize_retries_failed_entry_strip(self):
+        self.assertTrue(patch_units.apply_runtime_units(
+            self.asar, flags={"enhance_patch_cron_title": True}, runtime_dir=str(self.rt))["ok"])
+        self.assertIn(patch_units.CRON_MARKER, self.runtime.read_bytes())
+        self.make_asar(self.asar, b"official;" + patch_install.INJECT_LINE.encode())
+
+        real_remove_units = patch_install.remove_enhance_units
+        calls = {"n": 0}
+
+        def flaky_remove_units():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return False   # 模拟入口剥离时 zcode.cjs 被短暂占用
+            return real_remove_units()
+
+        with mock.patch.object(patch_install, "remove_enhance_units", side_effect=flaky_remove_units), \
+                mock.patch.object(patch_install, "client_running", return_value=True), \
+                self._locked_tmp_os_replace(), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            rm_ok = patch_install.remove()
+        self.assertFalse(rm_ok)
+        self.assertEqual(json.loads(patch_install.TMP_META.read_text(encoding="utf-8"))["operation"], "remove")
+        self.assertIn(patch_units.CRON_MARKER, self.runtime.read_bytes(), "入口剥离失败时单元暂存")
+
+        with mock.patch.object(patch_install, "client_running", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fin = patch_install.finalize_tmp(operation=None, client_closed=lambda: True, verified={})
+        self.assertTrue(fin)
+        self.assertFalse(patch_install.ZUSAGE_LINE_RE.search(patch_install.entry_bytes_of(self.asar)))
+        self.assertEqual(self.runtime.read_bytes(), self.pristine,
+                         "finalize_tmp 收尾 remove 包必须重试并撤净本模块单元补丁")
+
+    def test_r21_flags_read_inside_lock_two_process_stale_delay(self):
+        ready = self.base / "a-ready.flag"
+        release = self.base / "a-release.flag"
+        script = self.base / "_proc_a.py"
+        script.write_text(
+            "import sys, time, contextlib\n"
+            "from pathlib import Path\n"
+            "root, asar, rt, ready, release = sys.argv[1:6]\n"
+            "sys.path.insert(0, root)\n"
+            "import runtime_lock, patch_install\n"
+            "orig = runtime_lock.file_lock\n"
+            "state = {'hit': False}\n"
+            "@contextlib.contextmanager\n"
+            "def gated(path, timeout=10.0, **kw):\n"
+            "    if not state['hit'] and '.zusage-enhance-units-' in str(path):\n"
+            "        state['hit'] = True\n"
+            "        Path(ready).write_text('1', encoding='ascii')\n"
+            "        deadline = time.monotonic() + 20\n"
+            "        while not Path(release).exists() and time.monotonic() < deadline:\n"
+            "            time.sleep(0.02)\n"
+            "    with orig(path, timeout=timeout, **kw) as v:\n"
+            "        yield v\n"
+            "runtime_lock.file_lock = gated\n"
+            "ok = patch_install.main(['enhance-apply', '--asar', asar, '--runtime', rt])\n"
+            "sys.exit(0 if ok is True else 1)\n",
+            encoding="utf-8")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        pa = subprocess.Popen(
+            [sys.executable, "-B", str(script), str(ROOT), str(self.asar), str(self.rt), str(ready), str(release)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
+        try:
+            deadline = time.monotonic() + 15
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(ready.exists(), "子进程 A 未按时到达锁前屏障")
+
+            cfg = self.rt / "config.json"
+            tmp_cfg = self.rt / "config.json.tmp"
+            tmp_cfg.write_text(json.dumps({"enhance_patch_cron_title": False}), encoding="utf-8")
+            os.replace(tmp_cfg, cfg)
+            rb = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "patch_install.py"), "enhance-apply",
+                 "--asar", str(self.asar), "--runtime", str(self.rt)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, env=env)
+            self.assertEqual(rb.returncode, 0, rb.stderr[-500:])
+            self.assertNotIn(patch_units.CRON_MARKER, self.runtime.read_bytes(), "B 已按 false 撤掉补丁")
+
+            release.write_text("1", encoding="ascii")
+            _out_a, err_a = pa.communicate(timeout=30)
+            self.assertEqual(pa.returncode, 0, err_a[-500:])
+        finally:
+            release.write_text("1", encoding="ascii")
+            if pa.poll() is None:
+                pa.kill()
+                pa.communicate(timeout=10)
+
+        self.assertEqual(self.runtime.read_bytes(), self.pristine,
+                         "后拿锁的 A 不得用锁外旧快照把补丁重新打上；最终文件须服从最新 config=False")
+        self.assertEqual(json.loads((self.rt / "config.json").read_text(encoding="utf-8"))["enhance_patch_cron_title"], False)
+        st = patch_units.units_status(self.asar, runtime_dir=str(self.rt))
+        self.assertTrue(st["in_sync"], "最终 units_status 与 config=False 一致")
+        self.assertEqual(sorted(p.name for p in (self.base / "glm").iterdir()), ["zcode.cjs"])
+        self.assertFalse(list(ROOT.glob(".zusage-enhance-units-*.lock")), "锁文件不得落在仓库目录")
 
 
 if __name__ == "__main__":
