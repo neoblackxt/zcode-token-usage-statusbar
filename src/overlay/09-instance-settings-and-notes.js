@@ -433,7 +433,7 @@
       if (sjStatus) sjStatus.textContent = !state.healSecondJumpSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       var epCron = panel.querySelector(".zu-ep-cron-title");   // ⚙ → ZCode 增强：宿主补丁单元（cron 标题），勾选态由主进程推送的 enhancePatchUnits.cronTitle 决定
-      if (epCron) { epCron.checked = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false); epCron.disabled = !state.enhancePatchUnitsSupported; }   // 缺省开（与安装器 default 一致）；旧主进程不推该字段（冷文件未重启）：置灰
+      /* 显式 true 才开（与安装器一致）；旧主进程不推该字段（冷文件未重启）：置灰 */ if (epCron) { epCron.checked = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true); epCron.disabled = !state.enhancePatchUnitsSupported; }
       var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
       if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
@@ -5758,19 +5758,20 @@
       }
       if (t2.classList.contains("zu-ep-cron-title")) {
         /* ⚙ → ZCode 增强：宿主补丁单元（cron 标题）开关。乐观更新同款：真值以主进程写 config.json 的
-           enhance_patch_cron_title 后回推为准；旧主进程不推该字段（勾选框已置灰），兜底不发并回显。 */
+           enhance_patch_cron_title 后回推为准；应用失败主进程回滚 config 并回 ok:false，此处同步还原勾选。
+           旧主进程不推该字段（勾选框已置灰），兜底不发并回显。 */
         if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
         var requestedEp = t2.checked;
-        var previousEp = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false);
+        var previousEp = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true);
         if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
         state.enhancePatchUnits.cronTitle = requestedEp;
         showSettingsFeedback(false, true);
         pluginRequest("host-patch-toggle", { unit: "cron-title", enabled: requestedEp }, function (result) {
           if (inactive()) return;
-          if (result.ok) { showSettingsFeedback(false, false); return; }
+          if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
           state.enhancePatchUnits.cronTitle = previousEp;
           syncUpdate();   // 回显逻辑在 syncUpdate（勾选态随 state.enhancePatchUnits），与广播路径同一条
-          showSettingsFeedback(true);
+          showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
         });
         return;
       }

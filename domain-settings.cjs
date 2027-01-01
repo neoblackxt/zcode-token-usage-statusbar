@@ -186,39 +186,56 @@ async function setHealSecondJumpEnabled(enabled, wc, requestId) {
 }
 
 /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键；键白名单与
- * patch_units.py 的 UNIT_REGISTRY 手工同步，新增单元在此登记）。开关落 config 后 spawn
- * patch_install.py enhance-apply 即时重应用 zcode.cjs 单元：CLI 运行时每次会话启动加载，
- * 新会话即生效，无需重启桌面端。即时应用失败只记日志——开关状态已落 config，下次安装
- * / 修复安装时兜底应用；回执恒 ok（开关本身写成功即成）。子进程短命（30s 硬超时），
- * 经 scope.trackChild + scope.track 登记：换代排水等它走完，释放时随 children 收割。 */
+ * patch_units.py 的 UNIT_REGISTRY 手工同步，新增单元在此登记；安装器只认显式 true）。
+ * 开关先落 config 再 spawn patch_install.py enhance-apply 同步 zcode.cjs 单元；子进程退出码
+ * 非 0 或 spawn 失败时把 config 回滚到开关前的布尔态并回执 ok:false，保证 config、界面勾选与
+ * 文件里的补丁三者一致。execFile 服务已由监督核登记 trackChild，这里再经 scope.track 登记
+ * 整个 Promise：换代排水（quiesce -> scope.idle）等子进程走完，释放时随作用域收割。 */
 const ENHANCE_PATCH_UNIT_KEYS = { "cron-title": "enhance_patch_cron_title" };
 
+function runEnhanceApplyChild(python) {
+  const exe = python && typeof python === "object" && python !== null ? python.exe : python;
+  const pre = python && typeof python === "object" && python !== null && Array.isArray(python.pre) ? python.pre : [];
+  const asar = path.join(process.resourcesPath || "", "app.asar");
+  const args = [...pre, path.join(HERE, "patch_install.py"), "enhance-apply", "--asar", asar, "--runtime", HERE];
+  return new Promise((resolve, reject) => {
+    execFile(exe, args, { windowsHide: true, timeout: 25000, maxBuffer: 1024 * 1024 }, (error, _stdout, stderr) => {
+      if (error) {
+        const tail = String(stderr || error.message || "").trim().split("\n").slice(-3).join(" ").slice(0, 240);
+        reject(new Error(tail || "enhance-apply failed"));
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
 async function setEnhancePatchUnit(unitId, enabled, wc, requestId) {
-  const key = ENHANCE_PATCH_UNIT_KEYS[unitId];
+  const key = Object.prototype.hasOwnProperty.call(ENHANCE_PATCH_UNIT_KEYS, unitId) ? ENHANCE_PATCH_UNIT_KEYS[unitId] : null;
   if (!key || typeof enabled !== "boolean") {
     deliverPluginRequest(wc, requestId, { ok: false, error: "invalid enhance unit" });
     return;
   }
   try {
     const { updateConfig } = pluginUpdaterModule();
+    const previousEnabled = (readCfgCached() || {})[key] === true;
     await updateConfig(HERE, { [key]: enabled }, pythonArgv());
     invalidateCfgCache();
     try {
-      const python = pythonArgv();
-      const pre = python && typeof python === "object" && python !== null && Array.isArray(python.pre) ? python.pre : [];
-      const exe = python && typeof python === "object" && python !== null ? python.exe : python;
-      const asar = path.join(process.resourcesPath || "", "app.asar");
-      const work = new Promise((resolve) => {
-        const child = execFile(exe,
-          [...pre, path.join(HERE, "patch_install.py"), "enhance-apply", "--asar", asar, "--runtime", HERE],
-          { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 },
-          (error) => { if (error) LOG("enhance-apply failed:", error.message); resolve(); });
-        scope.trackChild(child);
-      });
+      const work = runEnhanceApplyChild(pythonArgv());
       scope.track(work);
       await work;
-    } catch (e) {
-      LOG("enhance-apply spawn failed:", e.message);
+    } catch (applyError) {
+      LOG(key, "enhance-apply failed, rolling back config:", applyError.message);
+      try {
+        await updateConfig(HERE, { [key]: previousEnabled }, pythonArgv());
+        invalidateCfgCache();
+      } catch (rollbackError) {
+        LOG(key, "config rollback failed:", rollbackError.message);
+      }
+      broadcastPluginState();
+      deliverPluginRequest(wc, requestId, { ok: false, error: applyError.message });
+      return;
     }
     broadcastPluginState();
     deliverPluginRequest(wc, requestId, { ok: true });

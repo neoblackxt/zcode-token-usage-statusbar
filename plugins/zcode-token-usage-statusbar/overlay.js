@@ -1446,7 +1446,7 @@
     
 
 
-    enhancePatchUnits: { cronTitle: !(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === false) },
+    enhancePatchUnits: { cronTitle: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === true) },
     enhancePatchUnitsSupported: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && typeof window.__zusagePluginState.enhancePatchUnits.cronTitle === "boolean"),
     
 
@@ -3152,7 +3152,7 @@ function zuPctOf(a, b) {
     }
     if (s && typeof s.insightsEntryEnabled === "boolean") { state.insightsEntryEnabled = s.insightsEntryEnabled; state.insightsEntrySupported = true; }   
     if (s && typeof s.healSecondJumpEnabled === "boolean") { state.healSecondJumpEnabled = s.healSecondJumpEnabled; state.healSecondJumpSupported = true; }   
-    if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = { cronTitle: s.enhancePatchUnits.cronTitle }; state.enhancePatchUnitsSupported = true; }   
+      if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = Object.assign({}, state.enhancePatchUnits || {}, { cronTitle: s.enhancePatchUnits.cronTitle }); state.enhancePatchUnitsSupported = true; }
     if (s && s.sessionAssets && typeof s.sessionAssets.enabled === "boolean") state.sessionAssets = s.sessionAssets;   
     if (s && (s.enhanceContext || s.suggestContext) && typeof zuSuggestOnConfigChanged === "function") {
       try { zuSuggestOnConfigChanged(); } catch (eSugCfg) { }    
@@ -73119,7 +73119,7 @@ var ZU_THEME_THUMBNAILS = { snowtale: ZU_THEME_THUMBNAIL_SNOWTALE, frostrink: ZU
       settingRow('<input type="checkbox" class="zu-q-autorun">', L("会话结束后自动执行排队问题", "Auto-run stuck queue items"), L("仅当 ZCode 自己的队列自动执行被卡住时接管：会话空闲后排队项仍长时间不动（例如 /goal 干完活但收尾验证没跑），代替你逐条点击「立即」。出错暂停、手动停止或你手动暂停的队列不会被触碰。默认关闭。", "Takes over only when ZCode's own queue auto-run is stuck: items stay queued long after the session goes idle (e.g. a /goal finished its work but never ran its completion check) — clicks Send now for you, one by one. Queues paused by errors, manual stops, or paused manually are never touched. Off by default.")) +
       
 
-      settingRow('<input type="checkbox" class="zu-ep-cron-title">', L("Cron 任务不改写会话标题", "Keep session titles after cron tasks"), L("ZCode 在定时任务（CronCreate）成功后会把当前会话的标题改写成任务名。开启后插件会移除这个改写调用，会话标题保持你自己起的名字。改动写进 ZCode 的运行时文件，开关变更后立即应用，之后新开的会话即生效。默认开启。", "After a scheduled task (CronCreate) succeeds, ZCode rewrites the current session title to the task name. When enabled, the plugin removes that rewrite so session titles keep the names you gave them. The change patches ZCode's runtime file and is applied immediately once toggled; it takes effect for sessions started afterwards. On by default.")) +
+      settingRow('<input type="checkbox" class="zu-ep-cron-title">', L("Cron 任务不改写会话标题", "Keep session titles after cron tasks"), L("ZCode 在定时任务（CronCreate）成功后会把当前会话的标题改写成任务名。开启后插件移除这个改写调用（写入运行时文件 glm/zcode.cjs，只改这一段，不影响压缩阈值等其它补丁），会话标题保持你自己起的名字。开启后立即应用、之后新开的会话生效；应用失败时开关自动还原。默认关闭，需显式开启。已由其它补丁工具改写标题的，归该工具管理。", "After a scheduled task (CronCreate) succeeds, ZCode rewrites the current session title to the task name. When enabled, the plugin removes that rewrite (in runtime file glm/zcode.cjs, touching only this span and no other patches) so session titles keep the names you gave them. Applied immediately on toggle and takes effect for new sessions; if applying fails, the switch reverts automatically. Off by default; enable explicitly. Patches already applied by another tool stay managed by that tool.")) +
       '<div class="pnote zu-ep-cron-title-status" role="status" aria-live="polite"></div>' +
       
 
@@ -82170,7 +82170,7 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (sjStatus) sjStatus.textContent = !state.healSecondJumpSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       var epCron = panel.querySelector(".zu-ep-cron-title");   
-      if (epCron) { epCron.checked = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false); epCron.disabled = !state.enhancePatchUnitsSupported; }   
+        if (epCron) { epCron.checked = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true); epCron.disabled = !state.enhancePatchUnitsSupported; }
       var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
       if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
@@ -87496,18 +87496,19 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       if (t2.classList.contains("zu-ep-cron-title")) {
         
 
+
         if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
         var requestedEp = t2.checked;
-        var previousEp = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false);
+        var previousEp = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true);
         if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
         state.enhancePatchUnits.cronTitle = requestedEp;
         showSettingsFeedback(false, true);
         pluginRequest("host-patch-toggle", { unit: "cron-title", enabled: requestedEp }, function (result) {
           if (inactive()) return;
-          if (result.ok) { showSettingsFeedback(false, false); return; }
+          if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
           state.enhancePatchUnits.cronTitle = previousEp;
           syncUpdate();   
-          showSettingsFeedback(true);
+          showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
         });
         return;
       }

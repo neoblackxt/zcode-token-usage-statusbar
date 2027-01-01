@@ -99,7 +99,7 @@
     }
     if (s && typeof s.insightsEntryEnabled === "boolean") { state.insightsEntryEnabled = s.insightsEntryEnabled; state.insightsEntrySupported = true; }   // v504：旧主进程不推该字段，勾选框保持置灰
     if (s && typeof s.healSecondJumpEnabled === "boolean") { state.healSecondJumpEnabled = s.healSecondJumpEnabled; state.healSecondJumpSupported = true; }   // v684：同上，更新后自动第二跳开关随帧合并
-    if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = { cronTitle: s.enhancePatchUnits.cronTitle }; state.enhancePatchUnitsSupported = true; }   // ⚙ → ZCode 增强：宿主补丁单元开关随帧合并（旧主进程不推该字段，勾选框保持置灰）
+    /* ⚙ → ZCode 增强：宿主补丁单元开关随帧合并（旧主进程不推该字段，勾选框保持置灰） */ if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = Object.assign({}, state.enhancePatchUnits || {}, { cronTitle: s.enhancePatchUnits.cronTitle }); state.enhancePatchUnitsSupported = true; }
     if (s && s.sessionAssets && typeof s.sessionAssets.enabled === "boolean") state.sessionAssets = s.sessionAssets;   // v660：同上，资源中心开关随帧合并
     if (s && (s.enhanceContext || s.suggestContext) && typeof zuSuggestOnConfigChanged === "function") {
       try { zuSuggestOnConfigChanged(); } catch (eSugCfg) { }   /* SUG21-P1-02：策略/用途授权变化 → 失效缓存与浮层（模块内签名去重） */

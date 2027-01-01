@@ -1342,10 +1342,9 @@ function pushPluginState(wc, state) {
   /* rateLine / quotaEnabled / restartNotice / enginePatch 随插件状态一起推送：⚙ 面板开关的真值都来自 config.json */
   const payload = { ...state, rateLine: readCfgCached().answer_rate_line !== false, quotaEnabled: quotaEnabled(),
     resetBadgeEnabled: resetBadgeEnabled(), insightsEntryEnabled: insightsEntryEnabled(), healSecondJumpEnabled: healSecondJumpEnabled(), restartNotice: readCfgCached().restart_notice !== false,
-    /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键，patch_units.py UNIT_REGISTRY 同名）。
-       语义与安装器的取值一致：显式 false 才关、缺省按单元 default（cron-title 缺省开）——所以用 `!== false`；
-       旧主进程没有 enhancePatchUnits 字段本身，渲染端按「不受支持」置灰。 */
-    enhancePatchUnits: { cronTitle: readCfgCached().enhance_patch_cron_title !== false },
+    /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键，与 patch_units.py UNIT_REGISTRY 对应）。
+       与安装器一致（原则 5）：显式布尔 true 才开，缺省与非布尔异常值一律关；旧主进程不推该字段时渲染端置灰。 */
+    enhancePatchUnits: { cronTitle: readCfgCached().enhance_patch_cron_title === true },
     enhanceEnabled: enhanceEnabled(), suggestEnabled: suggestEnabled(), enhanceProvider: enhanceProviderView(), enhanceContext: enhanceContextView(),   // v521 issue #553：上下文策略/能力视图随状态广播
     /* 自动建议的上下文外发用途授权（与增强按钮的授权分开）。视图函数缺席时按「未授权」回——读不到绝不自动放行。 */
     suggestContext: typeof suggestContextView === "function" ? suggestContextView() : { readable: false, autoConsent: false, revision: "", enabled: false, grantCount: 0 },
@@ -4669,7 +4668,7 @@ const MAIN_DOMAINS = [
   { id: "quota-detail", files: ["domain-quota-detail.cjs"], services: ["LOG", "fs", "path", "spawn"], drainMs: 3000, drainTimeout: "defer",   // 额度消耗明细：排水等已受理的本机查询、扩展握手与配置写走完；超时推迟换代，不杀在途查询
     deps: { HERE, ZUSAGE, pythonArgv, deliverPluginRequest, broadcastPluginState, quotaDetailPrefs, quotaClientNow: () => quotaClient,
       pluginUpdaterModule: () => require("./plugin-updater.cjs"), invalidateCfgCache: () => { cfgCache = null; } } },
-  { id: "settings", files: ["domain-settings.cjs"], services: ["LOG"], drainMs: 3000, drainTimeout: "defer",   // ⚙ 纯配置开关：排水等已受理的写走完；超时推迟换代，不在写盘中途切换
+  { id: "settings", files: ["domain-settings.cjs"], services: ["LOG", "path", "execFile"], drainMs: 3000, drainTimeout: "defer",   // ⚙ 配置开关与增强补丁单元开关（后者 spawn enhance-apply 同步）：排水等已受理的写与子进程走完；超时推迟换代，不在写盘中途切换
     deps: { HERE, readCfgCached, pythonArgv, broadcastPluginState, deliverPluginRequest, quotaClientNow: () => quotaClient,
       pluginUpdaterModule: () => require("./plugin-updater.cjs"), invalidateCfgCache: () => { cfgCache = null; } } },
   { id: "supporters", files: ["domain-supporters.cjs"], services: ["LOG", "fs", "path"], drainMs: 6000, drainTimeout: "defer",   // 只读公开名单：排水等在途 GET+缓存写走完（网络 ≤5s）；超时推迟换代，不在写盘中途切换
