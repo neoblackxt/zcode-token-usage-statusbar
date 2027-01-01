@@ -435,7 +435,7 @@ test("v823: the settings domain health check knows the sixth key and its 0~43200
   const healthOf = (keys) => {
     const ctx = { AUTO_RESET_CARD_KEYS: keys, pythonArgv: () => ({}), pluginUpdaterModule: () => ({}), scope: { idle: () => {} },
       setAnswerRateLine() {}, setRestartNotice() {}, setResetBadgeEnabled() {}, setAutoResetCardPrefs() {}, setSessionAssetsEnabled() {},
-      setInsightsEntryEnabled() {}, setHealSecondJumpEnabled() {}, module: { exports: {} } };
+      setInsightsEntryEnabled() {}, setHealSecondJumpEnabled() {}, setEnhancePatchUnit() {}, module: { exports: {} } };
     vm.runInNewContext(SRC.slice(expAt), ctx);
     return JSON.parse(JSON.stringify(ctx.module.exports.create().health()));
   };

@@ -1342,6 +1342,10 @@ function pushPluginState(wc, state) {
   /* rateLine / quotaEnabled / restartNotice / enginePatch 随插件状态一起推送：⚙ 面板开关的真值都来自 config.json */
   const payload = { ...state, rateLine: readCfgCached().answer_rate_line !== false, quotaEnabled: quotaEnabled(),
     resetBadgeEnabled: resetBadgeEnabled(), insightsEntryEnabled: insightsEntryEnabled(), healSecondJumpEnabled: healSecondJumpEnabled(), restartNotice: readCfgCached().restart_notice !== false,
+    /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键，patch_units.py UNIT_REGISTRY 同名）。
+       语义与安装器的取值一致：显式 false 才关、缺省按单元 default（cron-title 缺省开）——所以用 `!== false`；
+       旧主进程没有 enhancePatchUnits 字段本身，渲染端按「不受支持」置灰。 */
+    enhancePatchUnits: { cronTitle: readCfgCached().enhance_patch_cron_title !== false },
     enhanceEnabled: enhanceEnabled(), suggestEnabled: suggestEnabled(), enhanceProvider: enhanceProviderView(), enhanceContext: enhanceContextView(),   // v521 issue #553：上下文策略/能力视图随状态广播
     /* 自动建议的上下文外发用途授权（与增强按钮的授权分开）。视图函数缺席时按「未授权」回——读不到绝不自动放行。 */
     suggestContext: typeof suggestContextView === "function" ? suggestContextView() : { readable: false, autoConsent: false, revision: "", enabled: false, grantCount: 0 },
@@ -4381,6 +4385,8 @@ async function pollPluginRequests() {
           setInsightsEntryEnabled(req.enabled, wc, req.requestId);
         } else if (req && req.action === "heal-second-jump" && typeof req.enabled === "boolean") {
           setHealSecondJumpEnabled(req.enabled, wc, req.requestId);
+        } else if (req && req.action === "host-patch-toggle" && typeof req.unit === "string" && typeof req.enabled === "boolean") {
+          settingsRoute("setEnhancePatchUnit", [req.unit, req.enabled, wc, req.requestId], wc, req.requestId);   // ⚙ → ZCode 增强：宿主补丁单元开关（域写 config + 即时重应用）
         } else if (req && req.action === "auto-reset-card" && req.patch && typeof req.patch === "object") {
           setAutoResetCardPrefs(req.patch, wc, req.requestId);   // v613：⚙ 自动使用重置卡参数写入
         } else if (req && req.action === "mobile-relay") {

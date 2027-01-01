@@ -2002,6 +2002,7 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
             return False
         if ok:
             cleanup_legacy_bak()
+            _apply_enhance_units()
         return ok
     assert LOADER.exists(), L(f"loader 缺失：{LOADER}", f"loader missing: {LOADER}")
     try:
@@ -2084,6 +2085,7 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
             print(L("重启 ZCode 后悬浮条生效。若弹出了监控窗口，它会确认结果后自动关闭。",
                     "The floating bar activates after restarting ZCode. If a monitor window opened, it confirms the result and closes automatically."))
             cleanup_legacy_bak()
+            _apply_enhance_units()
             launch_monitor(time.time())
             return True
         except PendingTmpError as e:
@@ -2117,6 +2119,7 @@ def _install(finalize=False, before_publish=None, extra_modify=None):
         return False
     print(L("完成。启动 ZCode 即可在窗口底部看到悬浮条。", "Done. Start ZCode and the floating bar appears at the bottom of the window."))
     cleanup_legacy_bak()
+    _apply_enhance_units()
     launch_monitor(time.time())
     return True
 
@@ -2130,6 +2133,44 @@ def injected_state():
         return any(marker in entry for marker in (_STASH_MARKER, _UPLINK_MARKER, _UPLINK_GENERATION_MARKER, _REMOTE_LOGIN_MARKER))
     except (OSError, ValueError, AssertionError, KeyError, struct.error):
         return None
+
+
+# ---------- ⚙ → ZCode 增强 的宿主补丁单元（patch_units.py）----------
+# 惰性 import：旧运行目录副本可能没有 patch_units.py（与 EXTRA_MODIFY 能力探测同一防御）；
+# 单元调度只增强 zcode.cjs（CLI 运行时，普通文件随时可写），失败只告警，不影响安装结果。
+
+def _enhance_units_mod():
+    try:
+        import patch_units
+        return patch_units
+    except Exception as e:
+        print(L(f"（增强补丁单元模块不可用，跳过：{e}）",
+                f"(enhance patch units module unavailable; skipped: {e})"))
+        return None
+
+
+def _apply_enhance_units():
+    """安装成功点调度：按 config 开关把增强单元应用到 zcode.cjs。不影响安装返回值。"""
+    mod = _enhance_units_mod()
+    if mod is None:
+        return
+    try:
+        mod.apply_runtime_units(ASAR, log=print)
+    except Exception as e:
+        print(L(f"增强补丁单元应用失败（不影响状态栏安装）：{e}",
+                f"Enhance patch units failed (status bar install unaffected): {e}"))
+
+
+def _remove_enhance_units():
+    """卸载点调度：从备份恢复 zcode.cjs 到插件首次触碰前的状态（增强单元全部撤掉）。不影响卸载返回值。"""
+    mod = _enhance_units_mod()
+    if mod is None:
+        return
+    try:
+        mod.restore_runtime_units(ASAR, log=print)
+    except Exception as e:
+        print(L(f"增强补丁单元回滚失败（不影响状态栏卸载）：{e}",
+                f"Enhance patch units rollback failed (status bar removal unaffected): {e}"))
 
 
 def remove(extra_modify=None):
@@ -2225,6 +2266,7 @@ def _remove(extra_modify=None):
     print(L("已剥离注入行" + ("（客户端运行中，已原子替换，运行中进程仍读旧数据）" if running else "") + "。重启 ZCode 后生效。",
             "Injection line stripped" + (" (ZCode was running; replaced atomically, the running process keeps the old data)" if running else "") + ". Takes effect after restarting ZCode."))
     cleanup_legacy_bak()
+    _remove_enhance_units()
     return True
 
 
@@ -2240,6 +2282,13 @@ def check():
     print("asar:", ASAR, stamp["size"], "bytes")
     print(L("注入状态:", "Injection:"), L("已注入", "injected") if injected else L("未注入", "not injected"))
     print(L("遗留备份（机制已退役，成功安装/卸载后自动清理）:", "Legacy backup (retired; auto-removed on successful install/remove):"), BAK.exists())
+    _mod = _enhance_units_mod()
+    if _mod is not None:
+        try:
+            for unit_id, info in _mod.units_status(ASAR).get("units", {}).items():
+                print(L(f"增强单元 {unit_id}:", f"Enhance unit {unit_id}:"), info.get("status"))
+        except Exception as e:
+            print(L(f"（增强单元状态读取失败：{e}）", f"(failed to read enhance unit status: {e})"))
     if injected:
         syntax_check(ASAR)
     if TMP.exists():
@@ -4312,6 +4361,14 @@ def main(argv=None):
     cmd = args[0] if args else "check"
     if cmd == "install":
         return install(finalize="--finalize" in args[1:])
+    if cmd == "enhance-apply":
+        # ⚙ → ZCode 增强 的开关变更后由主进程域调用：按 config 开关即时重应用 zcode.cjs 单元
+        # （删除式单元的关闭走备份重建；zcode.cjs 是 CLI 运行时，改完新会话即生效，无需重启桌面端）。
+        mod = _enhance_units_mod()
+        if mod is None:
+            return False
+        report = mod.apply_runtime_units(ASAR, log=print)
+        return report.get("present") is True
     if cmd == "watch-heal":
         watch_heal()
         return True   # v670 审查后保留既有契约：watch-heal CLI 恒退出 0（tests/test_launchd_watcher 锁定），失败经状态文件与 /zusage-doctor 呈现

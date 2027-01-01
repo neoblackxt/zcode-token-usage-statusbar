@@ -1443,6 +1443,11 @@
        healSecondJumpSupported 为假，⚙ 面板把勾选框置灰并提示重启（同上下文洞察入口开关） */
     healSecondJumpEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.healSecondJumpEnabled === true),
     healSecondJumpSupported: !!(window.__zusagePluginState && typeof window.__zusagePluginState.healSecondJumpEnabled === "boolean"),
+    /* ⚙ → ZCode 增强 的宿主补丁单元开关：真值在 config.json 的 enhance_patch_* 键（主进程随插件状态推送
+       enhancePatchUnits，语义与安装器一致：显式 false 才关、缺省按单元 default——cron-title 缺省开）。
+       旧主进程（冷文件未重启）不推 enhancePatchUnits 字段——enhancePatchUnitsSupported 为假，⚙ 面板置灰。 */
+    enhancePatchUnits: { cronTitle: !(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === false) },
+    enhancePatchUnitsSupported: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && typeof window.__zusagePluginState.enhancePatchUnits.cronTitle === "boolean"),
     /* v344 增强提示词按钮开关：真值在 config.json 的 enhance_enabled（主进程动作入口
        fail-closed 校验，并随插件状态推送 enhanceEnabled）；缺省开启，仅显式 false 关闭 */
     enhanceEnabled: !(window.__zusagePluginState && window.__zusagePluginState.enhanceEnabled === false),

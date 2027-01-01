@@ -8,10 +8,11 @@
  * 只迁「写配置 → 失效配置缓存 → 广播 →（可选）让额度客户端立即重评 → 回执」这一类。牵动凭据、引擎补丁、手机中继、
  * 账号管家的开关（quota、autocompact-*、mobile-relay、account-hub-*、千问登录）仍留在引导层，不在此域。
  * 域内无状态：偏好真值在内核的 readCfgCached，额度客户端归内核持有（域经取值函数现读）。
- * 换代：排水等经路由受理的写走完（配置事务；超时由监督核推迟换代，不在写盘中途切换）；没有定时器、子进程与监听。
+ * 换代：排水等经路由受理的写走完（配置事务；超时由监督核推迟换代，不在写盘中途切换）；没有定时器与监听；
+ * 增强补丁单元开关（setEnhancePatchUnit）的即时应用子进程短命且经 scope.track 登记，换代排水等它走完。
  * 下方实现逐字节取自内核，差异只有：updateConfig 经 pluginUpdaterModule() 取当前模块（plugin-updater.cjs 是热模块）、
  * 配置缓存失效经 invalidateCfgCache()、额度客户端经 quotaClientNow() 现读、文末补模块导出。 */
-const { LOG, scope, deps: { HERE, readCfgCached, pythonArgv, broadcastPluginState, deliverPluginRequest, quotaClientNow, pluginUpdaterModule, invalidateCfgCache } } = __zusageBind(module);
+const { LOG, scope, path, execFile, deps: { HERE, readCfgCached, pythonArgv, broadcastPluginState, deliverPluginRequest, quotaClientNow, pluginUpdaterModule, invalidateCfgCache } } = __zusageBind(module);
 
 async function setAnswerRateLine(enabled, wc, requestId) {
   try {
@@ -184,6 +185,49 @@ async function setHealSecondJumpEnabled(enabled, wc, requestId) {
   }
 }
 
+/* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键；键白名单与
+ * patch_units.py 的 UNIT_REGISTRY 手工同步，新增单元在此登记）。开关落 config 后 spawn
+ * patch_install.py enhance-apply 即时重应用 zcode.cjs 单元：CLI 运行时每次会话启动加载，
+ * 新会话即生效，无需重启桌面端。即时应用失败只记日志——开关状态已落 config，下次安装
+ * / 修复安装时兜底应用；回执恒 ok（开关本身写成功即成）。子进程短命（30s 硬超时），
+ * 经 scope.trackChild + scope.track 登记：换代排水等它走完，释放时随 children 收割。 */
+const ENHANCE_PATCH_UNIT_KEYS = { "cron-title": "enhance_patch_cron_title" };
+
+async function setEnhancePatchUnit(unitId, enabled, wc, requestId) {
+  const key = ENHANCE_PATCH_UNIT_KEYS[unitId];
+  if (!key || typeof enabled !== "boolean") {
+    deliverPluginRequest(wc, requestId, { ok: false, error: "invalid enhance unit" });
+    return;
+  }
+  try {
+    const { updateConfig } = pluginUpdaterModule();
+    await updateConfig(HERE, { [key]: enabled }, pythonArgv());
+    invalidateCfgCache();
+    try {
+      const python = pythonArgv();
+      const pre = python && typeof python === "object" && python !== null && Array.isArray(python.pre) ? python.pre : [];
+      const exe = python && typeof python === "object" && python !== null ? python.exe : python;
+      const asar = path.join(process.resourcesPath || "", "app.asar");
+      const work = new Promise((resolve) => {
+        const child = execFile(exe,
+          [...pre, path.join(HERE, "patch_install.py"), "enhance-apply", "--asar", asar, "--runtime", HERE],
+          { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 },
+          (error) => { if (error) LOG("enhance-apply failed:", error.message); resolve(); });
+        scope.trackChild(child);
+      });
+      scope.track(work);
+      await work;
+    } catch (e) {
+      LOG("enhance-apply spawn failed:", e.message);
+    }
+    broadcastPluginState();
+    deliverPluginRequest(wc, requestId, { ok: true });
+  } catch (e) {
+    LOG(key, "toggle failed:", e.message);
+    deliverPluginRequest(wc, requestId, { ok: false, error: e.message });
+  }
+}
+
 module.exports = { id: "settings", abi: 1, dependencies: [], stateVersion: 1,
   create() {
     return {
@@ -199,7 +243,7 @@ module.exports = { id: "settings", abi: 1, dependencies: [], stateVersion: 1,
         } catch (e) { return { ok: false, detail: "settings wiring missing" }; }
       },
       quiesce() { return scope.idle(); },   // 排水：经路由受理的配置写；时限与超时策略由监督核按组登记——超时推迟换代，不在写盘中途切换
-      api: { setAnswerRateLine, setRestartNotice, setResetBadgeEnabled, setAutoResetCardPrefs, setSessionAssetsEnabled, setInsightsEntryEnabled, setHealSecondJumpEnabled },
+      api: { setAnswerRateLine, setRestartNotice, setResetBadgeEnabled, setAutoResetCardPrefs, setSessionAssetsEnabled, setInsightsEntryEnabled, setHealSecondJumpEnabled, setEnhancePatchUnit },
     };
   },
 };

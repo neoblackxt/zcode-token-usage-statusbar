@@ -1445,6 +1445,11 @@
     healSecondJumpSupported: !!(window.__zusagePluginState && typeof window.__zusagePluginState.healSecondJumpEnabled === "boolean"),
     
 
+
+    enhancePatchUnits: { cronTitle: !(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === false) },
+    enhancePatchUnitsSupported: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && typeof window.__zusagePluginState.enhancePatchUnits.cronTitle === "boolean"),
+    
+
     enhanceEnabled: !(window.__zusagePluginState && window.__zusagePluginState.enhanceEnabled === false),
     suggestEnabled: !!(window.__zusagePluginState && window.__zusagePluginState.suggestEnabled === true),   
     
@@ -3147,6 +3152,7 @@ function zuPctOf(a, b) {
     }
     if (s && typeof s.insightsEntryEnabled === "boolean") { state.insightsEntryEnabled = s.insightsEntryEnabled; state.insightsEntrySupported = true; }   
     if (s && typeof s.healSecondJumpEnabled === "boolean") { state.healSecondJumpEnabled = s.healSecondJumpEnabled; state.healSecondJumpSupported = true; }   
+    if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = { cronTitle: s.enhancePatchUnits.cronTitle }; state.enhancePatchUnitsSupported = true; }   
     if (s && s.sessionAssets && typeof s.sessionAssets.enabled === "boolean") state.sessionAssets = s.sessionAssets;   
     if (s && (s.enhanceContext || s.suggestContext) && typeof zuSuggestOnConfigChanged === "function") {
       try { zuSuggestOnConfigChanged(); } catch (eSugCfg) { }    
@@ -73113,6 +73119,10 @@ var ZU_THEME_THUMBNAILS = { snowtale: ZU_THEME_THUMBNAIL_SNOWTALE, frostrink: ZU
       settingRow('<input type="checkbox" class="zu-q-autorun">', L("会话结束后自动执行排队问题", "Auto-run stuck queue items"), L("仅当 ZCode 自己的队列自动执行被卡住时接管：会话空闲后排队项仍长时间不动（例如 /goal 干完活但收尾验证没跑），代替你逐条点击「立即」。出错暂停、手动停止或你手动暂停的队列不会被触碰。默认关闭。", "Takes over only when ZCode's own queue auto-run is stuck: items stay queued long after the session goes idle (e.g. a /goal finished its work but never ran its completion check) — clicks Send now for you, one by one. Queues paused by errors, manual stops, or paused manually are never touched. Off by default.")) +
       
 
+      settingRow('<input type="checkbox" class="zu-ep-cron-title">', L("Cron 任务不改写会话标题", "Keep session titles after cron tasks"), L("ZCode 在定时任务（CronCreate）成功后会把当前会话的标题改写成任务名。开启后插件会移除这个改写调用，会话标题保持你自己起的名字。改动写进 ZCode 的运行时文件，开关变更后立即应用，之后新开的会话即生效。默认开启。", "After a scheduled task (CronCreate) succeeds, ZCode rewrites the current session title to the task name. When enabled, the plugin removes that rewrite so session titles keep the names you gave them. The change patches ZCode's runtime file and is applied immediately once toggled; it takes effect for sessions started afterwards. On by default.")) +
+      '<div class="pnote zu-ep-cron-title-status" role="status" aria-live="polite"></div>' +
+      
+
 
 
       settingRow('<input type="checkbox" class="zu-auto-reset-card">', L("自动使用 5 小时重置卡", "Auto-use 5-hour reset cards") + '<span class="zu-arc-status-head" role="status"></span><span class="zu-arc-feedback" role="status"></span>', '<span class="zu-arc-desc"></span>') +
@@ -82159,6 +82169,11 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
       var sjStatus = panel.querySelector(".zu-heal-second-jump-status");
       if (sjStatus) sjStatus.textContent = !state.healSecondJumpSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
+      var epCron = panel.querySelector(".zu-ep-cron-title");   
+      if (epCron) { epCron.checked = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false); epCron.disabled = !state.enhancePatchUnitsSupported; }   
+      var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
+      if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
+        ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       if (panel.querySelector(".zu-pico-enable")) {
         
 
@@ -87473,6 +87488,24 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
           if (inactive()) return;
           if (result.ok) { showSettingsFeedback(false, false); return; }
           state.healSecondJumpEnabled = previousSj;
+          syncUpdate();   
+          showSettingsFeedback(true);
+        });
+        return;
+      }
+      if (t2.classList.contains("zu-ep-cron-title")) {
+        
+
+        if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
+        var requestedEp = t2.checked;
+        var previousEp = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false);
+        if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
+        state.enhancePatchUnits.cronTitle = requestedEp;
+        showSettingsFeedback(false, true);
+        pluginRequest("host-patch-toggle", { unit: "cron-title", enabled: requestedEp }, function (result) {
+          if (inactive()) return;
+          if (result.ok) { showSettingsFeedback(false, false); return; }
+          state.enhancePatchUnits.cronTitle = previousEp;
           syncUpdate();   
           showSettingsFeedback(true);
         });

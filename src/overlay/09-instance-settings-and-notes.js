@@ -432,6 +432,11 @@
       var sjStatus = panel.querySelector(".zu-heal-second-jump-status");
       if (sjStatus) sjStatus.textContent = !state.healSecondJumpSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
+      var epCron = panel.querySelector(".zu-ep-cron-title");   // ⚙ → ZCode 增强：宿主补丁单元（cron 标题），勾选态由主进程推送的 enhancePatchUnits.cronTitle 决定
+      if (epCron) { epCron.checked = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false); epCron.disabled = !state.enhancePatchUnitsSupported; }   // 缺省开（与安装器 default 一致）；旧主进程不推该字段（冷文件未重启）：置灰
+      var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
+      if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
+        ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       if (panel.querySelector(".zu-pico-enable")) {
         /* issue #549：打开设置页即强制重探一次（单飞+缓存内的 force 通道）——瞬时读失败
            曾把 supported 永久打成 false 且无自愈入口（R1 审查 A-MIN5）。 */
@@ -5747,6 +5752,24 @@
           if (result.ok) { showSettingsFeedback(false, false); return; }
           state.healSecondJumpEnabled = previousSj;
           syncUpdate();   // 回显逻辑在 syncUpdate（勾选态随 state.healSecondJumpEnabled），与广播路径同一条
+          showSettingsFeedback(true);
+        });
+        return;
+      }
+      if (t2.classList.contains("zu-ep-cron-title")) {
+        /* ⚙ → ZCode 增强：宿主补丁单元（cron 标题）开关。乐观更新同款：真值以主进程写 config.json 的
+           enhance_patch_cron_title 后回推为准；旧主进程不推该字段（勾选框已置灰），兜底不发并回显。 */
+        if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
+        var requestedEp = t2.checked;
+        var previousEp = !(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === false);
+        if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
+        state.enhancePatchUnits.cronTitle = requestedEp;
+        showSettingsFeedback(false, true);
+        pluginRequest("host-patch-toggle", { unit: "cron-title", enabled: requestedEp }, function (result) {
+          if (inactive()) return;
+          if (result.ok) { showSettingsFeedback(false, false); return; }
+          state.enhancePatchUnits.cronTitle = previousEp;
+          syncUpdate();   // 回显逻辑在 syncUpdate（勾选态随 state.enhancePatchUnits），与广播路径同一条
           showSettingsFeedback(true);
         });
         return;
