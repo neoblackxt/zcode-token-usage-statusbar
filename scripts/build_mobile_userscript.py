@@ -26,7 +26,8 @@ DEFAULT_OUT_DIR = ROOT / "dist"
 RELEASE_NAME = "zusage-mobile.user.js"
 DEBUG_NAME = "zusage-mobile.debug.user.js"
 # 两变体各自指向最新正式 Release 的同名资产：调试版更新后仍是调试版。
-ASSET_BASE = "https://github.com/ByteRax/zcode-token-usage-statusbar/releases/latest/download/"
+# clean 分叉：资产在本分叉仓库的 Release（上传见 .github/workflows/release.yml）。
+ASSET_BASE = "https://github.com/neoblackxt/zcode-token-usage-statusbar/releases/latest/download/"
 RELEASE_URL = ASSET_BASE + RELEASE_NAME
 DEBUG_URL = ASSET_BASE + DEBUG_NAME
 PART_RE = re.compile(r"^[0-9]{2}-[A-Za-z0-9_-]+\.js$")
