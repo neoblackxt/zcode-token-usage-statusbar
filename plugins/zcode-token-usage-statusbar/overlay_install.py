@@ -81,6 +81,7 @@ RUNTIME_FILES = [
     "theme-trust.cjs",
     "zusage.py",
     "patch_install.py",
+    "patch_units.py",
     "install_monitor.py",
     "plugin-updater.cjs",
     "plugin-release.cjs",
@@ -2674,6 +2675,9 @@ def main():
         if ok:
             remove_renderer_bridge(pi)
         restore_engine_patch(pi)   # clean 分叉：卸载即还原全部客户端修改（含引擎补丁）
+        _pi_remove_units = getattr(pi, "remove_enhance_units", None)   # 引擎快照还原后兜底再剥一次本模块单元标记，防快照回写复活
+        if callable(_pi_remove_units):
+            _pi_remove_units()
         recorded = ok or staged
         if recorded and not write_marker(optout_marker(runtime)):
             # 卸载一经受理（当场完成或已排定待收尾）就写豁免标记。此前只在当场成功时写：

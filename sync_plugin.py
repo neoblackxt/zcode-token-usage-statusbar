@@ -28,6 +28,7 @@ FILES = [
     "usage_mcp.py",
     "zusage.py",
     "patch_install.py",
+    "patch_units.py",
     "install_monitor.py",
     "inject-main.cjs",
     "main-supervisor.cjs", "domain-git.cjs", "domain-turn-text.cjs", "domain-release-notes.cjs", "domain-usage-detail.cjs", "domain-project-icons.cjs", "domain-market-settings.cjs", "domain-resmon.cjs", "domain-enhance.cjs", "domain-quota-detail.cjs", "domain-settings.cjs", "domain-sysmon.cjs", "domain-supporters.cjs", "domain-stats-pump.cjs", "domain-performance.cjs", "domain-theme.cjs", "theme-contract.cjs", "theme-json.cjs", "theme-store.cjs", "theme-store-worker.py",   # 主进程监督核（冷文件）与业务域文件（Git 状态、富文本查询、更新日志、统计详情、项目图标、行情设置、常驻查询泵、资源中心诊断、增强提示词、额度消耗明细、设置开关、系统状态采样、鸣谢名单、性能快照）
