@@ -450,7 +450,8 @@ class CheckDepsRealRepoSmokeTests(unittest.TestCase):
         # 可换点（按运行目录路径点名 overlay.js），换代压力与主题下发两条既有用例随夹具由 unknown 转 whole（都恒保留，只换类别）。
         # 上限 176→177（2026-12-29，独立压缩模型）：overlay-compact-model 一条新用例直读产物字面量，按保守原则归 whole。
         self.assertGreaterEqual(counts.get("whole", 0), 60)
-        self.assertLessEqual(counts.get("whole", 0), 177)
+        # clean 分叉 177→181：分叉新增的测试文件按保守原则归 whole（test_release_* / test_fork_rebase 等），上游基线 177。
+        self.assertLessEqual(counts.get("whole", 0), 181)
         self.assertGreater(counts.get("parts", 0), 20)
         print("\n[check_deps 真实仓库冒烟] fam_overlay={} 分布: {}".format(len(fam_files), counts))
         kept, out = check_deps.refine_overlay_tests(
