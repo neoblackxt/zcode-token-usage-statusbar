@@ -3750,6 +3750,65 @@ test('heal second jump toggle saves through heal-second-jump with an optimistic 
   assert.doesNotMatch(mobile.el.innerHTML, /zu-heal-second-jump/);
 });
 
+function epCronToggle(p, checked) {
+  const box = p.get('.zu-ep-cron-title'); box.checked = checked;
+  box.classList.contains = name => name === 'zu-ep-cron-title';
+  p.api.change({ target: box });
+}
+
+test('enhance patch unit cron toggle is opt-in, legacy-disabled, optimistic and reverts on failure', () => {
+  // 缺省与异常真值一律按关处理，旧主进程不推字段时置灰不发请求
+  for (const value of [undefined, false, 'true', 1]) {
+    const initial = { enhancePatchUnits: value === undefined ? undefined : { cronTitle: value } };
+    const h = relaySettingsHarness(initial), p = h.panel();
+    assert.equal(h.context.state.enhancePatchUnits.cronTitle, false, '缺省/非 true 按关: ' + JSON.stringify(value));
+    assert.equal(p.get('.zu-ep-cron-title').checked, false);
+  }
+  const legacy = relaySettingsHarness({}), lp = legacy.panel();
+  assert.equal(legacy.context.state.enhancePatchUnitsSupported, false);
+  assert.equal(lp.get('.zu-ep-cron-title').disabled, true);
+  epCronToggle(lp, true);
+  assert.equal(legacy.context.window.__zusagePluginRequests.length, 0, '旧主进程置灰期间点击不入队');
+
+  // 新主进程：缺省关 → 开启乐观入队 → ok:true 保持 → 关闭失败回滚勾选与提示
+  const h = relaySettingsHarness({ enhancePatchUnits: { cronTitle: false } }), p = h.panel();
+  assert.equal(h.context.state.enhancePatchUnitsSupported, true);
+  assert.equal(p.get('.zu-ep-cron-title').disabled, false);
+  assert.equal(p.get('.zu-ep-cron-title').checked, false);
+  epCronToggle(p, true);
+  const req1 = h.context.window.__zusagePluginRequests.at(-1);
+  assert.deepEqual([req1.action, req1.unit, req1.enabled], ['host-patch-toggle', 'cron-title', true]);
+  assert.equal(h.context.state.enhancePatchUnits.cronTitle, true, '开启乐观更新');
+  h.receipt(true);
+  assert.equal(p.get('.zu-ep-cron-title').checked, true, 'ok:true 保持勾选');
+
+  epCronToggle(p, false);
+  const req2 = h.context.window.__zusagePluginRequests.at(-1);
+  assert.deepEqual([req2.action, req2.unit, req2.enabled], ['host-patch-toggle', 'cron-title', false]);
+  assert.equal(h.context.state.enhancePatchUnits.cronTitle, false, '关闭乐观更新');
+  h.receipt(false);
+  assert.equal(h.context.state.enhancePatchUnits.cronTitle, true, '失败回滚 state');
+  assert.equal(p.get('.zu-ep-cron-title').checked, true, '失败后勾选框回显真实状态');
+  assert.match(p.get('.zu-settings-feedback-status').textContent, /开关已还原/);
+
+  // 状态帧合并保留对象其它键，不被覆盖冲掉
+  h.context.state.enhancePatchUnits.otherUnit = true;
+  h.broadcast({ rateLine: true, enhancePatchUnits: { cronTitle: false } });
+  assert.equal(h.context.state.enhancePatchUnits.cronTitle, false);
+  assert.equal(h.context.state.enhancePatchUnits.otherUnit, true, '合并保留其它单元键');
+  assert.equal(p.get('.zu-ep-cron-title').checked, false);
+});
+
+test('enhance patch unit row wiring stays three-way bound and main-process contract uses === true', () => {
+  assert.ok(source.includes('class="zu-ep-cron-title"'));
+  assert.ok(source.includes('querySelector(".zu-ep-cron-title")'));
+  assert.ok(source.includes('contains("zu-ep-cron-title")'));
+  const im = fs.readFileSync(path.join(__dirname, '..', 'inject-main.cjs'), 'utf8');
+  assert.ok(im.includes('cronTitle: readCfgCached().enhance_patch_cron_title === true'));
+  assert.ok(im.includes('req.action === "host-patch-toggle"'));
+  assert.ok(im.includes('"setEnhancePatchUnit"'));
+});
+
 test('heal second jump wiring stays three-way bound and the main-process contract holds', () => {
   assert.ok(source.includes('class="zu-heal-second-jump"'));             // 渲染
   assert.ok(source.includes('querySelector(".zu-heal-second-jump")'));   // 回显
