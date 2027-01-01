@@ -61,6 +61,7 @@
 | `answer_rate_line` | `true` | `true`（**已与上下文注入解耦**） | 只控制前端"回答末尾统计行"（纯 UI、确定性渲染）；上游此键同时控制 hook 注入速率背景行，clean 分叉的 hook 无条件零注入，本键怎么设都不影响上下文 |
 | `plugin_auto_update` | `true` | **`false`** | 后台自动检查+安装新版本（本仓 GitHub Release，SHA256 校验；分叉不发 GitCode 镜像） |
 | `auto_compact_patch` | `true` | **`false`** | 给客户端内置引擎打自动压缩阈值补丁（改 `glm/zcode.cjs`） |
+| `enhance_patch_cron_title` | 分叉新增（无上游键） | **`false`** | 给客户端引擎补丁移除 CronCreate 标题改写（改 `glm/zcode.cjs`，显式 `true` 才打） |
 | `hot_reload` | `true` | `true` | overlay.js 热更新（本地） |
 | `quota_enabled` / `reset_badge_enabled` | `true` | `true` | 额度/重置卡查询（凭据只发各厂商官方域） |
 | `pricing.fetch` | `true` | **`false`** | 费用预估在线同步（每 12h 拉 models.dev 价表与汇率；关闭时用内置价表离线计算，无汇率显示 $） |

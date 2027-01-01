@@ -155,6 +155,7 @@ python3 sync_plugin.py --check
 - 保留浮层代际守卫、幂等内容更新、tooltip 解绑/扫描清理；`rAF` 自调度必须异常后续帧，诊断对象原地更新，不替换闭包共享引用。
 - 桌面默认样式优先挂输入卡工具行之后；缺工具行时，问询/权限确认面板卡（data-elicitation-dialog-card）挂面板内容列末行（footer 之后，无 footer 退化整卡末尾，v408），其余回退 body 级 fixed；药丸样式缺省并入宿主原生状态胶囊行（`composer-status-row`），可选挂在输入框下方居中，specs/pill-position.md：胶囊布局——多格胶囊、剪刀行分界、齿轮摆位，排序卡即统一布局编辑器；槽与胶囊壳不带 `data-status-capsule`、文档流内定位（内联 static 盖掉样式表的 fixed）；单胶囊形态下常规单行 → 紧凑单行 → 两行三级阶梯带回差，某个胶囊独占一行仍放不下才按优先级行级折叠；行缺失/被隐藏自动退下方，行被宿主重建时原地贴回并有 1.2s 宽限期，表面随输入卡主题和状态变化。挂入期间状态行外层容器带内联 `min-height`＝行的内容高度（v825）：宿主 4.2.3 起把这层写成定高（有原生胶囊 48px、没有 0px）并纵向裁剪，自己的胶囊放不下时只压缩标签、不再撑高它——两行态的第二行、没有原生胶囊时独占一行的药丸不撑高就被输入卡盖住；摘槽还原，两个真浏览器夹具的容器规则必须与宿主一致（夹具比宿主宽松就量不到）。样式挂在条内，几何避开输入框中心点命中检测，避免自遮挡闪烁；宽度和窄窗策略见 overlay-ui 规则。
 - 配置/更新/安装锁跨 Python 与 Node；OS advisory 锁文件永久保留，不通过删锁文件解锁。更新租约/所有者与旧锁恢复是另一层协议，保留各自规则，不把冲突当成功，也不删运行目录绕过并发或热修保护。
+- **增强宿主补丁单元（`enhance_patch_*` 配置键，`patch_units.py`）**：改 `glm/zcode.cjs` 的单元遵守原则 5 缺省关（`is True` / `=== true` 才启用，非布尔异常值视为关），开关读取三方（`UNIT_REGISTRY` / `domain-settings.cjs` `ENHANCE_PATCH_UNIT_KEYS` / `inject-main.cjs` `enhancePatchUnits` 与渲染端 `state.enhancePatchUnits`）同键同语义。回滚一律用单元自带负载的精确逆变换（从当前字节剥自身标记再按开关重建），**禁止整文件 `.zusage.bak` 备份回写**（会抹掉 `engine-patch.cjs` / 外部工具后打的补丁，或把官方升级后的 `zcode.cjs` 降级成旧字节）；外部工具打的同名标记归外部工具管。`patch_units.py` 与 `patch_install.py` 同在 `sync_plugin.py` `FILES` 及各运行清单（缺一个正式包就没有该模块）。改 `domain-settings.cjs` 顶层绑定名时同步 `MAIN_DOMAINS` 该组的 `services`（监督核白名单外解构直接装配失败，整个 settings 域停摆）。
 - `.gitattributes` 固定 LF。发现 CRLF 或未提交改动时先保留数据，用干净的独立工作树验证；禁止用强制 reset/clean/重新检出解决问题而丢失用户修改。
 ## 5. 必须保持的行为契约（分叉硬约束）
 
