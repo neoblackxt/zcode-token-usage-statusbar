@@ -37,6 +37,7 @@ function renderPanel(lang) {
     state: { lang, show: {}, ctxOv: '' },
     L: (zh, en) => context.state.lang === 'en' ? en : zh,
     syncUpdate: () => {}, syncSettingsScroll: () => {},
+    zuIcon: (name, size) => '<svg class="zu-ico" data-icon="' + name + '" width="' + size + '"></svg>',   // 分叉排序卡在抽取区里消费 zuIcon（与 overlay-settings 的 v864 用例同款桩）
   };
   vm.runInNewContext(buildSource + '\nbuildPanel();', context);
   return context.panel.innerHTML;
@@ -222,7 +223,8 @@ const SHARD09_FILE = 'src/overlay/09-instance-settings-and-notes.js';
 const CM_BLOCK = sliceOverlay('    /* ==================== T017 社区讨论打开入口', '    function cleanupMpModal() {', { file: SHARD09_FILE });
 const CM_CLICK = sliceOverlay('    panel.addEventListener("click",', '    gear.addEventListener("click",', { file: SHARD09_FILE });
 const CM_OPEN_HEAD = sliceOverlay('    function openSettings(opts) {', '      if (alreadyOpen) {', { file: SHARD09_FILE }) + '\n    }';
-const CM_ISSUES = 'https://github.com/ByteRax/zcode-token-usage-statusbar/issues';
+const CM_ISSUES = 'https://github.com/neoblackxt/zcode-token-usage-statusbar/issues';   // 反馈入口指向分叉 issues
+const CM_UPSTREAM_ISSUES = 'https://github.com/ByteRax/zcode-token-usage-statusbar/issues';   // 社区视图浏览的是上游仓库，「访问原帖」回上游
 const CM_UNSUPPORTED_ZH = '当前宿主或主进程暂不支持在此打开社区，可前往 GitHub 查看。';
 
 function makeT017Clock() {
@@ -370,7 +372,7 @@ test('T017: done({ok:false,kind:"unsupported"}) shows the explanation bar; the V
   assert.ok(f.calls.every(function (c) { return c[0] !== 'openHelpUrl'; }), '提示出现不等于自动外跳');
   btn.listeners.pointerdown[0]({ stopPropagation: function () {}, preventDefault: function () {} });
   const opens = f.calls.filter(function (c) { return c[0] === 'openHelpUrl'; });
-  assert.ok(opens.length === 1 && opens[0][1] === CM_ISSUES, '用户点击（pointerdown）才外跳且 URL 恰为 issues 地址，实际: ' + JSON.stringify(opens));
+  assert.ok(opens.length === 1 && opens[0][1] === CM_UPSTREAM_ISSUES, '用户点击（pointerdown）才外跳且 URL 恰为上游 issues 地址，实际: ' + JSON.stringify(opens));
 });
 
 test('T017: legacy main-process rejection strings map to the same unsupported copy (unknown action / invalid viewId / market settings action failed)', () => {
@@ -473,7 +475,7 @@ test('T017: static guards: openCommunity lives in shard 09 after the feedback br
   assert.ok(CM_BLOCK.includes('requestHostAction("nativeContext", "open-ext-view", issue ? { viewId: "community", issue: issue } : { viewId: "community" }, zuCommunityOpenResult)'),
     'requestHostAction 三个字面参数恰为 nativeContext/open-ext-view/community（issue 三元负载，无 issue 形状逐字不变）');
   assert.ok(CM_BLOCK.includes('closeSettings(false);'), '入口先 closeSettings(false)');
-  assert.ok(CM_BLOCK.includes('var ZU_CMTY_ISSUES_URL = "' + CM_ISSUES + '";'), '外跳 URL 常量恰为 issues 地址');
+  assert.ok(CM_BLOCK.includes('var ZU_CMTY_ISSUES_URL = "' + CM_UPSTREAM_ISSUES + '";'), '外跳 URL 常量恰为上游 issues 地址（社区视图回上游仓库）');
   assert.ok(CM_BLOCK.includes('addEventListener("pointerdown"') && CM_BLOCK.includes('addEventListener("keydown"'),
     '提示条按钮 pointerdown 即响应＋键盘等价路径（tests.md §6）');
   assert.ok(!CM_BLOCK.includes('innerHTML'), '提示条构建零 innerHTML（textContent only）');

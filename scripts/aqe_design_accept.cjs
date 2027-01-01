@@ -496,6 +496,21 @@ async function waitForEndpoint(port, tries = 60) {
   return false;
 }
 
+/* clean 分叉：调试口交给系统分配（--remote-debugging-port=0），再从 profile 里的 DevToolsActivePort 读回实际端口。
+ * 原先按进程号在 9400~9799 里挑端口：开发机上 9475~9774 可能被系统保留（Hyper-V/WSL 的动态预留，
+ * `netsh interface ipv4 show excludedportrange protocol=tcp` 可查），进程号落在里面时 Chrome 开不了调试口，
+ * 用例以「chrome devtools endpoint not reachable」失败。系统分配不会撞保留段，也不和并行的其它用例抢端口。 */
+async function waitDevToolsPort(profile, tries = 240) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const n = Number(String(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
+      if (n > 0) return n;
+    } catch (e) { /* Chrome 还没写端口文件 */ }
+    await ua.sleep(50);
+  }
+  return 0;
+}
+
 function writeFailure(outDir, reason, extra) {
   /* 合同层拒绝的统一落盘（浏览器未启动也要留机器可读证据）。 */
   try {
@@ -596,9 +611,8 @@ async function main(argv) {
     fs.writeFileSync(path.join(opt.out, 'summary.json'), JSON.stringify({ result: 'UNVERIFIED', reason: 'NO_CHROME' }, null, 1));
     return 2;
   }
-  const port = 9400 + (process.pid % 400);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'aqe-design-profile-'));
-  const chrome = await launchChrome(chromePath, port, profile);
+  const chrome = await launchChrome(chromePath, 0, profile);
   const report = {
     contract: opt.contract, contract_sha256: sha256(fs.readFileSync(opt.contract)),
     target: targetAbs, target_sha256: targetSha, actual: actualAbs, actual_sha256: actualSha,
@@ -616,7 +630,8 @@ async function main(argv) {
   };
   let exit = 0;
   try {
-    const ok = await waitForEndpoint(port);
+    const port = await waitDevToolsPort(profile);
+    const ok = port > 0 && await waitForEndpoint(port);
     if (!ok) throw new Error('chrome devtools endpoint not reachable');
     try { report.browser_version = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).Browser || null; } catch (e) { report.browser_version = null; }
     const measureExpr = buildMeasureExpr((contract.geometry || {}).required_row_ids, ((contract.interaction || [])[0] || {}).selector);

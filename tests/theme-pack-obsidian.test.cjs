@@ -834,12 +834,18 @@ test("theme auto-update preference gates zuThemeAutoSync and passes periodic fla
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, "src/overlay/05-theme-client.js"), "utf8"), ctx);
-  assert.equal(ctx.zuThemeAutoUpdateEnabled(), true);
+  // clean 分叉缺省关（上游缺省开）：空存储即 false，周期同步零请求；显式开启后照旧
+  assert.equal(ctx.zuThemeAutoUpdateEnabled(), false, "clean 分叉缺省关");
   const client = {
     request: (action, payload, cb) => { calls.push([action, payload]); cb({ ok: true, skipped: true }); },
   };
   ctx.zuThemeAutoSync(client, { periodic: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["theme-sync", { periodic: true }]]);
+  assert.equal(calls.length, 0, "缺省关：periodic 同步零请求");
+
+  ctx.zuThemeSetAutoUpdate(true);
+  assert.equal(ctx.zuThemeAutoUpdateEnabled(), true);
+  ctx.zuThemeAutoSync(client);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["theme-sync", {}]]);
 
   calls.length = 0;
   ctx.zuThemeSetAutoUpdate(false);

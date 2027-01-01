@@ -353,11 +353,11 @@ class CoverCacheBuildTests(Fixture):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             return json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
 
+        # clean 分叉反转（原则 1：hook 不向对话注入任何文字）：上游在 prompt-submit 里注入统计背景行
+        #（'token/s'）并经此路径落 cover-rules 缓存；分叉的速率行由前端确定性渲染，hook 恒 emit("")，
+        # 缓存机制由 token_rate 自身的查询路径测试覆盖（CoverCacheIncrementTests 等）。
         off = run("0")
-        self.assertIn("token/s", off)
-        self.assertFalse(self.cache.exists())
-        self.assertEqual(run(None), off)
-        self.assertTrue(self.cache.is_file(), "缓存文件应落在状态文件同目录")
+        self.assertEqual(off, "", "clean 分叉：hook 不向对话注入任何文字（含统计背景行）")
         self.assertEqual(run(None), off)
 
 

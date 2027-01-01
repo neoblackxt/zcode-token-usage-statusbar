@@ -587,7 +587,8 @@ test("theme-prefetch：同窗口在途互斥（busy）；可被 theme-cancel 中
 
 test("渲染端 zuThemeAutoSync 编排：按操作终态串行、活动主题发 update、非激活/身份不符发 prefetch、busy 直接放弃、skipped 不驱动", async () => {
   const fs2 = require("node:fs"), path2 = require("node:path"), vm = require("node:vm");
-  const sandbox = {};
+  /* clean 分叉：主题自动更新缺省关——本用例测的是同步编排本身，沙箱里给显式开启的 localStorage */
+  const sandbox = { localStorage: { getItem: () => "1", setItem() {} } };
   vm.createContext(sandbox);
   vm.runInContext(fs2.readFileSync(path2.join(__dirname, "..", "src", "overlay", "05-theme-client.js"), "utf8"), sandbox, { filename: "05-theme-client.js" });
   const sent = [];
@@ -792,7 +793,7 @@ test("theme-diag 同窗口单飞：上一拍没回来时同窗口的重复请求
 
 test("渲染端 zuThemeAutoSync（有 window 定时器）：终态早于回执→回执一到就放行；回执后 15 s 查操作表按阶段补判；仍在途则等 120 s 兜底", async () => {
   const fs2 = require("node:fs"), path2 = require("node:path"), vm = require("node:vm");
-  const sandbox = {};
+  const sandbox = { localStorage: { getItem: () => "1", setItem() {} } };   // clean 分叉：自动更新缺省关，编排用例显式开启
   vm.createContext(sandbox);
   /* 可控 window 定时器：只记不跑，用 run(ms) 按延时到点 */
   const timers = new Map(); let tid = 0;

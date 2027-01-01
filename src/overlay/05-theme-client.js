@@ -41,7 +41,7 @@ function zuThemeValidCandidate(candidate) {
     全缓存预取、resolve 同步抛错）的终态会早于回执到达，回执后才监听就永远等不到，白等 120 s 才放行下一项。早到的终态按 operationId 记下，
     回执到了直接放行；回执 15 s 后仍没等到终态的，查一次操作表补判（记录已不在＝已结束），120 s 仍是硬兜底。 */
  var ZU_THEME_AUTO_KEY = "zu_theme_auto_update", ZU_THEME_SYNC_INTERVAL_MS = 6 * 3600 * 1000;
- function zuThemeAutoUpdateEnabled() { try { return typeof localStorage !== "undefined" && localStorage.getItem(ZU_THEME_AUTO_KEY) === "0" ? false : true; } catch (e) { return true; } }
+ function zuThemeAutoUpdateEnabled() {   /* clean 分叉缺省关（原则 5：自动联网缺省关；上游缺省开——首拍同步与 6 小时前台周期复查、活动主题自动走更新全链），⚙ 主题页头「自动更新」显式开启才同步 */ try { return typeof localStorage !== "undefined" && localStorage.getItem(ZU_THEME_AUTO_KEY) === "1"; } catch (e) { return false; } }
  function zuThemeSetAutoUpdate(on) { try { if (typeof localStorage !== "undefined") localStorage.setItem(ZU_THEME_AUTO_KEY, on ? "1" : "0"); } catch (e) { } }
  function zuThemeAutoSync(client, opts) { if (!zuThemeAutoUpdateEnabled()) return; var syncPayload = opts && opts.periodic === true ? { periodic: true } : {}; client.request("theme-sync", syncPayload, function (r) { if (!r || !r.ok || r.skipped || !Array.isArray(r.themes)) return; var chain = [], i, t;
  for (i = 0; i < r.themes.length; i++) { t = r.themes[i]; if (!t || typeof t.themeId !== "string" || !t.latest) continue;

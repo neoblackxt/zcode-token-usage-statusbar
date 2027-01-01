@@ -9,6 +9,9 @@ const vm = require("vm");
 
 const { getInjectSlice, sliceInject } = require("./helpers/overlay-extract.cjs");
 
+// clean 分叉契约测试用：读主 loader 源码钉死缺省关门控写法
+const source = fs.readFileSync(path.join(__dirname, "..", "inject-main.cjs"), "utf8");
+
 function pollSlice() {
   return getInjectSlice("pollPluginRequests");
 }
@@ -91,6 +94,15 @@ test("开发安装主桥将压缩配置定位到引擎读取的固定目录", ()
   });
   assert.equal(options.runtime, "checkout");
   assert.equal(options.configDir, path.join("home", ".zcode", "zcode-token-usage-statusbar"));
+});
+
+test("clean 分叉契约：引擎补丁缺省关，显式 true 才打", () => {
+  // 上游 v188 起缺省开（且头注与代码不一致——注释写默认关、代码 !== false），该默认值
+  // 上游一直零测试覆盖。clean 分叉改缺省关，这里钉死为源码契约，防止合并上游时静默回归。
+  assert.ok(source.includes("isEnabled: () => readCfgCached().auto_compact_patch === true"),
+    "inject-main.cjs 引擎补丁 isEnabled 必须是显式 === true（clean 分叉缺省关）");
+  assert.ok(!source.includes("auto_compact_patch !== false"),
+    "不得回归上游缺省开写法（auto_compact_patch !== false）");
 });
 
 function pushStateSlice() {
