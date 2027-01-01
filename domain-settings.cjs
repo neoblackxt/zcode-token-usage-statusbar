@@ -191,7 +191,13 @@ async function setHealSecondJumpEnabled(enabled, wc, requestId) {
  * 非 0 或 spawn 失败时把 config 回滚到开关前的布尔态并回执 ok:false，保证 config、界面勾选与
  * 文件里的补丁三者一致。execFile 服务已由监督核登记 trackChild，这里再经 scope.track 登记
  * 整个 Promise：换代排水（quiesce -> scope.idle）等子进程走完，释放时随作用域收割。 */
-const ENHANCE_PATCH_UNIT_KEYS = { "cron-title": "enhance_patch_cron_title" };
+const ENHANCE_PATCH_UNIT_KEYS = {
+  "cron-title": "enhance_patch_cron_title",
+  "watch-storm": "enhance_patch_watch_storm",
+  "preview-watch": "enhance_patch_preview_watch",
+  "anno-cards": "enhance_patch_anno_cards",
+  "imm-guide": "enhance_patch_imm_guide",
+};
 
 function runEnhanceApplyChild(python) {
   const exe = python && typeof python === "object" && python !== null ? python.exe : python;

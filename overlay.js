@@ -1446,7 +1446,13 @@
     
 
 
-    enhancePatchUnits: { cronTitle: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === true) },
+    enhancePatchUnits: {
+      cronTitle: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === true),
+      watchStorm: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.watchStorm === true),
+      previewWatch: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.previewWatch === true),
+      annoCards: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.annoCards === true),
+      immGuide: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.immGuide === true),
+    },
     enhancePatchUnitsSupported: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && typeof window.__zusagePluginState.enhancePatchUnits.cronTitle === "boolean"),
     
 
@@ -3152,7 +3158,11 @@ function zuPctOf(a, b) {
     }
     if (s && typeof s.insightsEntryEnabled === "boolean") { state.insightsEntryEnabled = s.insightsEntryEnabled; state.insightsEntrySupported = true; }   
     if (s && typeof s.healSecondJumpEnabled === "boolean") { state.healSecondJumpEnabled = s.healSecondJumpEnabled; state.healSecondJumpSupported = true; }   
-      if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = Object.assign({}, state.enhancePatchUnits || {}, { cronTitle: s.enhancePatchUnits.cronTitle }); state.enhancePatchUnitsSupported = true; }
+      if (s && s.enhancePatchUnits && typeof s.enhancePatchUnits.cronTitle === "boolean") { state.enhancePatchUnits = Object.assign({}, state.enhancePatchUnits || {}, {
+      cronTitle: s.enhancePatchUnits.cronTitle,
+      watchStorm: s.enhancePatchUnits.watchStorm === true, previewWatch: s.enhancePatchUnits.previewWatch === true,
+      annoCards: s.enhancePatchUnits.annoCards === true, immGuide: s.enhancePatchUnits.immGuide === true,
+    }); state.enhancePatchUnitsSupported = true; }
     if (s && s.sessionAssets && typeof s.sessionAssets.enabled === "boolean") state.sessionAssets = s.sessionAssets;   
     if (s && (s.enhanceContext || s.suggestContext) && typeof zuSuggestOnConfigChanged === "function") {
       try { zuSuggestOnConfigChanged(); } catch (eSugCfg) { }    
@@ -73123,6 +73133,16 @@ var ZU_THEME_THUMBNAILS = { snowtale: ZU_THEME_THUMBNAIL_SNOWTALE, frostrink: ZU
       '<div class="pnote zu-ep-cron-title-status" role="status" aria-live="polite"></div>' +
       
 
+      settingRow('<input type="checkbox" class="zu-ep-watch-storm">', L("目录被删除后自动关闭监视", "Auto-close watchers of deleted directories"), L("Windows 上被监视的目录本身被删除后，运行环境会无限投递事件占满一个核（每秒约 24 万个）。开启后插件在宿主的目录监视服务里加一道防护：2 秒内第二次「事件指向被监视目录自己」即按官方同款收尾关闭该监视，正常监视不受影响。改动写进界面归档，在下次插件安装 / 更新时应用，需完全退出并重启 ZCode 生效。默认关闭。", "On Windows, deleting a watched directory makes the runtime deliver events endlessly (about 240k/s) and pins a core. When enabled, the plugin adds a guard in the host file-watcher service: a second \"event points at the watched directory itself\" within 2 seconds closes that watcher the same way the official identity-change path does; normal watching is unaffected. The change goes into the app archive, applied at the next plugin install/update; quit and restart ZCode completely to take effect. Off by default.")) +
+      '<div class="pnote zu-ep-watch-storm-status" role="status" aria-live="polite"></div>' +
+      settingRow('<input type="checkbox" class="zu-ep-preview-watch">', L("预览面板自动刷新", "Auto-refresh preview panel"), L("预览面板打开的文件被 agent 或其他程序修改后，约半秒内自动重读刷新，不再需要关掉重开；滚动位置尽量保持。连续修改会合并成一次重读。改动写进界面归档，在下次插件安装 / 更新时应用，需完全退出并重启 ZCode 生效。默认关闭。", "When a file opened in the preview panel is modified by the agent or another program, the panel re-reads and refreshes within about half a second instead of requiring a close-and-reopen; scroll position is preserved as much as possible. Rapid consecutive edits merge into one re-read. The change goes into the app archive, applied at the next plugin install/update; quit and restart ZCode completely to take effect. Off by default.")) +
+      '<div class="pnote zu-ep-preview-watch-status" role="status" aria-live="polite"></div>' +
+      settingRow('<input type="checkbox" class="zu-ep-anno-cards">', L("注释直接摊开显示", "Show sent annotations as cards"), L("在对话里选中一段正文写注释发送后，原文和评论直接以卡片摊开在消息里（原文默认 3 行可展开），不再只显示一个「N 条注释」胶囊。改动写进界面归档，在下次插件安装 / 更新时应用，需完全退出并重启 ZCode 生效。默认关闭。", "Annotations sent with a quoted passage render directly as expandable cards under the message (quote defaults to 3 lines, expandable) instead of a single \"N annotations\" pill. The change goes into the app archive, applied at the next plugin install/update; quit and restart ZCode completely to take effect. Off by default.")) +
+      '<div class="pnote zu-ep-anno-cards-status" role="status" aria-live="polite"></div>' +
+      settingRow('<input type="checkbox" class="zu-ep-imm-guide">', L("立即引导（Ctrl+Shift+Enter）", "Immediate guide (Ctrl+Shift+Enter)"), L("用 Ctrl+Shift+Enter（Mac 上 ⌘+Shift+Enter）发出的消息会立即打断正在输出的那一段并马上生效；其余发送方式保持官方原样。一个开关同时改运行时与界面两处，任一处锚点失效即整体不启用并告警（不留半成品状态）。运行时半开关变更后立即应用（新会话生效）；界面半在下次插件安装 / 更新时应用，需完全退出并重启 ZCode。默认关闭。", "Messages sent with Ctrl+Shift+Enter (⌘+Shift+Enter on Mac) immediately cut the section being generated and take effect at once; every other send method keeps the official behavior. One switch patches both the runtime and the UI; if either anchor fails the whole unit stays disabled with a warning (never a half-applied state). The runtime half applies immediately on toggle (new sessions); the UI half is applied at the next plugin install/update — quit and restart ZCode completely. Off by default.")) +
+      '<div class="pnote zu-ep-imm-guide-status" role="status" aria-live="polite"></div>' +
+      
+
 
 
       settingRow('<input type="checkbox" class="zu-auto-reset-card">', L("自动使用 5 小时重置卡", "Auto-use 5-hour reset cards") + '<span class="zu-arc-status-head" role="status"></span><span class="zu-arc-feedback" role="status"></span>', '<span class="zu-arc-desc"></span>') +
@@ -82171,6 +82191,19 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       var epCron = panel.querySelector(".zu-ep-cron-title");   
         if (epCron) { epCron.checked = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true); epCron.disabled = !state.enhancePatchUnitsSupported; }
+      var epUnitDefs = [
+        ["zu-ep-watch-storm", "watchStorm"],
+        ["zu-ep-preview-watch", "previewWatch"],
+        ["zu-ep-anno-cards", "annoCards"],
+        ["zu-ep-imm-guide", "immGuide"],
+      ];
+      for (var epI = 0; epI < epUnitDefs.length; epI++) {
+        var epBox = panel.querySelector("." + epUnitDefs[epI][0]);
+        if (epBox) { epBox.checked = state.enhancePatchUnits[epUnitDefs[epI][1]] === true; epBox.disabled = !state.enhancePatchUnitsSupported; }
+        var epSt = panel.querySelector("." + epUnitDefs[epI][0] + "-status");
+        if (epSt) epSt.textContent = !state.enhancePatchUnitsSupported
+          ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
+      }
       var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
       if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
@@ -87508,6 +87541,27 @@ if (!mobileMode && typeof zuAhSettingsEntrypoints !== "undefined") zuAhSettingsE
           if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
           state.enhancePatchUnits.cronTitle = previousEp;
           syncUpdate();   
+          showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
+        });
+        return;
+      }
+      var epToggleMap = { "zu-ep-watch-storm": "watch-storm", "zu-ep-preview-watch": "preview-watch", "zu-ep-anno-cards": "anno-cards", "zu-ep-imm-guide": "imm-guide" };
+      var epHit = null;
+      for (var epCls in epToggleMap) if (t2.classList.contains(epCls)) { epHit = epToggleMap[epCls]; break; }
+      if (epHit) {
+         
+        if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
+        var epKey = epHit.split("-").map(function (w, i) { return i === 0 ? w : w.charAt(0).toUpperCase() + w.slice(1); }).join("");
+        var requestedEpu = t2.checked;
+        var previousEpu = state.enhancePatchUnits[epKey] === true;
+        if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
+        state.enhancePatchUnits[epKey] = requestedEpu;
+        showSettingsFeedback(false, true);
+        pluginRequest("host-patch-toggle", { unit: epHit, enabled: requestedEpu }, function (result) {
+          if (inactive()) return;
+          if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
+          state.enhancePatchUnits[epKey] = previousEpu;
+          syncUpdate();
           showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
         });
         return;

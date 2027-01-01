@@ -1344,7 +1344,13 @@ function pushPluginState(wc, state) {
     resetBadgeEnabled: resetBadgeEnabled(), insightsEntryEnabled: insightsEntryEnabled(), healSecondJumpEnabled: healSecondJumpEnabled(), restartNotice: readCfgCached().restart_notice !== false,
     /* ⚙ → ZCode 增强 的宿主补丁单元开关（config.json 的 enhance_patch_* 键，与 patch_units.py UNIT_REGISTRY 对应）。
        与安装器一致（原则 5）：显式布尔 true 才开，缺省与非布尔异常值一律关；旧主进程不推该字段时渲染端置灰。 */
-    enhancePatchUnits: { cronTitle: readCfgCached().enhance_patch_cron_title === true },
+    enhancePatchUnits: {
+      cronTitle: readCfgCached().enhance_patch_cron_title === true,
+      watchStorm: readCfgCached().enhance_patch_watch_storm === true,
+      previewWatch: readCfgCached().enhance_patch_preview_watch === true,
+      annoCards: readCfgCached().enhance_patch_anno_cards === true,
+      immGuide: readCfgCached().enhance_patch_imm_guide === true,
+    },
     enhanceEnabled: enhanceEnabled(), suggestEnabled: suggestEnabled(), enhanceProvider: enhanceProviderView(), enhanceContext: enhanceContextView(),   // v521 issue #553：上下文策略/能力视图随状态广播
     /* 自动建议的上下文外发用途授权（与增强按钮的授权分开）。视图函数缺席时按「未授权」回——读不到绝不自动放行。 */
     suggestContext: typeof suggestContextView === "function" ? suggestContextView() : { readable: false, autoConsent: false, revision: "", enabled: false, grantCount: 0 },

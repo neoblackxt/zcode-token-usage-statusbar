@@ -434,6 +434,19 @@
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
       var epCron = panel.querySelector(".zu-ep-cron-title");   // ⚙ → ZCode 增强：宿主补丁单元（cron 标题），勾选态由主进程推送的 enhancePatchUnits.cronTitle 决定
       /* 显式 true 才开（与安装器一致）；旧主进程不推该字段（冷文件未重启）：置灰 */ if (epCron) { epCron.checked = !!(state.enhancePatchUnits && state.enhancePatchUnits.cronTitle === true); epCron.disabled = !state.enhancePatchUnitsSupported; }
+      var epUnitDefs = [
+        ["zu-ep-watch-storm", "watchStorm"],
+        ["zu-ep-preview-watch", "previewWatch"],
+        ["zu-ep-anno-cards", "annoCards"],
+        ["zu-ep-imm-guide", "immGuide"],
+      ];
+      for (var epI = 0; epI < epUnitDefs.length; epI++) {
+        var epBox = panel.querySelector("." + epUnitDefs[epI][0]);
+        if (epBox) { epBox.checked = state.enhancePatchUnits[epUnitDefs[epI][1]] === true; epBox.disabled = !state.enhancePatchUnitsSupported; }
+        var epSt = panel.querySelector("." + epUnitDefs[epI][0] + "-status");
+        if (epSt) epSt.textContent = !state.enhancePatchUnitsSupported
+          ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
+      }
       var epCronStatus = panel.querySelector(".zu-ep-cron-title-status");
       if (epCronStatus) epCronStatus.textContent = !state.enhancePatchUnitsSupported
         ? L("需要新版桌面插件主进程支持；请完全退出并重启 ZCode，仍不可用时请升级桌面插件。", "Requires a newer desktop plugin main process; quit ZCode completely and restart it, or upgrade the desktop plugin if still unavailable.") : "";
@@ -5771,6 +5784,27 @@
           if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
           state.enhancePatchUnits.cronTitle = previousEp;
           syncUpdate();   // 回显逻辑在 syncUpdate（勾选态随 state.enhancePatchUnits），与广播路径同一条
+          showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
+        });
+        return;
+      }
+      var epToggleMap = { "zu-ep-watch-storm": "watch-storm", "zu-ep-preview-watch": "preview-watch", "zu-ep-anno-cards": "anno-cards", "zu-ep-imm-guide": "imm-guide" };
+      var epHit = null;
+      for (var epCls in epToggleMap) if (t2.classList.contains(epCls)) { epHit = epToggleMap[epCls]; break; }
+      if (epHit) {
+        /* 其余宿主补丁单元：乐观更新同 cron 样板；键名映射 unit id（kebab）→ state 键（camelCase） */
+        if (!state.enhancePatchUnitsSupported) { syncUpdate(); return; }
+        var epKey = epHit.split("-").map(function (w, i) { return i === 0 ? w : w.charAt(0).toUpperCase() + w.slice(1); }).join("");
+        var requestedEpu = t2.checked;
+        var previousEpu = state.enhancePatchUnits[epKey] === true;
+        if (!state.enhancePatchUnits) state.enhancePatchUnits = {};
+        state.enhancePatchUnits[epKey] = requestedEpu;
+        showSettingsFeedback(false, true);
+        pluginRequest("host-patch-toggle", { unit: epHit, enabled: requestedEpu }, function (result) {
+          if (inactive()) return;
+          if (result && result.ok === true) { showSettingsFeedback(false, false); return; }
+          state.enhancePatchUnits[epKey] = previousEpu;
+          syncUpdate();
           showSettingsFeedback(true, false, L("补丁未生效，开关已还原", "Patch not applied; switch reverted"));
         });
         return;

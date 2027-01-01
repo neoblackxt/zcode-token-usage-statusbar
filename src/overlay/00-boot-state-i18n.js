@@ -1446,7 +1446,13 @@
     /* ⚙ → ZCode 增强 的宿主补丁单元开关：真值在 config.json 的 enhance_patch_* 键（主进程随插件状态推送
        enhancePatchUnits，与安装器一致：显式 true 才开、缺省与非布尔异常值一律关）。
        旧主进程（冷文件未重启）不推 enhancePatchUnits 字段——enhancePatchUnitsSupported 为假，⚙ 面板置灰。 */
-    enhancePatchUnits: { cronTitle: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === true) },
+    enhancePatchUnits: {
+      cronTitle: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.cronTitle === true),
+      watchStorm: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.watchStorm === true),
+      previewWatch: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.previewWatch === true),
+      annoCards: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.annoCards === true),
+      immGuide: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && window.__zusagePluginState.enhancePatchUnits.immGuide === true),
+    },
     enhancePatchUnitsSupported: !!(window.__zusagePluginState && window.__zusagePluginState.enhancePatchUnits && typeof window.__zusagePluginState.enhancePatchUnits.cronTitle === "boolean"),
     /* v344 增强提示词按钮开关：真值在 config.json 的 enhance_enabled（主进程动作入口
        fail-closed 校验，并随插件状态推送 enhanceEnabled）；缺省开启，仅显式 false 关闭 */
