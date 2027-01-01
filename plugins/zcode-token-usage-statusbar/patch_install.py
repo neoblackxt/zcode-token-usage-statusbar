@@ -2167,6 +2167,16 @@ def _enhance_units_mod():
         return None
 
 
+def _enhance_asar_mod():
+    try:
+        import patch_units_asar
+        return patch_units_asar
+    except Exception as e:
+        print(L(f"（界面单元模块不可用，跳过：{e}）",
+                f"(enhance UI units module unavailable; skipped: {e})"))
+        return None
+
+
 def _apply_enhance_units():
     """安装/重跑/收尾调度：按 config 开关同步增强单元到 zcode.cjs。不影响状态栏安装返回值。"""
     mod = _enhance_units_mod()
@@ -2383,6 +2393,15 @@ def check():
                                                     " <- out of sync with switch: rerun install or toggle"))
         except Exception as e:
             print(L(f"（增强单元状态读取失败：{e}）", f"(failed to read enhance unit status: {e})"))
+        asar_mod = _enhance_asar_mod()
+        asar_status_fn = getattr(asar_mod, "asar_units_status", None)
+        if asar_status_fn is not None:
+            try:
+                for unit_id, info in asar_status_fn(ASAR).get("units", {}).items():
+                    print(L(f"界面单元 {unit_id}:", f"UI unit {unit_id}:"), info.get("status"),
+                          L(f"（开关={'开' if info.get('enabled') else '关'}）", f"(enabled={info.get('enabled')})"))
+            except Exception as e:
+                print(L(f"（界面单元状态读取失败：{e}）", f"(failed to read UI unit status: {e})"))
     if injected:
         syntax_check(ASAR)
     if TMP.exists():
