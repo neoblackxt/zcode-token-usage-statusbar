@@ -452,14 +452,16 @@ class AuditRuleTests(TreeCase):
 
 
     def test_markdown_link_targets_must_exist(self):
-        # CV-75：相对链接的目标文件或目录必须存在；网址、同页锚点、占位符写法与围栏代码块里的示例不管
+        # CV-75：相对链接的目标文件或目录必须存在；网址、同页锚点、占位符、围栏代码块与行内代码里的示例不管
         self.put("docs/b.md", "# b\n")
         self.put("docs/sub/c.json", "{}\n")
         good = ("[file](b.md#x) [dir](sub/) [up](/docs/b.md) [enc](b%2Emd) [url](https://x.invalid/nope.md) "
-                "[anchor](#y) [ph](<name>.md)\n\n```md\n[x](fenced-example.md)\n```\n")
+                "[anchor](#y) [ph](<name>.md) `unit[\"strip\"](code-not-link.md)` `` `x](also-code.md)` ``\n\n"
+                "```md\n[x](fenced-example.md)\n```\n")
         self.put("docs/a.md", good)
         self.assertEqual(self.run_only("CV-75"), [])
-        for bad in ("[d](missing.md)", "[d2](sub/missing.json)"):
+        for bad in ("[d](missing.md)", "[d2](sub/missing.json)",
+                    '`code](missing.md)` [d](missing.md)', '写 \\` 见 [d](missing.md)，再写 \\` 结束'):
             self.put("docs/a.md", good + bad + "\n")
             found = self.run_only("CV-75")
             self.assertEqual([(v["id"], v["file"], v["line"]) for v in found], [("CV-75", "docs/a.md", 6)], bad)

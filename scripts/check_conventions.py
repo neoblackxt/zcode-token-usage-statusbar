@@ -203,6 +203,7 @@ ADAPTER_FAMILY_LOOP_RE = re.compile(r"for \(const (?:fam|teamFam) of \[([^\]]*)\
 VERSION_CMP_RE = re.compile(r"\bversion\b\s*(?:===|!==|==|!=)\s*([\w$.\x22\x27!-]+)|(?:===|!==|==|!=)\s*[\w$.]*\bversion\b|\bswitch\s*\(\s*[\w$.]*\bversion\b\s*\)")
 VERSION_CMP_OK = ("typeof", "null", "undefined")     # typeof 的字符串判断与存在性判断不算按版本分支
 MD_FENCE_RE = re.compile(r"^\s*(```|~~~)")            # 围栏代码块：里面的链接写法是示例，不核对
+MD_INLINE_CODE_RE = re.compile(r"(?<!\\)(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")  # 行内代码：行内同长度反引号串配对，转义反引号不作定界符
 MD_URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
 RETIRED_FILES = ["mobile_relay_patch.py", "plugins/zcode-token-usage-statusbar/mobile_relay_patch.py"]
 UNTRACKED_PATHSPECS = ["*.user.js", "dist"]
@@ -761,7 +762,8 @@ def check_md_anchors(ctx):
 
 
 def md_outside_fences(text):
-    """围栏代码块里的行换成空行，行数不变（行号不漂移）。"""
+    """围栏代码块里的行换成空行、行内代码等长换成空格，行数与字符偏移不变（行号不漂移）。
+    行内代码只在一行内配对：起始反引号串不是转义写法（反斜杠加反引号），闭合串与之等长，内部可含其他长度的反引号。"""
     out, fence = [], None
     for ln in text.split("\n"):
         m = MD_FENCE_RE.match(ln)
@@ -769,7 +771,7 @@ def md_outside_fences(text):
             fence = None if fence == m.group(1) else (fence or m.group(1))
             out.append("")
             continue
-        out.append("" if fence else ln)
+        out.append("" if fence else MD_INLINE_CODE_RE.sub(lambda mm: " " * len(mm.group(0)), ln))
     return "\n".join(out)
 
 
