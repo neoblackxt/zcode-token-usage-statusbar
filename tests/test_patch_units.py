@@ -534,10 +534,6 @@ class InstallStagingAndLockOrderTests(unittest.TestCase):
         self.assertFalse(list(ROOT.glob(".zusage-enhance-units-*.lock")), "锁文件不得落在仓库目录")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ImmGuideRuntimeOwnershipAndUndoTests(unittest.TestCase):
     """imm-guide 运行时半：抽取完整性、归属标记隔离外部工具、逆变换精确边界、界面半联动门。"""
 
@@ -761,3 +757,223 @@ class AsarUnitsPlanAndWiringTests(unittest.TestCase):
                                           "--only", "watch-storm"])
         self.assertTrue(rc2)
         fake_mod.check_asar_unit_applicable.assert_called_with(patch_install.ASAR, "watch-storm", enabled=False)
+
+
+def _pw_official_bundle():
+    """预览面板（补丁 13）合成官方主包：锚点结构对齐正则，整体是可过 node --check 的 JS。"""
+    return (
+        b"/*[PreviewPane]*/ function dn(p){return p} function nm(x){return x} function FD(){return {}}\n"
+        b"function pp(e,t){return e.changedPath?nm(e.changedPath)===nm(t):!0}"
+        b"function hk({filePath:fp,fileWatcherService:svc}){"
+        b"let[a,setA]=(0,R.useState)({filePath:null,fileWatcherService:null,ready:!1,reloadGeneration:0});"
+        b"return(0,R.useEffect)(()=>{let dd=!1,b1=null,b2=null;"
+        b"if(setA({filePath:fp,fileWatcherService:svc,ready:!1,reloadGeneration:0}),!fp)return()=>{dd=!0};"
+        b"let dir=dn(fp);return dir?(svc.watch({path:dir}).then(({id:wid})=>{"
+        b"if(dd){svc.unwatch({id:wid});return}u1=wid,u2=svc.onDynamicChange(wid)(ev=>{pp(ev,fp)&&(lg.debug(`[PptxFileWatch]`,ev))})})):null})}\n"
+        b"function comp(m,ws,rs){let{intl:it}=useI(),"
+        b"m0=FD(ws,m?.workspaceRemoteSessionId,m?.workspaceIdentity),fws=m0.fileWatcherService,"
+        b"{fileService:y,mediaPreviewService:mps}=rs??m0,x=1;"
+        b"var Me=(0,R.useMemo)(()=>TYn(m),[m]),Ne=(0,R.useMemo)(()=>TYn2(m),[m]),"
+        b"Pe=(0,R.useMemo)(()=>TYn3(m),[m]),Fe=(0,R.useMemo)(()=>m?.type===`file`?Dd(m.path):null,[m]),"
+        b"hk0=hk({filePath:rs?null:mp,fileWatcherService:fws});"
+        b"var We=(m?.type===`file`||m?.type===`code-review`)&&!Me&&!Pe&&!Fe&&!Au&&!Ne?m:null,extraWe=0;"
+        b"var run=(()=>{Oe.current={scrollHeight:0,scrollTop:0},w(null),E(!1),O(!1),ge(null),A(!!We),"
+        b"De.current&&(De.current.scrollTop=0),We&&y.readTextFile({path:We.path,offset:0,limit:1})});"
+        b"var e1=useE(()=>{return 1},[y,We,it]);"
+        b"var e2=useE(()=>{y.readMediaPreview({path:Me.path})},[y,Me,it]);"
+        b"var e3=useE(()=>{mps.prepare({path:Ne.path,expectedKind:Ne.kind})},[it,mps,Ne]);"
+        b"var e4=useE(()=>{if(!Pe)return;y.readPdf()},[y,Pe,it]);"
+        b"var e5=useE(()=>{y.readBinaryPreview({path:m.path})},[y,it,Fe,m]);"
+        b"return [run,e1,e2,e3,e4,e5,hk0,extraWe]}\n"
+    )
+
+
+def _pw_old_bundle(official, helper, scroller_expr=None, call_argc=3):
+    """按旧版（v1/v2）落点形态在官方原文上拼出旧补丁字节：3 参调用、可带第 3 参的 k 头、旧 helper 段。"""
+    import patch_units_asar as pua
+    u = pua.PreviewWatch()
+    loc = u._locate(official)
+    n, g = loc["names"], loc["head_names"]
+    start, end = loc["head"]
+    G, H = pua.PW_GEN, pua.PW_HELPER
+    call_args = [n["entry"], n["fws"], n["rs"], n["fs"]][:call_argc]
+    k_args = g["text"] + b"?.path," + G + (b"," + scroller_expr if scroller_expr else b"")
+    edits = [
+        (loc["helper_at"], 0, helper),
+        (loc["call_at"], 0, G + b"=" + H + b"(" + b",".join(call_args) + b"),"),
+        (start, end - start, H + b".k(" + k_args + b")||(" + official[start:end][:-1] + b"),"),
+    ] + [(at, 0, b"," + G) for at in loc["deps"]]
+    out = official
+    for at, length, rep in sorted(edits, reverse=True):
+        out = out[:at] + rep + out[at + length:]
+    return out
+
+
+class PreviewWatchUnitTests(unittest.TestCase):
+    """preview-watch（补丁 13）v3：锚点/转义/往返、v1/v2 旧段拆除与升级、计划表归属隔离与预检一致。"""
+
+    def setUp(self):
+        import patch_units_asar as pua
+        from tests.helpers.py_test_support import make_asar
+        self.pua = pua
+        self.make_asar = make_asar
+        self.u = pua.PreviewWatch()
+        self.official = _pw_official_bundle()
+        self.patched = self.u.forward(self.official)
+        self.v1_helper = (self.u.marker
+                          + b"function __zlpPW(__e,__t,__n){return __e&&__t?__n:0};"
+                          + b"__zlpPW.k=(__e,__t,__n)=>!1;__zlpPW.s=new WeakMap;"
+                          + self.u.end_marker)
+        self.v2_helper = (self.u.marker
+                          + b"function __zlpPW(__e,__t,__n){return __e&&__t?__n:0};"
+                          + b"__zlpPW.p=(__v,__p)=>!0;__zlpPW.k=(__e,__t,__n)=>!1;__zlpPW.s=new WeakMap;"
+                          + self.u.end_marker)
+        self.v1_bytes = _pw_old_bundle(self.official, self.v1_helper, b"De.current", 3)
+        self.v2_bytes = _pw_old_bundle(self.official, self.v2_helper, b"De.current", 3)
+
+    def _rejected(self, fn):
+        with self.assertRaises(self.pua.AsarError):
+            fn()
+
+    def test_helper_escaping_and_v3_contract(self):
+        loc = self.u._locate(self.official)
+        self.assertEqual(loc["names"]["norm"], b"nm")
+        self.assertEqual(loc["names"]["fs"], b"y")
+        helper = self.u._helper(loc["names"])
+        self.assertTrue(helper.isascii())
+        self.assertLess(len(helper), self.u.max_helper)
+        # JS 模板字面量 join(`\\`)：源码里恰为两个反斜杠字节，运行时还原为单个路径分隔符
+        self.assertIn(b"join(`" + chr(92).encode("ascii") * 2 + b"`)", helper)
+        self.assertIn(b"nm(__v.changedPath)===nm(__p)", helper)
+        self.assertIn(b"await __f.stat({path:__p})", helper)
+        self.assertIn(b"__zlpPW.last=__k", helper)
+        self.assertIn(b"__zlpPW.k=(path,gen)", helper)
+        self.assertNotIn(b"__zlpPW.s", helper)
+        self.assertIn(b"\\u5df2\\u4e0d\\u5b58\\u5728", helper)   # 「已不存在」按 \u 转义写入
+        self.assertIn(b"\\u5df2\\u53d8\\u5316", helper)        # 「已变化」按 \u 转义写入
+        # 指定锚点变量表下 helper 的外部名字全部来自入参，不夹带固定压缩名
+        custom = self.u._helper({"react": b"Q", "dirname": b"dx", "pred": b"pp", "norm": b"nm", "log": b"q"})
+        for token in (b"(0,Q.useState)", b"(0,Q.useEffect)", b"__dir=dx(__p)", b"nm(__v.changedPath)===nm(__p)",
+                      b"q.debug(`[PreviewFileWatch] ", b"q.warn(`[PreviewFileWatch] "):
+            self.assertIn(token, custom)
+
+    def test_forward_backward_roundtrip_and_strict_reject(self):
+        u = self.u
+        self.assertTrue(u.pending(self.official))
+        self.assertFalse(u.applied(self.official))
+        self.assertTrue(u.applied(self.patched))
+        self.assertFalse(u.pending(self.patched))
+        self.assertEqual(u._uninsert(self.patched), self.official)
+        self.assertEqual(u.backward(self.patched), self.official)
+        self.assertEqual(u.forward(self.official), self.patched)
+        # 插入内容被改动：往返核对拒绝判为已应用与回滚，但结构完整的段允许显式 upgrade 归位
+        stale = self.patched.replace(b"},300)})})", b"},301)})})", 1)
+        self.assertNotEqual(stale, self.patched)
+        self.assertFalse(u.applied(stale))
+        self._rejected(lambda: u.backward(stale))
+        self.assertEqual(u.upgrade(stale), self.patched)
+        # 残缺段（缺结尾标记 / 少一处依赖代号 / 标记两份）：普通回滚与 upgrade 都拒绝强删
+        self._rejected(lambda: u.backward(self.patched.replace(u.end_marker, b"", 1)))
+        self._rejected(lambda: u.upgrade(self.patched.replace(u.end_marker, b"", 1)))
+        missing_dep = self.patched.replace(b",__zlpGen])", b"])", 1)
+        self.assertNotEqual(missing_dep, self.patched)
+        self._rejected(lambda: u.upgrade(missing_dep))
+        self._rejected(lambda: u.backward(self.official))
+        self._rejected(lambda: u.upgrade(self.official))
+
+    def test_old_v1_v2_uninsert_and_upgrade(self):
+        u = self.u
+        for label, old in (("v1", self.v1_bytes), ("v2", self.v2_bytes)):
+            with self.subTest(old=label):
+                self.assertEqual(u._uninsert(old), self.official)
+                self.assertFalse(u.applied(old))
+                # 严格 backward 只接受与当前规则往返一致的段，旧版段不混进 backward
+                self._rejected(lambda old=old: u.backward(old))
+                self.assertEqual(u.upgrade(old), self.patched)
+        # _PW_PATCHED_HEAD 的第 3 参兼容同时接受 标识符.current 与裸标识符
+        bare = _pw_old_bundle(self.official, self.v2_helper, b"De", 3)
+        self.assertEqual(u._uninsert(bare), self.official)
+
+    def test_plan_upgrade_remove_and_external_isolation(self):
+        entry = "out/renderer/assets/styles-test.js"
+        item = self.pua.AsarUnit(self.u, "enhance_patch_preview_watch")
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch.object(self.pua, "ASAR_UNIT_REGISTRY", (item,)):
+            asar = Path(td) / "app.asar"
+            rec = Path(td) / "owned.json"
+            key = "enhance_patch_preview_watch"
+
+            def write_asar(blob):
+                self.make_asar(asar, files={entry: blob})
+
+            def owned_map():
+                return json.loads(rec.read_text(encoding="utf-8")) if rec.exists() else {}
+
+            # 1) 本模块登记的 v1 旧段：开启开关→计划原位升级到 v3；归档未换包前归属不丢；换包后关闭→精确剥离
+            write_asar(self.v1_bytes)
+            rec.write_text(json.dumps({"preview-watch": entry}), encoding="utf-8")
+            p_up = self.pua.asar_units_plan(str(asar), flags={key: True}, record_path=str(rec))
+            self.assertTrue(p_up["report"]["preview-watch"]["ok"])
+            self.assertEqual(p_up["entries"][entry], self.patched)
+            self.assertEqual(owned_map().get("preview-watch"), entry)
+            self.assertTrue(self.pua.check_asar_unit_applicable(str(asar), "preview-watch", enabled=True)[0])
+
+            # 换包失败（未重写归档）时再次计划仍产出相同升级字节，归属仍在
+            p_up_retry = self.pua.asar_units_plan(str(asar), flags={key: True}, record_path=str(rec))
+            self.assertEqual(p_up_retry["entries"][entry], self.patched)
+            self.assertEqual(owned_map().get("preview-watch"), entry)
+
+            # v2 旧段关闭开关与 remove_only：计划剥离回官方原文，换包失败重试仍保留归属
+            write_asar(self.v2_bytes)
+            rec.write_text(json.dumps({"preview-watch": entry}), encoding="utf-8")
+            for remove_only in (False, True):
+                p_off = self.pua.asar_units_plan(
+                    str(asar), flags={key: False}, remove_only=remove_only, record_path=str(rec))
+                self.assertTrue(p_off["report"]["preview-watch"]["ok"])
+                self.assertEqual(p_off["entries"][entry], self.official)
+                self.assertEqual(owned_map().get("preview-watch"), entry)
+            self.assertTrue(self.pua.check_asar_unit_applicable(str(asar), "preview-watch", enabled=False)[0])
+            # 换包生效后归档已是官方原文：下一轮计划清理归属且不产生修改
+            write_asar(self.official)
+            p_after = self.pua.asar_units_plan(str(asar), flags={key: False}, record_path=str(rec))
+            self.assertEqual(p_after["entries"], {})
+            self.assertNotIn("preview-watch", owned_map())
+
+            # 2) 外部工具写入的 v2 旧段（归属表无记录）：开启时升级为同字节 v3 但不转记归属；
+            #    关闭开关与卸载均不代外部工具拆段
+            write_asar(self.v2_bytes)
+            rec.write_text("{}", encoding="utf-8")
+            for remove_only in (False, True):
+                p_keep = self.pua.asar_units_plan(
+                    str(asar), flags={key: False}, remove_only=remove_only, record_path=str(rec))
+                self.assertEqual(p_keep["entries"], {})
+                self.assertTrue(p_keep["report"]["preview-watch"]["ok"])
+            p_ext_up = self.pua.asar_units_plan(str(asar), flags={key: True}, record_path=str(rec))
+            self.assertTrue(p_ext_up["report"]["preview-watch"]["ok"])
+            self.assertEqual(p_ext_up["entries"][entry], self.patched)
+            self.assertNotIn("preview-watch", owned_map(), "外部旧段升级后不得转记为本模块归属")
+            write_asar(self.patched)
+            p_ext_off = self.pua.asar_units_plan(str(asar), flags={key: False}, record_path=str(rec))
+            self.assertEqual(p_ext_off["entries"], {}, "升级后的外部段关闭开关同样不代剥")
+
+            # 3) 残缺标记（缺结尾标记）：无论开关与归属如何都不动字节、报 unknown，预检拒绝开启
+            broken = self.v2_bytes.replace(self.u.end_marker, b"", 1)
+            write_asar(broken)
+            rec.write_text(json.dumps({"preview-watch": entry}), encoding="utf-8")
+            for flag in (True, False):
+                p_b = self.pua.asar_units_plan(str(asar), flags={key: flag}, record_path=str(rec))
+                self.assertEqual(p_b["entries"], {})
+                self.assertEqual(p_b["report"]["preview-watch"]["status"], "unknown")
+                self.assertFalse(p_b["report"]["preview-watch"]["ok"])
+            ok_b, _why = self.pua.check_asar_unit_applicable(str(asar), "preview-watch", enabled=True)
+            self.assertFalse(ok_b)
+
+            # 4) 官方原文与当前 v3 预检通过
+            write_asar(self.official)
+            self.assertTrue(self.pua.check_asar_unit_applicable(str(asar), "preview-watch", enabled=True)[0])
+            write_asar(self.patched)
+            self.assertTrue(self.pua.check_asar_unit_applicable(str(asar), "preview-watch", enabled=True)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

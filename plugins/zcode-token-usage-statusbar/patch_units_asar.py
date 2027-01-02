@@ -115,7 +115,7 @@ PW_GEN = b"__zlpGen"        # 组件里接收「刷新代号」的变量名
 # 后面紧跟官方 PPTX 监视钩子的头与体内取所在目录、订阅变更的那几句。插入的钩子放在判定函数前面，
 # 与它看见同一批外部名字（React 命名空间、取所在目录的函数、判定函数、日志）。
 _PW_HOOK = re.compile(
-    rb'function (?P<pred>[$\w]+)\((?P<pa>[$\w]+),(?P<pb>[$\w]+)\)\{return (?P=pa)\.changedPath\?[$\w]+\((?P=pa)\.changedPath\)===[$\w]+\((?P=pb)\):!0\}'
+    rb'function (?P<pred>[$\w]+)\((?P<pa>[$\w]+),(?P<pb>[$\w]+)\)\{return (?P=pa)\.changedPath\?(?P<norm>[$\w]+)\((?P=pa)\.changedPath\)===[$\w]+\((?P=pb)\):!0\}'
     rb'function (?P<hook>[$\w]+)\(\{filePath:(?P<fp>[$\w]+),fileWatcherService:(?P<svc>[$\w]+)\}\)\{'
     rb'let\[[$\w]+,(?P<set>[$\w]+)\]=\(0,(?P<react>[$\w]+)\.useState\)\(\{filePath:null,fileWatcherService:null,ready:!1,reloadGeneration:0\}\);'
     rb'return\(0,(?P=react)\.useEffect\)\(\(\)=>\{let (?P<dead>[$\w]+)=!1,[$\w]+=null,[$\w]+=null;'
@@ -133,13 +133,15 @@ _PW_TARGETS = re.compile(
     rb'(?P<media>[$\w]+)=\(0,(?P=react)\.useMemo\)\(\(\)=>[$\w]+\((?P=entry)\),\[(?P=entry)\]\),'
     rb'(?P<pdf>[$\w]+)=\(0,(?P=react)\.useMemo\)\(\(\)=>[$\w]+\((?P=entry)\),\[(?P=entry)\]\),'
     rb'(?P<office>[$\w]+)=\(0,(?P=react)\.useMemo\)\(\(\)=>(?P=entry)\?\.type===`file`\?[$\w]+\((?P=entry)\.path\):null,\[(?P=entry)\]\),')
-# 应用后文本读取副作用的头：__zlpPW.k(路径,代号,滚动容器)||(官方那几句),     逆向时名字从这里取
+# 应用后文本读取副作用的头：__zlpPW.k(路径,代号)||(官方那几句),     逆向时名字从这里取。
+# 第 3 参是旧版（v2）的滚动容器取值，仅在拆除已装旧段时出现，重建官方原文用不到它
 _PW_PATCHED_HEAD = re.compile(
-    rb'__zlpPW\.k\((?P<text>[$\w]+)\?\.path,__zlpGen,(?P<scroller>[$\w]+)\.current\)\|\|\('
+    rb'__zlpPW\.k\((?P<text>[$\w]+)\?\.path,__zlpGen(?:,(?P<keep>[$\w]+(?:\.current)?))?\)\|\|\('
     rb'(?P<metrics>[$\w]+)\.current=\{scrollHeight:0,scrollTop:0\},(?P<setc>[$\w]+)\(null\),(?P<settl>[$\w]+)\(!1\),'
     rb'(?P<setpt>[$\w]+)\(!1\),(?P<seterr>[$\w]+)\(null\),(?P<setload>[$\w]+)\(!!(?P=text)\),'
-    rb'(?P=scroller)\.current&&\((?P=scroller)\.current\.scrollTop=0\)\),')
-PW_HOOK_CALL = re.compile(rb'__zlpGen=__zlpPW\([$\w]+,[$\w]+,[$\w]+\),')
+    rb'(?P<scroller>[$\w]+)\.current&&\((?P=scroller)\.current\.scrollTop=0\)\),')
+# 钩子调用：当前 4 参（末参 fileService，stat 核实用），旧版 3 参；拆除只按结构删、不看参数个数
+PW_HOOK_CALL = re.compile(rb'__zlpGen=__zlpPW\([$\w]+,[$\w]+,[$\w]+(?:,[$\w]+)?\),')
 
 # 补丁 8 的界面部分 [imm-guide-ui]：「立即引导」——Ctrl+Shift+Enter 发送的消息打断当前输出。三处改动都在界面主包里：
 #   官方默认只绑了两个键：Enter = 发送、Shift+Enter = 换行（设置里可改）；Ctrl+Enter（Mac 上 ⌘+Enter）是官方的
@@ -329,10 +331,11 @@ class PreviewWatch:
     4.2.1 只给 PPTX 做了这件事：官方钩子监视文件所在目录，变更路径就是这个文件时让「刷新代号」+1。
     文本 / 代码 / Markdown、图片、音视频、PDF、Office 都没有——读完一次就不再读。本补丁在官方钩子前面
     插入一个同样写法的钩子：对 type 为 file 或 code-review 的预览条目监视其所在目录（非递归），
-    变更路径就是这个文件（或路径不明）时，等 300 毫秒合并连续变化，再让代号 +1。然后把预览面板组件里
-    五处「读取文件」的副作用（useEffect）的依赖表各加上这个代号——代号一变它们就重跑、重新读盘。
-    视图模式（预览 / 源码）、换行开关、批注都不动；文本预览重读时不先清空旧内容、不主动回到顶部。
-    锚点全部按结构定位，名字从匹配里取；任何一处命中数不为 1 都不应用。"""
+    变更路径就是这个文件（或路径不明）时，等 300 毫秒合并连续变化；事件无路径命中时再用 size+mtime
+    指纹核实文件是否真的变了（防 Temp 目录的周期探针空刷），文件已删除则回到「重新载入」。然后把
+    组件里五处「读取文件」的副作用（useEffect）的依赖表各加代号——代号一变就重跑、重新读盘。文本
+    预览重读时按「保留现场门」决定要不要先清空旧内容、回顶部（门按实例记录，markdown 预览也保得住）。
+    视图模式（预览 / 源码）、换行开关、批注都不动。锚点全部按结构定位，名字从匹配里取；任何一处命中数不为 1 都不应用。"""
 
     key = "preview-watch"
     patch = "preview-watch"
@@ -348,7 +351,8 @@ class PreviewWatch:
     intl_window = 1500         # 往前找 intl 变量的范围
     max_helper = 4000          # 插入的钩子函数（含首尾标记）的最大长度
     debounce_ms = 300          # 目录里连续变化时的合并等待
-    message_reload = "预览文件所在目录有变化，刷新预览"
+    message_reload = "预览文件已变化，刷新预览"
+    message_gone = "预览文件已不存在，重新载入"
     message_fail = "监听预览文件所在目录失败"
 
     @staticmethod
@@ -373,7 +377,7 @@ class PreviewWatch:
         if len(hooks) != 1:
             raise AsarError("官方 PPTX 文件监视钩子命中 %d 处（应为 1）" % len(hooks))
         hook = hooks[0]
-        names = {name: hook.group(name) for name in ("pred", "hook", "react", "dirname", "log")}
+        names = {name: hook.group(name) for name in ("pred", "norm", "hook", "react", "dirname", "log")}
 
         def one(pattern, what, start, end):
             hits = list(pattern.finditer(data, start, min(len(data), end)))
@@ -454,28 +458,46 @@ class PreviewWatch:
 
     def _helper(self, names):
         """插入的钩子函数（一行）。locals 一律 __ 前缀，不会和压缩器排出来的名字撞。"""
-        react, dirname, pred, log = (names[k] for k in ("react", "dirname", "pred", "log"))
+        react, dirname, pred, norm, log = (names[k] for k in ("react", "dirname", "pred", "norm", "log"))
         ascii_ = lambda text: text.encode("ascii", "backslashreplace")   # 中文日志按包内习惯写成 \u 转义
-        return (self.marker + b"function __zlpPW(__e,__t,__n){"
-                b"let __p=!__n&&__t&&__e&&(__e.type===`file`||__e.type===`code-review`)&&typeof __e.path==`string`?__e.path:null,"
-                b"[__s,__a]=(0," + react + b".useState)({path:null,gen:0});"
-                b"return(0," + react + b".useEffect)(()=>{if(!__p)return;"
-                b"let __d=!1,__i=null,__u=null,__c=null,__dir=" + dirname + b"(__p);"
-                b"__dir&&__t.watch({path:__dir}).then(({id:__w})=>{"
-                b"if(__d){__t.unwatch({id:__w});return}"
-                b"__i=__w,__u=__t.onDynamicChange(__w)(__v=>{if(!" + pred + b"(__v,__p))return;"
-                b"__c&&clearTimeout(__c),__c=setTimeout(()=>{__c=null,"
-                b"__a(__x=>({path:__p,gen:__x.path===__p?__x.gen+1:1})),"
-                + log + b".debug(`[PreviewFileWatch] " + ascii_(self.message_reload)
-                + b"`,{path:__p,changedPath:__v.changedPath})}," + str(self.debounce_ms).encode() + b")})})"
-                b".catch(__x=>{__d||" + log + b".warn(`[PreviewFileWatch] " + ascii_(self.message_fail)
-                + b"`,{path:__p,directoryPath:__dir,error:__x instanceof Error?__x.message:String(__x)})});"
-                b"return()=>{__d=!0,__c&&clearTimeout(__c),__u?.dispose(),__i!==null&&__t.unwatch({id:__i}).catch(()=>{})}"
-                b"},[__p,__t]),__s.path===__p?__s.gen:0}"
-                # 文本预览重读时要不要保留现场：同一路径、代号变过 → 保留（不清空内容、不回顶部）
-                b"__zlpPW.k=(__e,__t,__n)=>{try{if(!__n)return!1;let __r=__zlpPW.s.get(__n),__o=!1;"
-                b"return __r&&__r.path===__e&&__r.gen!==__t&&__t>0&&(__o=!0),__zlpPW.s.set(__n,{path:__e,gen:__t}),__o}"
-                b"catch{return!1}};__zlpPW.s=new WeakMap;" + self.end_marker)
+        # JS 模板字符串里的两个反斜杠字节在运行时表示一个路径分隔符；显式拼接，避免 Python 转义层混淆。
+        backslash = chr(92).encode("ascii")
+        windows_path = b"__p.split(`/`).join(`" + backslash + backslash + b"`)"
+        return (self.marker + b'function __zlpPW(__e,__t,__n,__f){'
+                + b'let __p=!__n&&__t&&__e&&(__e.type===`file`||__e.type===`code-review`)&&typeof __e.path==`string`?__e.path:null,'
+                + b'[__s,__a]=(0,' + react + b'.useState)({path:null,gen:0}),__k=(0,' + react + b'.useRef)(null);'
+                + b'return(0,' + react + b'.useEffect)(()=>{if(!__p)return;'
+                + b'let __d=!1,__i=null,__u=null,__c=null,__fp=null,__dir=' + dirname + b'(__p);'
+        # stat 核实：目录事件不带文件名（宿主批量形状）时以 size+mtime 指纹判断文件是否真的变了，
+        # 防止 Temp 目录的周期探针事件把预览冲刷（v2 闪动的根因）；文件已删除则回到「重新载入」状态
+                + b'const confirm=async()=>{let st=null;try{st=await __f.stat({path:__p})}catch(_){st=null}'
+                + b'if(__d)return"gone";'
+                + b'const same=st&&__fp&&st.size===__fp.size&&st.mtimeMs===__fp.mtimeMs;__fp=st;'
+                + b'return !st?"gone":same?"same":"changed"};'
+                + b'confirm();'
+                + b'__dir&&__t.watch({path:__dir}).then(({id:__w})=>{'
+                + b'if(__d){__t.unwatch({id:__w});return}'
+                + b'__i=__w,__u=__t.onDynamicChange(__w)(__v=>{if(!__zlpPW.p(__v,__p))return;'
+                + b'__c&&clearTimeout(__c),__c=setTimeout(()=>{__c=null,'
+                + b'confirm().then(kind=>{if(kind==="same")return;'
+                + b'if(kind==="gone"){__a(__x=>({path:__p,gen:0})),' + log + b'.debug(`[PreviewFileWatch] ' + ascii_(self.message_gone)
+                + b'`,{path:__p});return}'
+                + b'__a(__x=>({path:__p,gen:__x.path===__p?__x.gen+1:1})),' + log + b'.debug(`[PreviewFileWatch] ' + ascii_(self.message_reload)
+                + b'`,{path:__p,changedPath:__v.changedPath})})},' + str(self.debounce_ms).encode() + b')})})'
+                + b'.catch(__x=>{__d||' + log + b'.warn(`[PreviewFileWatch] ' + ascii_(self.message_fail)
+                + b'`,{path:__p,directoryPath:__dir,error:__x instanceof Error?__x.message:String(__x)})});'
+                + b'return()=>{__d=!0,__c&&clearTimeout(__c),__u?.dispose(),__i!==null&&__t.unwatch({id:__i}).catch(()=>{})}'
+                + b'},[__p,__t,__f]),__zlpPW.last=__k,__s.path===__p?__s.gen:0}'
+        # 变更判定：批量 changedPaths 集合精确命中；逐事件 changedPath 归一比对；路径不明保守放行（confirm 的 stat 兜底）
+                + b'__zlpPW.p=(__v,__p)=>{try{if(__v&&__v.changedPaths&&typeof __v.changedPaths.has===`function`){var __q=' + windows_path
+                + b';return __v.changedPaths.has(__p)||__v.changedPaths.has(__q)}'
+                + b'if(__v&&typeof __v.changedPath===`string`)return ' + norm + b'(__v.changedPath)===' + norm + b'(__p);'
+                + b'return!0}catch(_){return!0}};'
+        # 保留现场门：按实例记录（钩子渲染时把 useRef 存进 __zlpPW.last），不依赖滚动容器引用——
+        # markdown 预览的渲染组件不接收滚动容器引用，按容器记录的旧版在此模式恒 false（v2 回顶的根因）
+                + b'__zlpPW.k=(path,gen)=>{try{const keep=__zlpPW.last;if(!keep)return!1;const prev=keep.current,'
+                + b'yes=!(!prev||prev.path!==path||prev.gen===gen||gen<=0);keep.current={path,gen};return yes}'
+                + b'catch(_){return!1}};' + self.end_marker)
 
     def _edits(self, data, loc):
         """对原文的全部改动 [(位置, 原长, 新内容)]，互不重叠：插入钩子函数、插入钩子调用、
@@ -484,13 +506,13 @@ class PreviewWatch:
         start, end = loc["head"]
         # 取服务对象那句以逗号结尾（let 串还在继续）：调用插在它后面，自己也要以逗号结尾
         edits = [(loc["helper_at"], 0, self._helper(n)),
-                 (loc["call_at"], 0, PW_GEN + b"=" + PW_HELPER + b"(" + n["entry"] + b"," + n["fws"] + b"," + n["rs"] + b"),")]
+                 (loc["call_at"], 0, PW_GEN + b"=" + PW_HELPER + b"(" + n["entry"] + b"," + n["fws"] + b"," + n["rs"] + b"," + n["fs"] + b"),")]
         for at in loc["deps"]:
             edits.append((at, 0, b"," + PW_GEN))
-        # 头：__zlpPW.k(路径,代号,滚动容器)||(官方那几句),
+        # 头：__zlpPW.k(路径,代号)||(官方那几句),   保留现场对象由钩子在渲染时记进 __zlpPW.last
         edits.append((start, end - start,
-                      PW_HELPER + b".k(" + g["text"] + b"?.path," + PW_GEN + b"," + g["scroller"]
-                      + b".current)||(" + data[start:end][:-1] + b"),"))
+                      PW_HELPER + b".k(" + g["text"] + b"?.path," + PW_GEN + b")||("
+                      + data[start:end][:-1] + b"),"))
         return edits
 
     def forward(self, data):
@@ -543,6 +565,13 @@ class PreviewWatch:
         if self.forward(original) != data:
             raise AsarError("补丁 13 回滚结果与官方原文对不上（标记在，但插入的内容不是本工具写的）")
         return original
+
+    def upgrade(self, data):
+        """显式原位升级唯一旧版：只由 _uninsert 校验并拆除旧落点，不要求旧段与当前规则往返一致。"""
+        original = self._uninsert(data)
+        if not self.pending(original):
+            raise AsarError("补丁 13 旧段拆除后未回到可识别的官方形态，拒绝升级")
+        return self.forward(original)
 
 
 class ImmGuideUI:
@@ -999,6 +1028,13 @@ def check_asar_unit_applicable(asar_path, key, enabled=True):
         if unit.applied(original):
             return True, ""
         if _has_any_marker(unit, original):
+            if callable(getattr(unit, "upgrade", None)):
+                # 支持原位升级（upgrade）的单元：结构完整的旧版段可在下次换包升级到当前规则，
+                # 预检口径与 asar_units_plan 的 enabled=True 分支保持一致；残缺段由 upgrade 抛错走下方 except
+                planned = unit.upgrade(original)
+                if unit.check_syntax:
+                    syntax_ok(original, planned, asar_path)
+                return True, ""
             return False, "%s 标记不完整或插入段形态异常，需人工确认" % key
         patched = unit.forward(original)
         if unit.check_syntax:
@@ -1091,13 +1127,29 @@ def asar_units_plan(asar_path, flags=None, remove_only=False, log=None, record_p
 
         unit = item.unit
         was_applied = unit.applied(original)
-        if not was_applied:
+        has_marker = _has_any_marker(unit, original)
+        # 支持原位升级（upgrade）的单元：旧段尚在归档里（待升级或待剥离）时不提前删归属，
+        # 换包未生效或失败重试时仍需凭归属区分自有旧段与外部旧段；标记真正不在归档里才清归属
+        can_upgrade = callable(getattr(unit, "upgrade", None))
+        if not was_applied and not (can_upgrade and has_marker):
             owned_next.pop(item.key, None)
-        owned = owned_before.get(item.key) == entry and was_applied
+        recorded = owned_before.get(item.key) == entry
+        owned = recorded and was_applied
         info["was_applied"] = was_applied
         info["owned_by_us"] = owned
 
-        if not was_applied and _has_any_marker(unit, original):
+        # 当前规则往返不自洽但带标记：结构完整的旧版段（_uninsert 能还原官方原文且落点自洽）按开关升级/剥离；
+        # 其余残缺标记保持原 unknown 跳过口径，不强行增删
+        old_upgraded = None
+        if not was_applied and has_marker and can_upgrade:
+            try:
+                cand = unit.upgrade(original)
+                if unit.applied(cand):
+                    old_upgraded = cand
+            except AsarError:
+                old_upgraded = None
+
+        if not was_applied and has_marker and old_upgraded is None:
             info["status"] = "unknown"
             info["ok"] = False
             info["detail"] = "skip-unknown: 标记在但插入段不自洽或只来了一部分，保留原样"
@@ -1109,6 +1161,9 @@ def asar_units_plan(asar_path, flags=None, remove_only=False, log=None, record_p
                 if was_applied:
                     planned = original
                     info["detail"] = "no change (kept existing applied)"
+                elif old_upgraded is not None:
+                    planned = old_upgraded
+                    info["detail"] = "planned upgrade: %s" % entry
                 else:
                     planned = unit.forward(original)
                     if planned == original:
@@ -1118,8 +1173,9 @@ def asar_units_plan(asar_path, flags=None, remove_only=False, log=None, record_p
                     syntax_ok(original, planned, asar_path)
                 info["status"] = "applied"
                 info["ok"] = unit.applied(planned)
-                if info["ok"] and (owned or not was_applied):
-                    # 只有从非已应用状态由本模块 forward 出来的，或本来就由本模块持有的，才记归属
+                if info["ok"] and (owned or (not was_applied and (old_upgraded is None or recorded))):
+                    # 只有从非已应用状态由本模块 forward 出来的，或本来就由本模块持有（含原位升级自有旧段）的，才记归属；
+                    # 外部工具的旧段升级后不记归属，关闭/卸载时仍不代剥
                     owned_next[item.key] = entry
             else:
                 if was_applied and owned:
@@ -1129,6 +1185,20 @@ def asar_units_plan(asar_path, flags=None, remove_only=False, log=None, record_p
                     info["detail"] = "planned remove: %s" % entry
                     info["status"] = "absent" if not unit.applied(planned) else "applied"
                     info["ok"] = not unit.applied(planned)
+                elif old_upgraded is not None and recorded:
+                    # 本模块写入并登记的旧版段：关闭开关或卸载时按 _uninsert 精确剥离（upgrade 已自证可还原官方原文）
+                    planned = unit._uninsert(original)
+                    if planned != original and unit.check_syntax:
+                        syntax_ok(original, planned, asar_path)
+                    info["detail"] = "planned remove old-version: %s" % entry
+                    info["status"] = "absent"
+                    info["ok"] = unit.pending(planned) and not unit.applied(planned)
+                elif old_upgraded is not None and not recorded:
+                    # 归属表无记录的外部工具旧段：关闭/卸载不代外部工具拆段
+                    planned = original
+                    info["status"] = "unknown"
+                    info["ok"] = True
+                    info["detail"] = "external old-version (kept)"
                 else:
                     planned = original
                     info["status"] = "applied" if was_applied else (
